@@ -13,7 +13,7 @@ microcontroller "Copter Brain" (5 x 2) {
 
     // The physics sensor composite is the base signal (channels 1-14);
     // the other inputs are written onto channels 18 and 19.
-    script = lua file "../copter_v3.lua" {
+    script = lua file "copter_v3.lua" {
         input phys
         input set_alt -> 18
         input alt     -> 19

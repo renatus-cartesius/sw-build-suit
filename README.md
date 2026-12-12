@@ -1,61 +1,167 @@
-# stormsim: debugging the bird1 quadcopter outside Stormworks
+# sw-build-suit
 
-A small offline simulator for Stormworks vehicles, built to debug the **bird1** quadcopter. It:
+A build and test suite for **Stormworks: Build and Rescue** vehicles and microcontrollers:
 
-- loads the vehicle XML the game saves, wires up its logic using the game's own part definitions,
-- runs the microcontroller's logic and its **real Lua script** in a Lua 5.3 runtime (the same version the game uses),
-- simulates the vehicle as one rigid body, with fan physics calibrated from real flight logs,
-- shows the results in a light 3D viewer: voxels over a grid floor, drawn on a plain 2D canvas, as a replay or flown live.
+- **SWBL**, a declarative language for vehicles and microcontrollers, compiled to the game's XML
+  (and game XML decompiled back to SWBL);
+- a **simulator** on Bullet Physics, the engine the game itself uses, with the game's logic and
+  Lua 5.3 scripts, running headless or in a **3D web UI**;
+- a **CLI** and an **HTTP/WebSocket API** over the same engine.
 
-The agent handoff notes are in [AGENT.md](AGENT.md).
+Design and status: [DESIGN.md](DESIGN.md). Microcontroller component reference:
+[docs/mc-components.md](docs/mc-components.md). Notes from real flights: [docs/bird1.md](docs/bird1.md).
 
-## Setup (Windows, Python 3.11+)
+## Setup
 
-```powershell
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+Needs Rust (1.85+) and a C++ compiler (Bullet is built from source, `crates/swb-bullet/bullet`).
+
+```sh
+cargo build --release          # binary: target/release/swb
 ```
 
-Run every command from this folder with `.venv\Scripts\python`.
+The suite never reads the game install at runtime, but its part catalog is generated once from
+your game files (they are not redistributed here):
 
-By default the vehicles are read from `%APPDATA%\Stormworks\data\vehicles`. You can also give a path to an XML file, such as `vehicles\bird1_log_v2.xml` in this archive.
+```sh
+swb catalog import "<Stormworks install dir>"                 # 759 parts + world constants
+swb catalog learn "<Stormworks install dir>/rom/data" vehicles  # editor properties from saved vehicles
+```
 
-Part definitions are read from the game install. If the game is somewhere other than the default Steam folder, set `STORMWORKS_DIR`. Without the game, the bundled `stormsim\parts_cache.json` is used, which covers every part bird1 uses.
+This writes `catalog/catalog.json`; commands find it from the current directory upwards, or via
+`--catalog` / `$SWB_CATALOG`.
 
 ## Commands
 
-```powershell
-# simulate 60 s, with a 3D replay page and a CSV of the state
-.venv\Scripts\python -m stormsim run vehicles\bird1_log_v2.xml --seconds 60 --lever 30 --html run.html --csv run.csv
+```sh
+# SWBL -> game XML (out/vehicles/*.xml, out/microprocessors/*.xml)
+swb build examples/quad.swbl -o out
+swb check examples/quad.swbl
 
-# try a different script or microcontroller property without editing the vehicle
-.venv\Scripts\python -m stormsim run vehicles\bird1_log_v2.xml --lua copter_v3.lua --lever 30 --html v3.html
-.venv\Scripts\python -m stormsim run vehicles\bird1_log_v2.xml --prop kd_alt=1.0
+# game XML -> SWBL (microcontrollers are saved next to it and imported)
+swb decompile vehicles/bird1.xml -o out/bird1.swbl
 
-# 3D replay of a real flight log, optionally with the simulator flying alongside
-.venv\Scripts\python -m stormsim replay --log flight_log_v2.csv --vehicle vehicles\bird1_log_v2.xml --with-sim --seconds 60 --html replay_v2.html
+# parts, wiring and microcontrollers of any vehicle file
+swb inspect vehicles/bird1.xml --wires
+swb catalog search pivot
+swb catalog show motor_medium
 
-# fly the simulator live in a browser: http://127.0.0.1:8770/
-.venv\Scripts\python -m stormsim live vehicles\bird1_log_v2.xml --lever 30 --lua copter_v3.lua
+# headless simulation: XML or SWBL, controls, CSV of signals
+swb sim vehicles/bird1_log_v3.xml -s 30 --ground 16.765 -c button_throttle_lever_1=30 \
+    --signals altitude --csv out/run.csv
 
-# refit the physics to new logs (writes params.json)
-.venv\Scripts\python -m stormsim calibrate vehicles\bird1_log.xml flight_log.csv flight_log_v2.csv
-
-# search controller gains for the v3 script (uses every CPU core; about 5 min)
-.venv\Scripts\python tune.py 110
+# simulator with web UI and API: http://127.0.0.1:8770/
+swb serve vehicles/bird1_log_v3.xml --ground 16.765
 ```
 
-Live mode keys:
+`swb sim` and `swb serve` take `--water <sea level>` for boats, and `--ground none` for open water
+or air. Simulation parameters (fan model, drag, inertia model…) can be overridden with
+`swb sim --params params.json` (fields of `swb_sim::Params`).
 
-- `+`/`-` (or PgUp/PgDn): throttle lever, which sets the target altitude
-- WASD and the arrow keys: seat axes
-- `R`: reset
-- `P`: pause
-- Mouse: drag to orbit, wheel to zoom
+## SWBL
 
-## Logging real flights from the game
+```swbl
+import "copter_brain.swmc" as brain_chip
 
-1. Run `python telemetry_server.py`. It listens on port 8765.
-2. Spawn a vehicle whose script calls `async.httpGet(8765, '/log<suffix>?d=...')`.
+vehicle "quad_demo" {
+    paint default = #C2C3C7
+    fill block from (-11, 0, 0) to (11, 0, 0)
+    bat   = battery_large at (0, 3, 0)
+    lever = button_throttle_lever at (2, 1, 5) { max_lever_value = 300  starting_lever_value = 30 }
 
-Each `/log<suffix>` path is written to `flight_log<suffix>.csv`. The column layout is in `telemetry_server.py`.
+    for (i, dir) in [(1, +x), (2, +z), (3, -x), (4, -z)] {
+        fan[i]   = fan_large    at dir * 18 + (0, 1, 0) facing -dir
+        motor[i] = motor_medium at dir * 13 + (0, 1, 0) up -dir facing +y
+        wire motor[i].rps -> fan[i].rps          // power connects by touching nodes: checked
+        wire bat.electric -> motor[i].electric
+    }
+
+    brain = microcontroller brain_chip at (-2, 1, -7)
+    wire lever.throttle -> brain.set_alt
+    for i in 1..4 { wire brain.m[i] -> motor[i].throttle }
+}
+```
+
+```swbl
+microcontroller "Copter Brain" (5 x 2) {
+    in composite phys at (1, 0)
+    in number alt at (2, 0)
+    in number set_alt at (3, 0)
+    for i in 1..4 { out number m[i] at (4 - i, 1) }
+    property number kd_att = 3.0
+    script = lua file "copter_v3.lua" { input phys  input set_alt -> 18  input alt -> 19 }
+    for i in 1..4 { m[i] = clamp(script.out[i] * 0.14, 0, 1) }   // one function block each
+}
+```
+
+Coordinates are voxels (0.25 m), x east, y up, z north. Parts are catalog ids (`block`, `wedge`…
+are short names); `facing`/`up` orient them; `{ ... }` sets editor properties; `on pivot { ... }`
+places parts on a multi-body part's moving side; nodes are named after their labels
+(`seat.axis_1`, `altimeter.altitude`). The compiler checks overlaps, node names, wire types and
+directions, and reports errors with the source line. Full examples: [examples/](examples/).
+
+Every vehicle the game ships decompiles to SWBL and compiles back to the same parts, properties,
+bodies and links (`crates/swbl/tests/roundtrip.rs`).
+
+## Simulator
+
+- Physics: Bullet 3.25 (`btDiscreteDynamicsWorld`, sequential-impulse solver), one rigid body per
+  vehicle body built from merged voxel boxes, Bullet compound inertia, hinge/slider constraints
+  for pivots, hinges and pistons, 60 Hz fixed steps; gravity, damping and densities from the
+  game's constants; air drag and buoyancy.
+- Logic: links and node networks from the vehicle file, power shafts by touching nodes,
+  microcontrollers (all component types the game's files use) and Lua with the game's API
+  (`input`, `output`, `property`, `screen`, `map`, `async.httpGet`).
+- Parts: seats, buttons, levers, keypads, constants and logic gates, sensors (altimeter, physics,
+  tilt, angular/linear speed, compass, GPS), electric motors, fans/propellers/rotors, joints.
+  Engines, wheels, control surfaces and gyros are not simulated yet.
+
+### Web UI
+
+`swb serve` serves it at `/`: the vehicle in 3D (three.js, loaded from a CDN), WASD/arrows for
+the seat axes, 1–6 hotkeys, Space pause, R reset, B drop a box, F follow; panels for the
+vehicle's buttons and levers, dropping boxes and pushing the vehicle, live signals with plots,
+and script errors.
+
+### API
+
+```
+GET    /api/sessions                    POST /api/sessions {vehicle, config?, paused?}
+GET    /api/sessions/{id}               DELETE /api/sessions/{id}
+GET    /api/sessions/{id}/geometry      GET  /api/sessions/{id}/state
+POST   /api/sessions/{id}/control       {name, value}
+POST   /api/sessions/{id}/run           {seconds | ticks}   (steps now, returns the frame)
+POST   /api/sessions/{id}/pause|resume|reset|speed
+POST   /api/sessions/{id}/drop          {at?, size?, mass?}
+POST   /api/sessions/{id}/push          {impulse, at?}
+WS     /api/sessions/{id}/ws            frames at 30 Hz; accepts {"cmd": "control", ...}
+```
+
+## Logging real flights
+
+`python3 tools/telemetry_server.py` listens on port 8765; a vehicle script calling
+`async.httpGet(8765, '/log<suffix>?d=...')` appends to `flight_log<suffix>.csv`. These logs are
+what the simulator is calibrated against (see [docs/bird1.md](docs/bird1.md)).
+
+## Docker
+
+```sh
+docker build -t swb .
+docker run --rm -p 8770:8770 -v "$PWD/catalog:/data/catalog" swb
+```
+
+## Layout
+
+| path | |
+| --- | --- |
+| `crates/swb-xml` | lossless XML for game files |
+| `crates/swb-catalog` | part catalog (import from game files) |
+| `crates/swb-vehicle` | vehicle and microcontroller model |
+| `crates/swbl` | SWBL compiler and decompiler |
+| `crates/swb-logic` | microcontroller and Lua runtime |
+| `crates/swb-bullet` | vendored Bullet + safe API |
+| `crates/swb-sim` | simulation engine |
+| `crates/swb-server` | API server and web UI |
+| `crates/swb-cli` | the `swb` command |
+| `examples/` | SWBL examples |
+| `vehicles/` | bird1 vehicle files used in tests |
+| `tools/` | telemetry server and logging script |

@@ -17,13 +17,7 @@
 logs/
 tune_results.json
 
-# Generated reports and plots
-replay_*.html
-run*.html
-sim_vs_game.png
-
-# Python
-.venv/
+# Python (tools/)
 __pycache__/
 *.pyc
 

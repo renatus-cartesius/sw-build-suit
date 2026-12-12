@@ -1,6 +1,6 @@
+target
+out
+game-data
+Stormworks.zip
+catalog/catalog.json
 *.csv
-*.html
-*.png
-tune_results.json
-.venv
-__pycache__
