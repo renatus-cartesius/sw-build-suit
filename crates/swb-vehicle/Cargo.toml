@@ -1,0 +1,12 @@
+[package]
+name = "swb-vehicle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+swb-xml.workspace = true
+swb-catalog.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+thiserror.workspace = true
