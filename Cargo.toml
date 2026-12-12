@@ -17,6 +17,7 @@ swb-xml = { path = "crates/swb-xml" }
 swb-catalog = { path = "crates/swb-catalog" }
 swb-vehicle = { path = "crates/swb-vehicle" }
 swbl = { path = "crates/swbl" }
+swb-logic = { path = "crates/swb-logic" }
 
 [profile.release]
 debug = 1

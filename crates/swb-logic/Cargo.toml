@@ -1,0 +1,15 @@
+[package]
+name = "swb-logic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+swb-catalog.workspace = true
+swb-vehicle.workspace = true
+mlua = { version = "0.10", features = ["lua53", "vendored"] }
+thiserror.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+swbl.workspace = true

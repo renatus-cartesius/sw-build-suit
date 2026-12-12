@@ -15,7 +15,7 @@ exported XML (`swb build` → `out/`, `swb export` → the game's vehicle/microp
 | `swb-catalog` | Part catalog: one entry per built-in part (id, title, category, mass, voxels, surfaces, logic nodes, behaviour class and its parameters). `import` builds it from a definitions folder; everything else only loads `catalog/parts.json`. |
 | `swb-vehicle` | Typed vehicle and microcontroller model over `swb-xml`: bodies, components, rotations, properties, logic links, microprocessor graphs. Read/write without loss. |
 | `swbl` | The language: lexer, parser, name resolution, checks, compiler to `swb-vehicle`, and decompiler from XML to SWBL. |
-| `swb-logic` | Logic runtime: all microcontroller gate types, Lua 5.3 (`mlua`, vendored) with the Stormworks API, logic/electric/fluid/composite networks, deterministic 60 Hz ticks. |
+| `swb-logic` | Logic runtime: microcontroller graphs (component types in `docs/mc-components.md`), function-block expressions, Lua 5.3 (`mlua`, vendored) with the Stormworks API, deterministic 60 Hz ticks. |
 | `swb-physics` | Rigid bodies per vehicle body, joints (hinge, piston, pivots, bearings, connectors), contacts, buoyancy, aero/hydro drag from `game_constants`, part behaviours (engines, fans, props, wheels…). Built on Rapier. |
 | `swb-sim` | The world: vehicles + physics + logic + scenario inputs, stepping and recording. One engine for headless and 3D. |
 | `swb-test` | Scenario test runner: TOML/SWBL test files, assertions over recorded state, parallel runs, JUnit/JSON reports. |
@@ -23,6 +23,9 @@ exported XML (`swb build` → `out/`, `swb export` → the game's vehicle/microp
 | `swb-cli` | The `swb` binary: `catalog`, `build`, `decompile`, `check`, `sim`, `test`, `view`, `export`. |
 
 ## Phases
+
+Status: phase 1 done; phase 2 microcontroller runtime done (vehicle-level logic parts come with
+the simulator in phase 3).
 
 1. **Catalog + XML + SWBL** — lossless XML round trip on every preset/benchmark vehicle; catalog of all 759 parts; SWBL parser/compiler/decompiler; `swb build`, `swb decompile`, `swb check`.
 2. **Logic runtime** — every gate type and Lua API, golden tests per gate.
