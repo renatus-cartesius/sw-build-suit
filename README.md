@@ -9,7 +9,7 @@ A build and test suite for **Stormworks: Build and Rescue** vehicles and microco
 - a **CLI** and an **HTTP/WebSocket API** over the same engine.
 
 Design and status: [DESIGN.md](DESIGN.md). Microcontroller component reference:
-[docs/mc-components.md](docs/mc-components.md). Notes from real flights: [docs/bird1.md](docs/bird1.md).
+[docs/mc-components.md](docs/mc-components.md). Notes from real flights: [docs/bird1.md](docs/bird1.md). Next steps for projects, editing and the simulation service: [docs/plan-projects.md](docs/plan-projects.md).
 
 ## Setup
 
