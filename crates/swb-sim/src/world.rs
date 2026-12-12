@@ -40,6 +40,8 @@ pub struct Params {
     pub fan_exponent: f32,
     /// Shaft RPS of an electric motor at throttle 1, when the part gives no `max_motor_speed`.
     pub motor_max_rps: f32,
+    /// Engines, shafts, gearboxes, clutches, wheels.
+    pub drive: crate::DriveParams,
 }
 
 impl Default for Params {
@@ -62,6 +64,7 @@ impl Default for Params {
             fan_tau_down: 1.0,
             fan_exponent: 0.5,
             motor_max_rps: 10.0,
+            drive: crate::DriveParams::default(),
         }
     }
 }
@@ -115,6 +118,8 @@ pub struct Frame {
     /// Per vehicle, per body: physics-space position and rotation quaternion (x, y, z, w).
     pub vehicles: Vec<Vec<([f32; 3], [f32; 4])>>,
     pub objects: Vec<([f32; 3], [f32; 4])>,
+    /// Per vehicle, per wheel: centre, orientation, radius, width.
+    pub wheels: Vec<Vec<([f32; 3], [f32; 4], f32, f32)>>,
 }
 
 pub struct World {
@@ -209,6 +214,7 @@ impl World {
             time: self.time(),
             vehicles: self.vehicles.iter().map(|v| v.bodies.iter().map(|h| pose(*h)).collect()).collect(),
             objects: self.objects.iter().map(|o| pose(o.body)).collect(),
+            wheels: self.vehicles.iter().map(|v| v.wheel_poses(&self.phys, &self.cfg)).collect(),
         }
     }
 

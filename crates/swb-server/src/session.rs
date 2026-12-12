@@ -168,7 +168,7 @@ impl Session {
         let w = self.w();
         let f = w.frame();
         let objects: Vec<J> = w.objects.iter().zip(&f.objects).map(|(o, p)| json!({"pose": p, "half": o.half, "color": o.color})).collect();
-        let mut j = json!({"type": "frame", "tick": f.tick, "time": f.time, "paused": paused, "vehicles": f.vehicles, "objects": objects});
+        let mut j = json!({"type": "frame", "tick": f.tick, "time": f.time, "paused": paused, "vehicles": f.vehicles, "objects": objects, "wheels": f.wheels});
         if with_signals {
             let sig: Vec<J> = w
                 .vehicles

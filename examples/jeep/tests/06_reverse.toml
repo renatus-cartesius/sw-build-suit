@@ -1,0 +1,17 @@
+name = "Reverse gear drives backwards with S"
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+[[step]]
+press = ["driver.hotkey_4"]
+run = 0.5
+[[step]]
+press = ["driver.hotkey_2"]
+run = 0.5
+expect = ["jeep_drivetrain.gear == -1"]
+
+[[step]]
+set = { "driver.axis_2" = -1 }
+run = 5
+expect = ["vehicle.forward_speed < -4"]

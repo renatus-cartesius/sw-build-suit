@@ -1,0 +1,14 @@
+name = "D steers right"
+description = "Facing +z, +x is the driver's left: turning right moves the jeep towards -x."
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+[[step]]
+press = ["driver.hotkey_4"]
+run = 0.5
+[[step]]
+press = ["driver.hotkey_1"]
+set = { "driver.axis_2" = 0.6, "driver.axis_1" = 1 }
+run = 6
+expect = ["vehicle.x < -10", "vehicle.kmh > 3"]

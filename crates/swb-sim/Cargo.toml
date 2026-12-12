@@ -9,10 +9,12 @@ swb-catalog.workspace = true
 swb-vehicle.workspace = true
 swb-logic.workspace = true
 swb-bullet.workspace = true
+swbl.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 glam = "0.29"
+toml.workspace = true
 
 [dev-dependencies]
 swbl.workspace = true

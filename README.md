@@ -154,7 +154,41 @@ bodies and links (`crates/swbl/tests/roundtrip.rs`).
   (`input`, `output`, `property`, `screen`, `map`, `async.httpGet`).
 - Parts: seats, buttons, levers, keypads, constants and logic gates, sensors (altimeter, physics,
   tilt, angular/linear speed, compass, GPS), electric motors, fans/propellers/rotors, joints.
-  Engines, wheels, control surfaces and gyros are not simulated yet.
+- Drivetrain (`swb_sim::drivetrain`): modular engines (cylinders, air/fuel throttles, starters,
+  flywheel, engine clutch), shafts from power networks, gearboxes (ratio by switch), clutches,
+  advanced wheels with raycast suspension, tyre friction, brakes and steering. A model with
+  tunable numbers (`Params.drive`), not yet calibrated against the game.
+- Not simulated yet: old fixed engines, jet engines, control surfaces, gyros, fluids and heat.
+
+Signals for tests and plots: every part output (`part.node`; names from `custom_name`, the
+chip's name, or `<part id>_<n>`), `engine_N.rps/torque/firing`,
+`<wheel>.rps/load/force/side/contact`, `vehicle.x/y/z/speed/forward_speed/kmh/clearance`.
+
+### Scenario tests
+
+A project's `tests/*.toml` drive a vehicle in the simulator and check its signals:
+
+```toml
+name = "Engine starts on hotkey 3"
+vehicle = "Jeep"                 # optional when the project builds one vehicle
+
+[[step]]
+press = ["driver.hotkey_3"]      # on for press_time (0.25 s), then off
+set = { "driver.axis_2" = 0 }    # controls stay set
+run = 4                          # seconds
+expect = ["engine_1.rps > 4", "jeep_drivetrain.starter == 0"]   # at the end of the step
+always = ["vehicle.speed < 0.3"]                                 # on every tick of the step
+```
+
+```sh
+swb test examples/jeep                 # compile locally and run (parallel, one world per test)
+swb test examples/jeep -v --trace      # every checked value; the named signals every 0.5 s
+swb test --remote examples/jeep        # push, build and test on the server
+```
+
+The web UI's **Test** button does the same for the open project; `POST /api/projects/{p}/test`
+returns the report (checks, failures, signal traces). `examples/jeep` is a worked example with
+nine tests.
 
 ### Web UI
 

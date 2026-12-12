@@ -1,0 +1,19 @@
+name = "Brakes stop the jeep"
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+[[step]]
+press = ["driver.hotkey_4"]
+run = 0.5
+[[step]]
+press = ["driver.hotkey_1"]
+set = { "driver.axis_2" = 1 }
+run = 5
+expect = ["vehicle.kmh > 8"]
+
+[[step]]
+note = "S brakes"
+set = { "driver.axis_2" = -1 }
+run = 4
+expect = ["vehicle.speed < 0.5", "engine_1.rps > 3"]

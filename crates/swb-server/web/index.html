@@ -113,8 +113,10 @@
       <button id="build">Build</button>
       <select id="outputs" title="Vehicle to simulate"></select>
       <button id="run">Run</button>
+      <button id="test" title="Build and run the project's tests (tests/*.toml)">Test</button>
     </div>
     <div id="diags"></div>
+    <div id="tests"></div>
     <details><summary>Files</summary><div id="filelist" class="list"></div></details>
     <details id="hist"><summary>History</summary><div id="histlist" class="list"></div></details>
     <details id="blds"><summary>Builds</summary><div id="buildlist" class="list"></div></details>
@@ -236,6 +238,22 @@ function buildVehicles(geo) {
   }
 }
 
+let wheelMeshes = [];
+function syncWheels(ws) {
+  const list = ws || [];
+  while (wheelMeshes.length < list.length) {
+    const [, , r, w] = list[wheelMeshes.length];
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 28), new THREE.MeshLambertMaterial({ color: 0x24272b })));
+    const hub = new THREE.Mesh(new THREE.BoxGeometry(r * 1.2, w * 1.04, r * 0.22), new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }));
+    g.add(hub);
+    scene.add(g);
+    wheelMeshes.push(g);
+  }
+  while (wheelMeshes.length > list.length) scene.remove(wheelMeshes.pop());
+  list.forEach((p, i) => { wheelMeshes[i].position.fromArray(p[0]); wheelMeshes[i].quaternion.fromArray(p[1]); });
+}
+
 function syncObjects(objs) {
   while (objectMeshes.length < objs.length) {
     const o = objs[objectMeshes.length];
@@ -318,6 +336,7 @@ function onFrame(f) {
     if (g) { g.position.fromArray(p[0]); g.quaternion.fromArray(p[1]); }
   }));
   syncObjects(f.objects);
+  syncWheels((f.wheels || []).flat());
   paused = f.paused;
   $("play").textContent = paused ? "Play" : "Pause";
   const pos = f.vehicles[0]?.[0]?.[0];
@@ -534,6 +553,29 @@ $("build").onclick = guard(async () => {
     showBuild(j, false);
   } finally { $("build").disabled = false; }
 });
+$("test").onclick = guard(async () => {
+  if (!project) return;
+  $("test").disabled = true;
+  $("tests").innerHTML = `<div class="muted">Building and testing…</div>`;
+  try {
+    const j = await api("POST", `${P()}/test`, {});
+    await openProject(project.name);
+    showTests(j);
+  } finally { $("test").disabled = false; }
+});
+function showTests(j) {
+  if (j.error) { $("tests").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+  const ts = j.tests || [];
+  if (!ts.length) { $("tests").innerHTML = `<div class="muted">No tests: add tests/*.toml to the project.</div>`; return; }
+  const head = `<div class="${j.ok ? "ok" : "err"}">Tests on build ${j.build?.id}: ${j.passed} passed, ${j.failed} failed</div>`;
+  $("tests").innerHTML = head + ts.map((t) => {
+    const checks = (t.checks || []).map(([s, c, v, ok]) =>
+      `<div class="${ok ? "muted" : "err"}">step ${s}: ${esc(c)} <b>[${Number(v).toFixed(3)}]</b></div>`).join("");
+    const fails = (t.failures || []).filter((f) => !(t.checks || []).some((c) => c[0] === f.step && c[1] === f.condition))
+      .map((f) => `<div class="err">step ${f.step}: ${esc(f.condition ? f.condition + ": " : "")}${esc(f.message)}</div>`).join("");
+    return `<details ${t.ok ? "" : "open"}><summary class="${t.ok ? "ok" : "err"}">${t.ok ? "✓" : "✗"} ${esc(t.name)} <span class="muted">${esc(t.file)} · ${t.seconds.toFixed(1)} s</span></summary>${fails}${checks}</details>`;
+  }).join("");
+}
 $("run").onclick = guard(async () => {
   if (!project) return;
   let vehicle = $("outputs").value;

@@ -22,6 +22,7 @@ swb-sim = { path = "crates/swb-sim" }
 swb-server = { path = "crates/swb-server" }
 swb-bullet = { path = "crates/swb-bullet" }
 swb-store = { path = "crates/swb-store" }
+toml = "0.8"
 
 [profile.release]
 debug = 1

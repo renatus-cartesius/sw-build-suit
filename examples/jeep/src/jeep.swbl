@@ -1,0 +1,250 @@
+// Jeep: permanent four-wheel drive, five gears plus reverse, a modular 1x1 engine.
+//
+// Layout: front is +z, up is +y, and +x is the driver's left; 1 voxel = 0.25 m.
+// The engine is the game's own 1x1 modular engine from `preset_engines`, copied part for part
+// (crankshaft line, 20 cylinders, manifolds, flywheel, engine clutch, starters, cooling loop,
+// fuel and exhaust) and moved as one piece; an alternator takes the third starter's place on the
+// drive belt, as in `preset_tractor`. Behind the engine clutch, four 1x1 gearboxes in a row make
+// the gears, a fifth is the 2:1 final drive; one shaft at y = -4 runs from them to a T-piece on each axle. The wheels are not
+// rotated (their axle is local x, as in `preset_tractor`) and take power on their axle ends.
+
+import "../mc/drivetrain.swmc" as drivetrain
+
+vehicle "Jeep" {
+    paint default = #4B5320
+
+    // ------------------------------------------------------------------ body
+    // Floor and cargo bed, over the gearboxes and the shaft.
+    fill block from (-4, -1, -14) to (4, -1, 1)
+    // Engine bay: sides, hood and the cowl in front of the windscreen.
+    fill block from (-4, -1, 2) to (-4, 1, 12)
+    fill block from (4, -1, 2) to (4, 1, 6)
+    fill block from (-3, 1, 2) to (3, 1, 12)
+    // Front fenders over the wheels, grille frame and bumper.
+    fill block from (-5, 0, 5) to (-5, 0, 11)
+    fill block from (5, 0, 5) to (5, 0, 11)
+    fill block from (-2, -1, 13) to (-2, 0, 13)
+    fill block from (2, -1, 13) to (2, 0, 13)
+    fill block from (-5, -3, 14) to (5, -3, 14)
+    // Dashboard and windscreen frame.
+    fill block from (-4, 0, 1) to (4, 1, 1)
+    fill block from (-4, 2, 1) to (-4, 4, 1)
+    fill block from (4, 2, 1) to (4, 4, 1)
+    fill block from (-4, 5, 1) to (4, 5, 1)
+    for x in -3..3 { window_2x1 at (x, 4, 1) }
+    // Door sills, rear sides and tailgate.
+    fill block from (-4, 0, -14) to (-4, 0, 0)
+    fill block from (4, 0, -14) to (4, 0, 0)
+    fill block from (-4, 1, -14) to (-4, 1, -5)
+    fill block from (4, 1, -14) to (4, 1, -5)
+    fill block from (-3, 0, -14) to (3, 1, -14)
+    // Roll bar behind the rear seats.
+    fill block from (-4, 2, -8) to (-4, 5, -8)
+    fill block from (4, 2, -8) to (4, 5, -8)
+    fill block from (-3, 5, -8) to (3, 5, -8)
+
+    // ------------------------------------------------------------------ cabin
+    seat = seat_racing at (-2, 0, -2) {
+        custom_name = "Driver"
+        hotkey_0_label = "Shift up"
+        hotkey_1_label = "Shift down"
+        hotkey_2_label = "Starter (hold)"
+        hotkey_3_label = "Handbrake"
+        hotkey_4_label = "Lights"
+    }
+    seat_passenger at (2, 0, -2)
+    seat_passenger at (-2, 0, -6)
+    seat_passenger at (2, 0, -6)
+
+    ctl = microcontroller drivetrain at (-3, 0, -13)
+
+    light_l = searchlight_small at (3, 0, 13) facing +z
+    light_r = searchlight_small at (-3, 0, 13) facing +z
+
+    bat = battery_medium at (-3, -3, -5)
+    // Road speed for the automatic clutch (measures along its local y: forward).
+    speedo = linear_speed_sensor at (3, 0, -13) facing +y up +z
+
+    // ------------------------------------------------------------------ engine (preset_engines' 1x1 engine)
+    modular_engine_coolant_manifold at (0, -1, 10) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, -2, 5) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, -2, 6) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, -2, 7) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, -2, 8) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, -2, 9) facing -x up +z paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, -2, 5) paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, -2, 6) paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, -2, 7) paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, -2, 8) paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, -2, 9) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -1, 5) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -1, 6) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -1, 7) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -1, 8) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -1, 9) paint #A7BBA6
+    modular_engine_cylinder_straight at (1, -2, 5) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, -2, 6) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, -2, 7) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, -2, 8) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, -2, 9) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -3, 5) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -3, 6) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -3, 7) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -3, 8) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, -3, 9) up -y paint #A7BBA6
+    modular_engine_drive_belt at (0, -2, 11) facing -y paint #A7BBA6
+    modular_engine_exhaust_manifold_corner at (1, -2, 10) facing -x up +z paint #E1E1E1
+    modular_engine_manifold_corner at (-1, -3, 5) paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -3, 6) paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -3, 7) paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -3, 8) paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -3, 9) paint #A7BBA6
+    modular_engine_manifold_corner at (1, -1, 5) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -1, 6) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -1, 7) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -1, 8) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -1, 9) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -1, 5) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -1, 6) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -1, 7) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -1, 8) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, -1, 9) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -3, 5) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -3, 6) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -3, 7) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -3, 8) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, -3, 9) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_t at (0, -3, 10) facing -x up +z paint #A7BBA6
+    trans_angle at (2, -2, 10) paint #E1E1E1
+    trans_angle at (-1, -1, 11) facing +x up +z paint #B42819
+    trans_angle at (1, -3, 11) facing +y up +x paint #FDA502
+    trans_angle at (-1, -2, 10) facing -x up +z paint #B42819
+    trans_angle at (1, -1, 10) facing -y paint #71BD
+    trans_angle at (-1, -1, 10) up -y paint #B42819
+    trans_straight at (1, -1, 11) facing +y up +x paint #71BD
+    crank = modular_engine_crankshaft at (0, -2, 10) facing -x up +z paint #A7BBA6
+    radiator = fluid_radiator_electric at (0, -2, 12) facing +x up -z paint #71BD {
+        fluid_filter = 4294967295
+    }
+    starter_top = modular_engine_starter at (0, -1, 11) paint #A7BBA6
+    engine_clutch = modular_engine_clutch at (0, -2, 3) facing +y up -z paint #A7BBA6
+    box_a = modular_engine_gearbox_1x1 at (0, -2, 2) facing +y paint #FFCC31 {
+        gear_ratio_1 = 3   // 3:2
+        gear_ratio_2 = 1   // 1:1
+    }
+    alternator = modular_engine_alternator at (0, -3, 11) up -y paint #A7BBA6
+    fuel_manifold = modular_engine_intake_manifold at (1, -3, 10) up +x paint #E1E1E1
+    air_manifold = modular_engine_air_manifold at (-1, -3, 10) up -x paint #E1E1E1
+    air_filter at (-1, -3, 11) facing -y paint #E1E1E1 {
+        fluid_filter = 4294967295
+    }
+    fluid_tank_medium at (3, -3, 11) up +x paint #FDA502 {
+        fluid_filter = 4294967295
+    }
+    relief_valve_gas at (4, -3, 11) facing -y up +x paint #E1E1E1 {
+        fluid_filter = 4294967295
+    }
+    fluid_port_end at (5, -3, 11) facing -y up +x paint #E1E1E1 {
+        fluid_filter = 4294967295
+    }
+    coolant_pump = modular_engine_fluid_pump at (-1, -2, 11) up -x paint #B42819
+    starter_side = modular_engine_starter at (1, -2, 11) up +x paint #A7BBA6
+    catalytic_converter at (2, -2, 9) facing +y up -z paint #E1E1E1 {
+        fluid_filter = 4294967295
+    }
+    fluid_exhaust at (2, -2, 8) facing +y up -z paint #E1E1E1 {
+        fluid_filter = 4294967295
+    }
+    flywheel = modular_engine_flywheel at (0, -2, 4) facing +y paint #A7BBA6
+
+    // ------------------------------------------------------------------ gearboxes
+    // In a row behind box_a, same rotation: each box's RPS A meets the next box's RPS B.
+    // Switch off = gear_ratio_1, on = gear_ratio_2 (indices: 0 1:-1, 1 1:1, 3 3:2, 5 2:1).
+    box_b = modular_engine_gearbox_1x1 at (0, -2, 1) facing +y paint #FFCC31 {
+        gear_ratio_1 = 5   // 2:1
+        gear_ratio_2 = 1
+    }
+    box_c = modular_engine_gearbox_1x1 at (0, -2, 0) facing +y paint #FFCC31 {
+        gear_ratio_1 = 5   // 2:1
+        gear_ratio_2 = 1
+    }
+    box_r = modular_engine_gearbox_1x1 at (0, -2, -1) facing +y paint #FFCC31 {
+        gear_ratio_1 = 1   // 1:1
+        gear_ratio_2 = 0   // 1:-1, reverse
+    }
+    // Final drive: 2:1 whatever its switch says.
+    box_final = modular_engine_gearbox_1x1 at (0, -2, -2) facing +y paint #FFCC31 {
+        gear_ratio_1 = 5
+        gear_ratio_2 = 5
+    }
+
+    // ------------------------------------------------------------------ shaft and axles
+    // Down from the last gearbox to y = -4, then a T: forward to the front axle, back to the rear.
+    trans_angle at (0, -2, -3) facing -x up -y paint #454545
+    trans_straight at (0, -3, -3) facing +x up +z paint #454545
+    trans_t at (0, -4, -3) facing -x up +z paint #454545
+    fill trans_straight from (0, -4, -2) to (0, -4, 7) facing +x paint #454545
+    fill trans_straight from (0, -4, -9) to (0, -4, -4) facing +x paint #454545
+    trans_t at (0, -4, 8) facing +y up +x paint #454545
+    trans_t at (0, -4, -10) facing -y up +x paint #454545
+    for z in [8, -10] {
+        fill trans_straight from (-3, -4, z) to (-1, -4, z) paint #454545
+        fill trans_straight from (1, -4, z) to (3, -4, z) paint #454545
+    }
+
+    // Wheels: not rotated; front ones steer.
+    wheel_fl = wheel_advanced_5_sus at (4, -4, 8) paint #454545 { wheel_size = 2  tire_type = 0 }
+    wheel_fr = wheel_advanced_5_sus at (-4, -4, 8) paint #454545 { wheel_size = 2  tire_type = 0 }
+    wheel_rl = wheel_advanced_5_sus at (4, -4, -10) paint #454545 { wheel_size = 2  tire_type = 0 }
+    wheel_rr = wheel_advanced_5_sus at (-4, -4, -10) paint #454545 { wheel_size = 2  tire_type = 0 }
+
+    // ------------------------------------------------------------------ controls
+    wire seat.axis_1   -> ctl.steer
+    wire seat.axis_2   -> ctl.drive
+    wire seat.hotkey_1 -> ctl.up
+    wire seat.hotkey_2 -> ctl.down
+    wire seat.hotkey_3 -> ctl.start
+    wire seat.hotkey_4 -> ctl.hb_key
+    wire seat.hotkey_5 -> ctl.light_key
+    wire flywheel.rps  -> ctl.rps
+    wire speedo.linear_speed -> ctl.speed
+
+    wire ctl.air      -> air_manifold.throttle
+    wire ctl.fuel     -> fuel_manifold.throttle
+    wire ctl.clutch   -> engine_clutch.clutch_pressure
+    wire ctl.starter  -> starter_top.starter
+    wire ctl.starter  -> starter_side.starter
+    wire ctl.fan      -> radiator.fan_on_off
+    wire ctl.box_a -> box_a.gear_switch
+    wire ctl.box_b -> box_b.gear_switch
+    wire ctl.box_c -> box_c.gear_switch
+    wire ctl.box_r -> box_r.gear_switch
+    wire ctl.steering -> wheel_fl.steering
+    wire ctl.steering -> wheel_fr.steering
+    wire ctl.lights -> light_l.light_switch
+    wire ctl.lights -> light_r.light_switch
+    wire ctl.brake     -> wheel_fl.variable_brake
+    wire ctl.handbrake -> wheel_fl.brake
+    wire ctl.brake     -> wheel_fr.variable_brake
+    wire ctl.handbrake -> wheel_fr.brake
+    wire ctl.brake     -> wheel_rl.variable_brake
+    wire ctl.handbrake -> wheel_rl.brake
+    wire ctl.brake     -> wheel_rr.variable_brake
+    wire ctl.handbrake -> wheel_rr.brake
+    // As in the presets: the crankshaft's speed drives the coolant pump and the alternator.
+    wire crank.rps -> coolant_pump.clutch_pressure
+    wire crank.rps -> alternator.clutch_pressure
+
+    // ------------------------------------------------------------------ electrics
+    wire alternator.electric -> bat.electric_store
+    wire bat.electric_store -> box_a.electric
+    wire bat.electric_store -> box_b.electric
+    wire bat.electric_store -> box_c.electric
+    wire bat.electric_store -> box_r.electric
+    wire bat.electric_store -> box_final.electric
+    wire bat.electric_store -> starter_top.electric
+    wire bat.electric_store -> starter_side.electric
+    wire bat.electric_store -> radiator.electric
+    wire bat.electric_store -> light_l.electric
+    wire bat.electric_store -> light_r.electric
+}

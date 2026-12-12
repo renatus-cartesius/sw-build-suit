@@ -1,0 +1,24 @@
+name = "Idling in gear neither creeps nor stalls"
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+[[step]]
+press = ["driver.hotkey_4"]
+run = 0.5
+[[step]]
+note = "1st, no pedal"
+press = ["driver.hotkey_1"]
+run = 6
+expect = ["jeep_drivetrain.gear == 1", "jeep_drivetrain.running == 1", "jeep_drivetrain.clutch == 0"]
+always = ["vehicle.speed < 0.3", "engine_1.rps > 3.5"]
+
+[[step]]
+note = "drive off, then release the pedal and stop with the brake"
+set = { "driver.axis_2" = 0.5 }
+run = 4
+expect = ["vehicle.kmh > 5"]
+[[step]]
+set = { "driver.axis_2" = -1 }
+run = 4
+expect = ["vehicle.speed < 0.3", "jeep_drivetrain.running == 1"]

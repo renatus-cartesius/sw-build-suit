@@ -106,6 +106,26 @@ enum Cmd {
     },
     /// Compile SWBL and report problems without writing files
     Check { file: PathBuf },
+    /// Run a project's scenario tests (tests/*.toml) in the simulator
+    Test {
+        /// Project directory
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// Only tests whose file or name contains this
+        #[arg(short, long)]
+        filter: Option<String>,
+        /// Push, build and test on the server
+        #[arg(long)]
+        remote: bool,
+        #[arg(short, long)]
+        project: Option<String>,
+        /// Print every checked condition and its value
+        #[arg(short, long)]
+        verbose: bool,
+        /// Print the signals the tests name, every 0.5 s
+        #[arg(long)]
+        trace: bool,
+    },
     /// Simulate a vehicle headless (XML or SWBL) and print or record its signals
     Sim {
         file: PathBuf,
@@ -404,6 +424,35 @@ fn main() -> Result<()> {
             let id = j["id"].as_str().unwrap_or_default();
             println!("session {id}: {}/?session={id}", cli.server.trim_end_matches('/'));
         }
+        Cmd::Test { dir, filter, remote: true, project, verbose, trace } => {
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            let rep = remote::push(&r, &dir, &name, "test from cli")?;
+            if let Some(rev) = rep.revision {
+                println!("{name}: pushed revision {rev}");
+            }
+            let j = r.send_json("POST", &format!("/api/projects/{name}/test"), &serde_json::json!({"filter": filter}))?;
+            if let Some(e) = j["error"].as_str() {
+                for d in j["report"]["diagnostics"].as_array().cloned().unwrap_or_default() {
+                    eprintln!("{}:{}:{}: {}: {}", d["path"].as_str().unwrap_or(""), d["line"], d["col"], d["severity"].as_str().unwrap_or(""), d["message"].as_str().unwrap_or(""));
+                }
+                anyhow::bail!("{e}");
+            }
+            let tests: Vec<swb_server::testing::TestView> = serde_json::from_value(j["tests"].clone())?;
+            println!("build {} of r{}", j["build"]["id"], j["build"]["revision"]);
+            if !print_tests(&tests, verbose, trace) {
+                std::process::exit(1);
+            }
+        }
+        Cmd::Test { dir, filter, verbose, trace, .. } => {
+            let cat = load_catalog(&cli.catalog)?;
+            let (vehicles, tests, cfg) = local_project(&dir, &cat)?;
+            let sum = swb_server::testing::run(&tests, &vehicles, &cat, &cfg, filter.as_deref());
+            let views: Vec<swb_server::testing::TestView> = serde_json::from_value(serde_json::to_value(&sum.tests)?)?;
+            if !print_tests(&views, verbose, trace) {
+                std::process::exit(1);
+            }
+        }
         Cmd::Build { file, out, .. } => {
             let Some(file) = file else { anyhow::bail!("give a .swbl file, or --remote for the project") };
             let cat = load_catalog(&cli.catalog)?;
@@ -634,6 +683,88 @@ fn collect_xml(p: &std::path::Path, out: &mut Vec<PathBuf>) {
     } else if p.extension().is_some_and(|x| x == "xml") {
         out.push(p.to_path_buf());
     }
+}
+
+/// Compiles every .swbl/.swmc file of a project directory; returns its vehicles, its tests and
+/// the simulation settings of its swb.toml.
+fn local_project(dir: &std::path::Path, cat: &Catalog) -> Result<(Vec<(String, swb_vehicle::Vehicle)>, Vec<(String, String)>, swb_sim::SimConfig)> {
+    let mut vehicles = vec![];
+    let mut tests = vec![];
+    let mut stack = vec![dir.to_path_buf()];
+    let mut entries = vec![];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d)? {
+            let p = e?.path();
+            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            if name.starts_with('.') || name == "out" || name == "target" {
+                continue;
+            }
+            if p.is_dir() {
+                stack.push(p);
+                continue;
+            }
+            let rel = p.strip_prefix(dir).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+            if rel.ends_with(".swbl") || rel.ends_with(".swmc") {
+                entries.push(p);
+            } else if swb_server::testing::is_test(&rel) {
+                tests.push((rel, std::fs::read_to_string(&p)?));
+            }
+        }
+    }
+    entries.sort();
+    for p in entries {
+        let o = match swbl::compile_file(&p, cat) {
+            Ok(o) => o,
+            Err(d) => anyhow::bail!("{d}"),
+        };
+        vehicles.extend(o.vehicles);
+    }
+    let manifest = std::fs::read_to_string(dir.join("swb.toml")).unwrap_or_default();
+    let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(cat), ..Default::default() };
+    (cfg.ground, cfg.water) = swb_server::projects::manifest_sim(&manifest);
+    Ok((vehicles, tests, cfg))
+}
+
+/// Prints test results; true when all passed.
+fn print_tests(tests: &[swb_server::testing::TestView], verbose: bool, trace: bool) -> bool {
+    let mut passed = 0;
+    for t in tests {
+        let mark = if t.ok { "ok  " } else { "FAIL" };
+        println!("{mark} {}  ({}, {:.1} s simulated)", t.name, t.file, t.seconds);
+        if verbose || !t.ok {
+            for (step, c, v, ok) in &t.checks {
+                println!("       step {step}: {c}   [{v:.3}] {}", if *ok { "ok" } else { "FAILED" });
+            }
+        }
+        for f in &t.failures {
+            if !f.condition.is_empty() && t.checks.iter().any(|c| c.1 == f.condition && c.0 == f.step) {
+                continue;
+            }
+            let what = if f.condition.is_empty() { String::new() } else { format!("{}: ", f.condition) };
+            println!("       step {}: {what}{}", f.step, f.message);
+        }
+        if trace && !t.trace.is_empty() {
+            let names: Vec<&String> = t.trace.keys().collect();
+            // Rows by time (signals can start in later steps), every 0.5 s.
+            let mut rows: std::collections::BTreeMap<i64, Vec<Option<f32>>> = Default::default();
+            for (k, n) in names.iter().enumerate() {
+                for (time, x) in &t.trace[*n] {
+                    let key = (time * 10.0).round() as i64;
+                    if key % 5 == 0 {
+                        rows.entry(key).or_insert_with(|| vec![None; names.len()])[k] = Some(*x);
+                    }
+                }
+            }
+            println!("       {:>6}  {}", "t", names.iter().map(|n| format!("{n:>16}")).collect::<Vec<_>>().join(" "));
+            for (key, vals) in rows {
+                let row: Vec<String> = vals.iter().map(|v| v.map(|x| format!("{x:>16.3}")).unwrap_or_else(|| format!("{:>16}", "-"))).collect();
+                println!("       {:>6.1}  {}", key as f64 / 10.0, row.join(" "));
+            }
+        }
+        passed += t.ok as usize;
+    }
+    println!("{passed} passed, {} failed", tests.len() - passed);
+    passed == tests.len()
 }
 
 fn compile(file: &std::path::Path, cat: &Catalog) -> Result<swbl::Output> {

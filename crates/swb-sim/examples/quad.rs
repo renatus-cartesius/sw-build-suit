@@ -13,7 +13,7 @@ fn main() {
         let s = w.vehicles[i].signals();
         let p = w.vehicle_position(i);
         println!("t={:4.1} pos=({:6.2},{:6.2},{:6.2}) alt={:6.2} m1={:.3} spool={:.3} roll={:.3} pitch={:.3} errs={:?}", w.time(), p[0], p[1], p[2],
-            s.get("altimeter_1.altitude").unwrap_or(&f32::NAN), s.get("microprocessor_1.m1").unwrap_or(&f32::NAN),
+            s.get("altimeter_1.altitude").unwrap_or(&f32::NAN), s.get("copter_brain.m1").unwrap_or(&f32::NAN),
             s.get("fan_large_1.spool").unwrap_or(&f32::NAN), 0.0, 0.0, w.vehicles[i].script_errors);
     }
 }

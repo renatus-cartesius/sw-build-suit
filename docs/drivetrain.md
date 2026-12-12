@@ -70,6 +70,13 @@ chips. Standalone chip files (`data/microprocessors/*.xml`) have the root `<micr
 copies of every component after the group (`component_states`, `component_bridge_states`,
 `group_states`); the build writes them that way.
 
+## In the simulator
+
+`swb_sim::drivetrain` simulates modular engines, shafts, gearboxes, clutches and advanced wheels
+(see its module docs). Its numbers (`DriveParams`: torque per cylinder, friction, inertia,
+clutch capacity, tyre grip, suspension) are a model to calibrate against in-game logs; the
+gearbox ratio direction follows the convention above.
+
 ## Lessons from the jeep
 
 1. Don't explain away checker warnings as "catalog geometry differs from the game": every one
@@ -78,5 +85,5 @@ copies of every component after the group (`component_states`, `component_bridge
 2. Use current parts and a current preset as the reference.
 3. Old engines need a fair throttle while cranking (0.08 was not enough to start the Medium
    Engine); give the starter a throttle of its own.
-4. Simulate what the simulator can (logic, Lua, signals), and list exactly what must be checked in
-   game, since engines and wheels are not simulated yet.
+4. Drive it in the simulator with scenario tests before taking it to the game: they found a
+   clutch that stalled the engine, a starter that never stopped, and gearing too tall to use.

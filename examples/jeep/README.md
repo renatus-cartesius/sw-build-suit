@@ -1,0 +1,103 @@
+# Jeep
+
+Four-wheel-drive car on a modular 1x1 engine: five gears plus reverse, a 2:1 final drive,
+automatic clutch, starter, idle governor and rev limiter. No deprecated parts; builds without
+warnings; nine scenario tests pass in the simulator (`swb test`).
+
+| file | |
+| --- | --- |
+| `src/jeep.swbl` | vehicle: body, cabin, engine, gearboxes, shaft, wheels, wiring |
+| `mc/drivetrain.swmc` | controller microcontroller (6 x 5): ports and tunable properties |
+| `lua/drivetrain.lua` | controller logic (under the game's 4096-character limit) |
+| `tests/*.toml` | scenario tests: start, idle, rev limit, gears, brakes, reverse, steering, lights |
+
+```sh
+swb test examples/jeep            # run the tests locally (-v: every value, --trace: time series)
+swb test --remote examples/jeep   # push, build and test on the server
+swb build --remote examples/jeep  # game XML in out/; or download the build archive in the web UI
+```
+
+## Driving
+
+| key | |
+| --- | --- |
+| W / S | throttle / brake (in reverse: S drives, W brakes) |
+| A / D | steer |
+| 1 / 2 | shift up / down (R, N, 1–5) |
+| 3 | starter: a tap is enough, it cranks until the engine runs (at most 5 s) |
+| 4 | handbrake (on at spawn) |
+| 5 | lights |
+
+Before driving, fill the fuel tank with diesel and the cooling loop with water at the workbench.
+
+## Controller
+
+- **Starter**: a press (or a hotkey that latches on) starts cranking with "Crank throttle";
+  the starter stops as soon as the engine runs. The engine is off until started.
+- **Idle governor**: a PI controller holds "Idle RPS" with the pedal released.
+- **Rev limiter**: throttle is cut from "Max RPS" − 2.5.
+- **Clutch**: opens below 110 % of idle and while braking; between idle and "Bite RPS" it
+  follows engine speed (so the engine pulls away near its torque); it locks once the road speed
+  (linear speed sensor) turns the gearbox fast enough to keep the engine above idle. It moves at
+  most 0.05 per tick, and opens for 1/3 s at each gear change.
+
+Chip properties (the microcontroller's settings in game):
+
+| property | default | |
+| --- | --- | --- |
+| Idle RPS | 5 | idle speed the governor holds |
+| Max RPS | 18 | rev limit |
+| Bite RPS | 25 | engine speed where a slipping clutch would be fully closed |
+| Crank throttle | 0.2 | throttle while the starter turns |
+| Fuel ratio | 0.5 | fuel throttle = air throttle × ratio (`preset_engines` uses 0.5) |
+| Wheel radius | 0.58 | m, for the clutch's road-speed estimate |
+
+## Drivetrain
+
+- **Engine**: the game's own 1x1 modular engine from `preset_engines` (five crankshaft blocks,
+  20 cylinders, manifolds, flywheel, engine clutch, two starters, coolant pump and electric
+  radiator, fuel tank with relief valve, exhaust), copied part for part and moved as one piece.
+  An alternator sits on the drive belt in place of the third starter, as in `preset_tractor`.
+- **Gearboxes**: five `modular_engine_gearbox_1x1` in a row behind the engine clutch. Switch on
+  selects the second ratio:
+
+  | box | off | on |
+  | --- | --- | --- |
+  | A | 3:2 | 1:1 |
+  | B | 2:1 | 1:1 |
+  | C | 2:1 | 1:1 |
+  | R | 1:1 | 1:-1 |
+  | final | 2:1 | 2:1 |
+
+  | gear | A B C R | overall |
+  | --- | --- | --- |
+  | 1 | on off off off | 8 |
+  | 2 | off off on off | 6 |
+  | 3 | on off on off | 4 |
+  | 4 | off on on off | 3 |
+  | 5 | on on on off | 2 |
+  | R | on off off on | 8 reversed |
+
+- **Shaft and axles**: from the final drive down to y = -4, a T-piece splits it forward and
+  back; a T-piece on each axle feeds both wheels on their axle ends. Four-wheel drive is
+  permanent. `swb inspect --pipes` shows the path: engine clutch → gearboxes → 33 pipes → all
+  four wheels.
+- **Wheels**: not rotated (axle along local x, as in `preset_tractor`), `wheel_size = 2` as in
+  the in-game fix; the front ones steer.
+
+## In the simulator
+
+The tests drive the jeep in swb's simulator: modular engine, shafts, gearboxes, clutch, wheels
+with suspension and tyre friction. Its engine and tyre numbers are a model (see
+`swb_sim::DriveParams`), not yet calibrated against the game: in the simulator the jeep reaches
+about 24 km/h in 1st and about 50 km/h in 4th–5th, held back by Bullet's linear damping (the
+game's `vehicle_linear_damping`).
+
+## Check in game
+
+- Gear order: if 1st turns out to be the fastest gear, the boxes reduce the other way round:
+  swap `gear_ratio_1` and `gear_ratio_2` on A, B and C and change the gear table in the script.
+- Steering direction: if A/D steer the wrong way, negate `steer` in `output.setNumber(5, steer)`.
+- The linear speed sensor measures along its local y (forward here); the script uses its
+  absolute value, so its sign does not matter.
+- Tune idle, bite and rev limit with the chip's properties rather than editing the script.

@@ -1,0 +1,19 @@
+name = "Engine starts on hotkey 3 and settles at idle"
+description = "A short press of the starter is enough; the starter stops by itself and the jeep stays put."
+
+[[step]]
+note = "engine off at spawn"
+run = 1
+expect = ["engine_1.rps < 0.5", "jeep_drivetrain.running == 0"]
+
+[[step]]
+note = "tap the starter"
+press = ["driver.hotkey_3"]
+run = 4
+expect = ["jeep_drivetrain.running == 1", "jeep_drivetrain.starter == 0"]
+
+[[step]]
+note = "idle"
+run = 6
+expect = ["engine_1.rps > 4", "engine_1.rps < 6", "jeep_drivetrain.starter == 0"]
+always = ["vehicle.speed < 0.3", "engine_1.rps < 8"]

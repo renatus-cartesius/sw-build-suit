@@ -21,6 +21,7 @@
 pub mod build;
 pub mod projects;
 pub mod session;
+pub mod testing;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};

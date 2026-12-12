@@ -1,0 +1,4 @@
+name = "jeep"
+
+[sim]
+ground = 0.0

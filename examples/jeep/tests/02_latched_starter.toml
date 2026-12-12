@@ -1,0 +1,8 @@
+name = "A latched starter key does not over-rev the engine"
+description = "If hotkey 3 is a toggle and stays on, the starter still stops once the engine runs."
+
+[[step]]
+set = { "driver.hotkey_3" = 1 }
+run = 8
+expect = ["jeep_drivetrain.running == 1", "jeep_drivetrain.starter == 0", "engine_1.rps < 6"]
+always = ["engine_1.rps < 9"]

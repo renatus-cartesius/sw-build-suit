@@ -1,0 +1,13 @@
+name = "Hotkey 5 toggles the headlights"
+
+[[step]]
+run = 0.5
+expect = ["jeep_drivetrain.lights == 0"]
+[[step]]
+press = ["driver.hotkey_5"]
+run = 0.5
+expect = ["jeep_drivetrain.lights == 1"]
+[[step]]
+press = ["driver.hotkey_5"]
+run = 0.5
+expect = ["jeep_drivetrain.lights == 0"]

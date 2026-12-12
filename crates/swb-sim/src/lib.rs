@@ -5,11 +5,14 @@
 //! Frames: physics runs in a right-handed frame, `phys = (x, y, -z)` of the game's left-handed
 //! one (x east, y up, z north). Sensors report in game coordinates.
 
+pub mod drivetrain;
 pub mod parts;
+pub mod scenario;
 pub mod vehicle;
 pub mod world;
 
 pub use vehicle::VehicleSim;
+pub use drivetrain::DriveParams;
 pub use world::{Frame, Params, SimConfig, World};
 
 pub const VOXEL: f32 = 0.25;

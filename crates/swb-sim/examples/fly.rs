@@ -17,7 +17,7 @@ fn main() {
         let q = w.frame().vehicles[i][0].1;
         let up_y = 1.0 - 2.0 * (q[0] * q[0] + q[2] * q[2]);
         let tilt = up_y.clamp(-1.0, 1.0).acos().to_degrees();
-        println!("t={:5.1} y={:7.2} x={:6.2} z={:6.2} tilt={:5.1} | {} | {} | {:?}", w.time(), p[1], p[0], p[2], tilt, pick("altimeter"), pick("microprocessor_1.m"), w.vehicles[i].script_errors.first());
+        println!("t={:5.1} y={:7.2} x={:6.2} z={:6.2} tilt={:5.1} | {} | {} | {:?}", w.time(), p[1], p[0], p[2], tilt, pick("altimeter"), pick("copter_brain.m"), w.vehicles[i].script_errors.first());
         let step: f64 = std::env::var("STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
         w.run(step); t += step;
     }

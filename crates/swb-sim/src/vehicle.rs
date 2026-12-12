@@ -104,6 +104,40 @@ pub struct VehicleSim {
     pub script_errors: Vec<String>,
     tick: u64,
     pub warnings: Vec<String>,
+    pub(crate) drive: crate::drivetrain::Drivetrain,
+    /// Main body: game position, velocity, speed along the vehicle's forward (+z) axis.
+    kin: ([f32; 3], [f32; 3], f32),
+    /// Height of the lowest voxel above the ground (or the world origin).
+    clearance: f32,
+}
+
+/// The logic's current values, as the drivetrain reads them.
+struct LogicView<'a> {
+    parts: &'a [PartSim],
+    nodes: &'a [Node],
+    vals: &'a [Value],
+    src: &'a [Option<usize>],
+}
+
+impl LogicView<'_> {
+    fn value(&self, part: usize, key: &str) -> Value {
+        self.parts[part]
+            .nodes
+            .iter()
+            .find(|&&n| self.nodes[n].input && self.nodes[n].key == key)
+            .and_then(|&n| self.src[n])
+            .map(|s| self.vals[s])
+            .unwrap_or_default()
+    }
+}
+
+impl crate::drivetrain::Inputs for LogicView<'_> {
+    fn num(&self, part: usize, key: &str) -> f32 {
+        self.value(part, key).as_num()
+    }
+    fn on(&self, part: usize, key: &str) -> bool {
+        self.value(part, key).as_bool()
+    }
 }
 
 fn mat3(r: &Rot) -> Mat3 {
@@ -114,6 +148,14 @@ fn mat3(r: &Rot) -> Mat3 {
         m[i][j] as f32 * s
     };
     Mat3::from_cols(Vector::new(g(0, 0), g(1, 0), g(2, 0)), Vector::new(g(0, 1), g(1, 1), g(2, 1)), Vector::new(g(0, 2), g(1, 2), g(2, 2)))
+}
+
+pub(crate) fn mat3_pub(r: &Rot) -> Mat3 {
+    mat3(r)
+}
+
+pub(crate) fn voxel_pub(v: [i32; 3]) -> Vector {
+    voxel_p(v)
 }
 
 fn voxel_p(v: [i32; 3]) -> Vector {
@@ -146,7 +188,12 @@ impl VehicleSim {
                 continue;
             };
             let beh = parts::behaviour(p);
-            let base = c.prop("custom_name").filter(|s| !s.trim().is_empty()).map(|s| swbl_key(s)).unwrap_or_else(|| {
+            let base = c
+                .prop("custom_name")
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| swbl_key(s))
+                .or_else(|| c.microcontroller.as_ref().map(|m| swbl_key(&m.name)).filter(|n| n != "node"))
+                .unwrap_or_else(|| {
                 let n = counts.entry(c.part.clone()).or_default();
                 *n += 1;
                 format!("{}_{}", c.part, n)
@@ -221,6 +268,10 @@ impl VehicleSim {
             parts.push(ps);
         }
 
+        // ---- drivetrain (engines, shafts, wheels)
+        let info: Vec<(CompRef, usize, String)> = parts.iter().map(|p| (p.comp, p.body, p.name.clone())).collect();
+        let drive = crate::drivetrain::Drivetrain::build(v, cat, &info, &prm.drive);
+
         // ---- rigid bodies
         let mut solid: Vec<Vec<([i32; 3], usize)>> = vec![vec![]; v.bodies.len()];
         for (pi, ps) in parts.iter().enumerate() {
@@ -239,7 +290,11 @@ impl VehicleSim {
         }
         let all_voxels: Vec<[i32; 3]> = solid.iter().flatten().map(|(v, _)| *v).collect();
         anyhow::ensure!(!all_voxels.is_empty(), "vehicle has no parts");
-        let min_y = all_voxels.iter().map(|v| v[1]).min().unwrap() as f32 * VOXEL - VOXEL / 2.0;
+        let mut min_y = all_voxels.iter().map(|v| v[1]).min().unwrap() as f32 * VOXEL - VOXEL / 2.0;
+        // Wheels rest on the ground at spawn, their suspension at its static sag.
+        for w in &drive.wheels {
+            min_y = min_y.min(w.hub.y - w.travel * (1.0 - prm.drive.sag) - w.radius);
+        }
         let cx = all_voxels.iter().map(|v| v[0] as f32).sum::<f32>() / all_voxels.len() as f32 * VOXEL;
         let cz = all_voxels.iter().map(|v| v[2] as f32).sum::<f32>() / all_voxels.len() as f32 * VOXEL;
         let spawn = cfg.spawn.unwrap_or_else(|| {
@@ -483,6 +538,9 @@ impl VehicleSim {
             script_errors: vec![],
             tick: 0,
             warnings,
+            drive,
+            kin: ([0.0; 3], [0.0; 3], 0.0),
+            clearance: 0.0,
         };
         sim.init_values();
         Ok(sim)
@@ -499,6 +557,11 @@ impl VehicleSim {
                 };
             }
         }
+    }
+
+    /// Wheels for viewers: centre, orientation, radius, width (physics world frame).
+    pub fn wheel_poses(&self, phys: &swb_bullet::World, cfg: &SimConfig) -> Vec<([f32; 3], [f32; 4], f32, f32)> {
+        self.drive.wheel_poses(phys, &self.bodies, &cfg.params.drive)
     }
 
     pub fn geometry(&self) -> &Geometry {
@@ -538,6 +601,26 @@ impl VehicleSim {
             }
             m.insert(format!("{}.{}", self.parts[nd.part].name, nd.key), x);
         }
+        for e in &self.drive.engines {
+            m.insert(format!("{}.rps", e.name), e.omega / TAU);
+            m.insert(format!("{}.torque", e.name), e.torque);
+            m.insert(format!("{}.firing", e.name), e.firing as i32 as f32);
+        }
+        for (wi, w) in self.drive.wheels.iter().enumerate() {
+            m.insert(format!("{}.rps", w.name), self.drive.wheel_omega(wi) / TAU);
+            m.insert(format!("{}.load", w.name), w.load);
+            m.insert(format!("{}.contact", w.name), w.contact as i32 as f32);
+            m.insert(format!("{}.force", w.name), w.force);
+            m.insert(format!("{}.side", w.name), w.side);
+        }
+        let (p, v, fwd) = self.kin;
+        for (k, x) in ["x", "y", "z"].iter().zip(p) {
+            m.insert(format!("vehicle.{k}"), x);
+        }
+        m.insert("vehicle.speed".into(), (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt());
+        m.insert("vehicle.forward_speed".into(), fwd);
+        m.insert("vehicle.kmh".into(), fwd * 3.6);
+        m.insert("vehicle.clearance".into(), self.clearance);
         for (k, ps) in self.parts.iter().enumerate() {
             if ps.beh == Behaviour::ForceEmitter {
                 m.insert(format!("{}.spool", ps.name), ps.value);
@@ -722,6 +805,22 @@ impl VehicleSim {
         self.net_rps = new_rps;
         self.vals = next;
 
+        // Engines, shafts and wheels, then the engine speed back to the RPS outputs.
+        if !self.drive.is_empty() {
+            let view = LogicView { parts: &self.parts, nodes: &self.nodes, vals: &self.vals, src: &self.src };
+            self.drive.step(phys, &self.bodies, cfg.ground, &prm.drive, &view);
+            for e in &self.drive.engines {
+                let rps = e.omega / TAU;
+                for &p in &e.rps_parts {
+                    for &nd in &self.parts[p].nodes {
+                        if !self.nodes[nd].input && self.nodes[nd].ty == NodeType::Number {
+                            self.vals[nd] = Value::Num(rps);
+                        }
+                    }
+                }
+            }
+        }
+
         // Force emitters spool towards their drive (thrust is applied in apply_environment).
         for pi in 0..self.parts.len() {
             if self.parts[pi].beh != Behaviour::ForceEmitter {
@@ -834,6 +933,21 @@ impl VehicleSim {
     pub fn post_step(&mut self, phys: &swb_bullet::World, cfg: &SimConfig) {
         let _ = cfg;
         let time = self.tick as f32 * DT;
+        if let Some(&h) = self.bodies.first() {
+            let st = phys.state(h);
+            let q = Rotation::from_array(st.rot);
+            let fwd = q * Vector::new(0.0, 0.0, -1.0);
+            let vel = Vector::from(st.linvel);
+            self.kin = (p2g(Vector::from(st.pos)), p2g(vel), vel.dot(fwd));
+        }
+        let mut low = f32::INFINITY;
+        for (bi, vox) in self.body_voxels.iter().enumerate() {
+            let (t, q, _, _) = self.body_pose(phys, bi);
+            for c in vox {
+                low = low.min((t + q * *c).y - VOXEL / 2.0);
+            }
+        }
+        self.clearance = low - cfg.ground.unwrap_or(0.0);
         for pi in 0..self.parts.len() {
             let beh = self.parts[pi].beh.clone();
             match beh {

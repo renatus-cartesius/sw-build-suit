@@ -58,6 +58,7 @@ pub fn routes() -> Router<App> {
         .route("/api/projects/{p}/rename", post(rename))
         .route("/api/projects/{p}/copy", post(copy))
         .route("/api/projects/{p}/check", post(check))
+        .route("/api/projects/{p}/test", post(test))
         .route("/api/projects/{p}/build", post(build))
         .route("/api/projects/{p}/builds", get(builds))
         .route("/api/projects/{p}/builds/{b}", get(build_info))
@@ -371,6 +372,51 @@ pub fn build_project(app: &App, p: &str, force: bool) -> R<J> {
     let b = app.store.save_build(p, head, rep.ok, &app.builder.toolchain, &report.to_string(), &files)?;
     let (_, _, files) = app.store.build(p, Some(b.id))?;
     Ok(json!({"build": b, "report": report, "files": files, "reused": false}))
+}
+
+#[derive(Deserialize, Default)]
+struct TestReq {
+    #[serde(default)]
+    filter: Option<String>,
+    #[serde(default)]
+    force: bool,
+}
+
+/// Builds (reusing the newest build of the head revision) and runs the tests of that revision.
+pub fn test_project(app: &App, p: &str, filter: Option<&str>, force: bool) -> R<J> {
+    let built = build_project(app, p, force)?;
+    let ok = built["report"]["ok"] == true;
+    let bid = built["build"]["id"].as_i64();
+    if !ok {
+        return Ok(json!({"build": built["build"], "report": built["report"], "ok": false, "error": "the build failed", "tests": []}));
+    }
+    let (b, _, files) = app.store.build(p, bid)?;
+    let names: std::collections::HashMap<String, String> = built["report"]["artifacts"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|x| Some((x["path"].as_str()?.to_string(), x["name"].as_str()?.to_string()))).collect())
+        .unwrap_or_default();
+    let mut vehicles = vec![];
+    for f in files.iter().filter(|f| f.path.starts_with("vehicles/")) {
+        let text = String::from_utf8_lossy(&app.store.blob(&f.sha256)?).to_string();
+        let v = swb_vehicle::Vehicle::parse(&text).map_err(|e| bad(format!("{}: {e}", f.path)))?;
+        vehicles.push((names.get(&f.path).cloned().unwrap_or_else(|| f.path.clone()), v));
+    }
+    let mut tests = vec![];
+    for f in app.store.files(p, Some(b.revision))? {
+        if crate::testing::is_test(&f.path) {
+            tests.push((f.path.clone(), String::from_utf8_lossy(&app.store.blob(&f.sha256)?).to_string()));
+        }
+    }
+    let manifest = app.store.read(p, "swb.toml", Some(b.revision)).map(|(d, _)| String::from_utf8_lossy(&d).to_string()).unwrap_or_default();
+    let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&app.cat), ..Default::default() };
+    (cfg.ground, cfg.water) = manifest_sim(&manifest);
+    let sum = crate::testing::run(&tests, &vehicles, &app.cat, &cfg, filter);
+    Ok(json!({"build": b, "report": built["report"], "ok": sum.ok, "passed": sum.passed, "failed": sum.failed, "tests": sum.tests}))
+}
+
+async fn test(State(app): State<App>, Path(p): Path<String>, body: Option<Json<TestReq>>) -> R<Json<J>> {
+    let q = body.map(|b| b.0).unwrap_or_default();
+    blocking(move || test_project(&app, &p, q.filter.as_deref(), q.force).map(Json)).await
 }
 
 async fn build(State(app): State<App>, Path(p): Path<String>, body: Option<Json<BuildReq>>) -> R<Json<J>> {

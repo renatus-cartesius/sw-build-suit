@@ -1,0 +1,11 @@
+name = "Full throttle in neutral stays under the rev limit"
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+
+[[step]]
+set = { "driver.axis_2" = 1 }
+run = 6
+expect = ["engine_1.rps > 15", "engine_1.rps < 18.5"]
+always = ["engine_1.rps < 21", "vehicle.speed < 0.3"]
