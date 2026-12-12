@@ -113,7 +113,29 @@ fn power_nodes_must_touch() {
     )
     .unwrap();
     assert_eq!(o.vehicles[0].1.links.len(), 1);
-    assert!(o.warnings[0].to_string().contains("connect by touching"));
+    assert!(o.warnings[0].to_string().contains("neither touch nor share a pipe network"), "{}", o.warnings[0]);
+    // Apart, joined by a run of pipes (the motor's node is at x=11, the fan's at x=15): no warning.
+    let o = compile(
+        r#"vehicle "t" {
+            f = fan_large at (18, 1, 0) facing -x
+            m = motor_medium at (10, 1, 0) up -x facing +y
+            for x in 12..14 { trans_straight at (x, 1, 0) }
+            wire m.rps -> f.rps }"#,
+    )
+    .unwrap();
+    assert!(o.warnings.is_empty(), "{:?}", o.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>());
+    // A pipe turned the wrong way breaks the run.
+    let o = compile(
+        r#"vehicle "t" {
+            f = fan_large at (18, 1, 0) facing -x
+            m = motor_medium at (10, 1, 0) up -x facing +y
+            trans_straight at (12, 1, 0)
+            trans_straight at (13, 1, 0) facing +x
+            trans_straight at (14, 1, 0)
+            wire m.rps -> f.rps }"#,
+    )
+    .unwrap();
+    assert!(o.warnings[0].to_string().contains("pipe network"));
 }
 
 #[test]

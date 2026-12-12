@@ -6,6 +6,7 @@ pub mod compile;
 pub mod decompile;
 pub mod eval;
 pub mod mcc;
+pub mod pipes;
 pub mod syntax;
 
 use std::collections::HashMap;

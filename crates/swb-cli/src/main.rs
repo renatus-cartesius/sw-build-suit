@@ -157,6 +157,9 @@ enum Cmd {
         /// Also list every resolved wire
         #[arg(long)]
         wires: bool,
+        /// List pipe networks (power and fluid) and the part nodes on each
+        #[arg(long)]
+        pipes: bool,
     },
     /// Part catalog
     Catalog {
@@ -418,7 +421,7 @@ fn main() -> Result<()> {
                 println!("microcontroller {name}: {} components -> {}", m.components.len() + m.bridges.len(), p.display());
             }
         }
-        Cmd::Inspect { file, wires } => {
+        Cmd::Inspect { file, wires, pipes } => {
             let cat = load_catalog(&cli.catalog)?;
             let v = swb_vehicle::Vehicle::load(&file)?;
             let mut counts: std::collections::BTreeMap<&str, usize> = Default::default();
@@ -452,6 +455,21 @@ fn main() -> Result<()> {
                         format!("{}@{:?}.{}", c.part, c.vp, label)
                     };
                     println!("  {:9} {} -- {}", l.ty.name(), name(l.a), name(l.b));
+                }
+            }
+            if pipes {
+                let nets = swbl::pipes::networks(&v, &cat);
+                let groups = nets.groups();
+                println!("pipe networks with part nodes: {}", groups.len());
+                for (n, ends) in groups {
+                    let kind = if ends.iter().all(|&i| nets.ends[i].kind == 1) { "power" } else if ends.iter().all(|&i| nets.ends[i].kind == 2) { "fluid" } else { "MIXED" };
+                    println!("  {kind} network, {} pipes:", nets.pipe_count(n));
+                    for i in ends {
+                        let e = &nets.ends[i];
+                        let c = v.component(e.comp);
+                        let label = cat.part(&c.part).and_then(|p| e.node.map(|k| p.nodes[k].label.clone())).unwrap_or_default();
+                        println!("    {}@{:?} {}  (voxel {:?} facing {:?})", c.part, c.vp, label, e.voxel, e.dir);
+                    }
                 }
             }
         }

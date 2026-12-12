@@ -173,6 +173,9 @@ pub struct VehicleCompiler<'a> {
     names: HashMap<String, Named>,
     paint: Option<String>,
     links: Vec<(Link, Span)>,
+    /// Power/fluid wires whose nodes do not touch: checked against pipe networks at the end.
+    /// (link index, placed a, node a, placed b, node b, span)
+    transfers: Vec<(usize, usize, usize, usize, usize, Span)>,
     body: usize,
     /// Placed index of the multi-body part whose `on` block we are in.
     on_parent: Option<usize>,
@@ -235,6 +238,7 @@ impl<'a> VehicleCompiler<'a> {
             names: HashMap::new(),
             paint: None,
             links: vec![],
+            transfers: vec![],
             body: 0,
             on_parent: None,
             allow_overlaps: false,
@@ -253,6 +257,7 @@ impl<'a> VehicleCompiler<'a> {
         self.vehicle.bodies.push(Body { unique_id: 1, attrs: vec![], extra: vec![], components: vec![] });
         self.stmts(body)?;
         self.check_overlaps()?;
+        self.check_transfers();
         self.vehicle.links = self.links.iter().map(|(l, _)| *l).collect();
         // Bodies emptied by `on a, b` merges are dropped; ids stay 1..n.
         self.vehicle.bodies.retain(|b| !b.components.is_empty());
@@ -735,16 +740,10 @@ impl<'a> VehicleCompiler<'a> {
             if touching {
                 return Ok(());
             }
-            let mut d = Diag::new(
-                &self.src,
-                span,
-                format!(
-                    "{} nodes connect by touching: `{}.{}` is at {:?} facing {:?}, `{}.{}` at {:?} facing {:?}; written as a link, which the game may ignore",
-                    x.ty.name(), a.name, x.key, link.a, fa, b.name, y.key, link.b, fb
-                ),
-            );
-            d.warning = true;
-            self.warnings.push(d);
+            // Maybe joined through pipes placed anywhere in the vehicle: decided at the end.
+            if link.a != link.b {
+                self.transfers.push((self.links.len(), ca, na, cb, nb, span));
+            }
         }
         if link.a == link.b {
             return self.err(span, "both ends are on the same voxel");
@@ -753,9 +752,57 @@ impl<'a> VehicleCompiler<'a> {
         Ok(())
     }
 
+    /// Power/fluid wires whose nodes do not touch are satisfied when the nodes share a pipe
+    /// network (see [`crate::pipes`]); their link is kept, as game files do. Otherwise warned.
+    /// Also warns about networks that join power and fluid nodes.
+    fn check_transfers(&mut self) {
+        let nets = crate::pipes::networks(&self.vehicle, self.cat);
+        for &(li, ca, na, cb, nb, span) in &self.transfers {
+            let (a, b) = (&self.placed[ca], &self.placed[cb]);
+            let (x, y) = (&a.nodes[na], &b.nodes[nb]);
+            let comp_a = &self.vehicle.bodies[a.body].components[a.index];
+            let comp_b = &self.vehicle.bodies[b.body].components[b.index];
+            // Node indices in NodeInfo follow the catalog's node order.
+            let ea = nets.node_end((a.body, a.index), na);
+            let eb = nets.node_end((b.body, b.index), nb);
+            if let (Some(ea), Some(eb)) = (ea, eb) {
+                if nets.joined(ea, eb) {
+                    continue;
+                }
+            }
+            let link = &self.links[li].0;
+            let mut d = Diag::new(
+                &self.src,
+                span,
+                format!(
+                    "{} `{}.{}` (at {:?} facing {:?}) and `{}.{}` (at {:?} facing {:?}) neither touch nor share a pipe network; written as a link, which the game may ignore",
+                    x.ty.name(), a.name, x.key, link.a, comp_a.rot.apply(x.face), b.name, y.key, link.b, comp_b.rot.apply(y.face)
+                ),
+            );
+            d.warning = true;
+            self.warnings.push(d);
+        }
+        if self.transfers.is_empty() {
+            return;
+        }
+        for (_, ends) in nets.groups() {
+            let power = ends.iter().any(|&i| nets.ends[i].kind == 1);
+            let fluid = ends.iter().any(|&i| nets.ends[i].kind == 2);
+            if power && fluid {
+                let c = nets.ends[ends[0]].comp;
+                if let Some(pl) = self.placed.iter().find(|p| (p.body, p.index) == c) {
+                    let mut d = Diag::new(&self.src, pl.span, format!("a pipe network at `{}` joins power and fluid nodes", pl.name));
+                    d.warning = true;
+                    self.warnings.push(d);
+                }
+            }
+        }
+    }
+
     fn check_overlaps(&mut self) -> PResult<()> {
         let mut occ: HashMap<[i32; 3], usize> = HashMap::new();
         let mut n = 0;
+        let mut pairs: Vec<String> = vec![];
         for (i, p) in self.placed.iter().enumerate() {
             for v in &p.voxels {
                 if let Some(&j) = occ.get(v) {
@@ -766,6 +813,11 @@ impl<'a> VehicleCompiler<'a> {
                         return Err(d);
                     }
                     n += 1;
+                    let (l2, c2) = self.src.line_col(p.span.start);
+                    let pair = format!("`{}` (line {l2}:{c2}) / `{}` (line {l}:{c})", p.name, other.name);
+                    if !pairs.contains(&pair) {
+                        pairs.push(pair);
+                    }
                     if n <= 3 {
                         d.warning = true;
                         self.warnings.push(d);
@@ -773,6 +825,11 @@ impl<'a> VehicleCompiler<'a> {
                 }
                 occ.insert(*v, i);
             }
+        }
+        if n > 3 {
+            let mut d = Diag::new(&self.src, Span::default(), format!("{n} overlapping voxels in all, between: {}", pairs.join(", ")));
+            d.warning = true;
+            self.warnings.push(d);
         }
         Ok(())
     }
