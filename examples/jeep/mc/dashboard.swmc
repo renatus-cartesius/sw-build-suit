@@ -1,0 +1,19 @@
+// Instrument display: draws speed, gear, engine RPS, clutch and fuel on a 2x3 monitor.
+
+microcontroller "Jeep Dash" (4 x 2) {
+    in number rps        at (0, 0)
+    in number clutch     at (1, 0)
+    in number kmh        at (2, 0)
+    in number gear       at (0, 1)
+    in number fuel_main  at (1, 1)
+    in number fuel_front at (2, 1)
+    out video video      at (3, 1)
+
+    property number "Max RPS" = 18
+
+
+    script = lua file "../lua/dashboard.lua" {
+        input rps -> 1   input clutch -> 2   input kmh -> 3   input gear -> 4   input fuel_main -> 5   input fuel_front -> 6
+    }
+    video = script.video
+}

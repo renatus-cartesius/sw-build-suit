@@ -8,6 +8,7 @@ warnings; nine scenario tests pass in the simulator (`swb test`).
 | --- | --- |
 | `src/jeep.swbl` | vehicle: body, cabin, engine, gearboxes, shaft, wheels, wiring |
 | `mc/drivetrain.swmc` | controller microcontroller (6 x 5): ports and tunable properties |
+| `mc/dashboard.swmc`, `lua/dashboard.lua` | instrument display chip (4 x 2) |
 | `lua/drivetrain.lua` | controller logic (under the game's 4096-character limit) |
 | `tests/*.toml` | scenario tests: start, idle, rev limit, gears, brakes, reverse, steering, lights, smooth clutch, instruments, coasting without the pedal |
 
@@ -29,8 +30,9 @@ swb build --remote examples/jeep  # game XML in out/; or download the build arch
 | 5 | lights |
 
 **Fuel**: the Fluid Port named "Fuel" on the right flank, just behind the front wheel, is the
-filler: connect a fuel station's hose there (or fill at the workbench). It joins the tank and
-the engine's fuel manifold in one pipe network. Fill the cooling loop with water at the
+filler: connect a fuel station's hose there (or fill at the workbench). It joins both tanks —
+the engine's medium tank and a large tank under the cargo bed (about 4× its volume) — and the
+engine's fuel manifold in one pipe network. Fill the cooling loop with water at the
 workbench.
 
 **Tools**: equipment racks in the cargo bed hold a fire extinguisher, first aid kit,
@@ -54,8 +56,9 @@ flashlight, rope and welding torch; they are powered from the battery, so electr
   (no overshoot after starting).
 - **Steering**: two signals: `steer_l = -steer` for the left wheel and `steer_r = steer` for the
   mirrored right wheel (in game a plain wheel turns left for +1, a mirrored one right).
-- **Instruments** in the dashboard: dials for engine RPS (0–20), clutch (0–1) and speed
-  (0–100 km/h), a digital display for the gear (-1 = reverse); backlit with the lights.
+- **Display**: a 2x3 monitor above the dashboard, at eye level, drawn by the "Jeep Dash" chip:
+  gear (R/N/1–5) and speed large, bars for engine RPS (amber near the limit, red at it) and
+  clutch, fuel in litres from both tanks. Its "Max RPS" property scales the RPS bar.
 
 Chip properties (the microcontroller's settings in game):
 
@@ -74,7 +77,8 @@ Chip properties (the microcontroller's settings in game):
 
 - **Engine**: the game's own 1x1 modular engine from `preset_engines` (five crankshaft blocks,
   20 cylinders, manifolds, flywheel, engine clutch, two starters, coolant pump and electric
-  radiator, fuel tank with relief valve, exhaust), copied part for part and moved as one piece.
+  radiator, fuel tank with relief valve, exhaust without the catalytic converter), copied part for
+  part and moved as one piece.
   An alternator sits on the drive belt in place of the third starter, as in `preset_tractor`.
 - **Gearboxes**: five `modular_engine_gearbox_1x1` in a row behind the engine clutch. Switch on
   selects the second ratio:

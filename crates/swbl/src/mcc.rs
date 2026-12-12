@@ -394,6 +394,14 @@ impl<'a> McCompiler<'a> {
                 }
                 self.err(e.span, format!("unknown signal `{n}`"))
             }
+            ExprKind::Field(base, f) if matches!(&base.kind, ExprKind::Ident(s) if s == "script") => {
+                // script.video: the script's video output (what onDraw draws).
+                let Some(sid) = self.script else { return self.err(e.span, "no script declared") };
+                if f != "video" {
+                    return self.err(e.span, format!("unknown `script.{f}` (script.video, script.out[ch], script.bool[ch])"));
+                }
+                Ok(Some(Sig { comp: sid, node: 1, ty: NodeType::Video }))
+            }
             ExprKind::Index(b, idx) => {
                 // script.out[i] / script.bool[i] / port[i]
                 if let ExprKind::Field(base, f) = &b.kind {
