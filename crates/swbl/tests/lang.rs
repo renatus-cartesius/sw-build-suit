@@ -1,0 +1,175 @@
+//! Language behaviour and error messages.
+use std::path::Path;
+use swb_catalog::Catalog;
+
+fn cat() -> Option<Catalog> {
+    Catalog::load(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/catalog.json")).ok()
+}
+
+fn compile(src: &str) -> Result<swbl::Output, String> {
+    let cat = cat().expect("catalog");
+    swbl::compile_str("test.swbl", src, Path::new("."), &cat).map_err(|e| e.to_string())
+}
+
+fn err(src: &str) -> String {
+    match compile(src) {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e,
+    }
+}
+
+macro_rules! need_catalog {
+    () => {
+        if cat().is_none() {
+            eprintln!("no catalog; skipped");
+            return;
+        }
+    };
+}
+
+#[test]
+fn example_quad_builds_and_wires_resolve() {
+    need_catalog!();
+    let cat = cat().unwrap();
+    let ex = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/quad.swbl");
+    let out = swbl::compile_file(&ex, &cat).map_err(|e| e.to_string()).unwrap();
+    let v = &out.vehicles[0].1;
+    let (ok, bad) = v.resolve_links(&cat);
+    assert!(bad.is_empty(), "{bad:?}");
+    assert_eq!(ok.len(), 11);
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>());
+}
+
+#[test]
+fn fill_loops_and_vectors() {
+    need_catalog!();
+    let o = compile(
+        r#"vehicle "t" {
+            fill block from (0,0,0) to (3,0,1)
+            for (i, d) in [(1, +x), (2, -x)] { block at d * (5 + i) }
+            let h = 4
+            block at (0, h, 0)
+        }"#,
+    )
+    .unwrap();
+    assert_eq!(o.vehicles[0].1.component_count(), 8 + 2 + 1);
+}
+
+#[test]
+fn overlap_is_an_error_with_both_places() {
+    need_catalog!();
+    let e = err(r#"vehicle "t" { block at (0,0,0)
+        battery_large at (0,1,0) }"#);
+    assert!(e.contains("overlaps") && e.contains("line 1"), "{e}");
+}
+
+#[test]
+fn unknown_part_suggests() {
+    need_catalog!();
+    let e = err(r#"vehicle "t" { motor_mediu at (0,0,0) }"#);
+    assert!(e.contains("unknown part") && e.contains("motor_medium"), "{e}");
+}
+
+#[test]
+fn unknown_node_lists_nodes() {
+    need_catalog!();
+    let e = err(r#"vehicle "t" { a = altimeter at (0,0,0)
+        b = gate_float_invert at (2,0,0)
+        wire a.height -> b.number_to_invert }"#);
+    assert!(e.contains("no node `height`") && e.contains("altitude (out number)"), "{e}");
+}
+
+#[test]
+fn wire_type_and_direction_checks() {
+    need_catalog!();
+    let e = err(r#"vehicle "t" { a = altimeter at (0,0,0)
+        b = battery_small at (3,0,0)
+        wire a.altitude -> b.electric }"#);
+    assert!(e.contains("cannot wire number"), "{e}");
+    let e = err(r#"vehicle "t" { a = altimeter at (0,0,0)
+        b = altimeter at (2,0,0)
+        wire a.altitude -> b.altitude }"#);
+    assert!(e.contains("both ends are outputs"), "{e}");
+}
+
+#[test]
+fn power_nodes_must_touch() {
+    need_catalog!();
+    // Touching (as in examples/quad.swbl): no link, no warning.
+    let o = compile(
+        r#"vehicle "t" {
+            f = fan_large at (18, 1, 0) facing -x
+            m = motor_medium at (13, 1, 0) up -x facing +y
+            wire m.rps -> f.rps }"#,
+    )
+    .unwrap();
+    assert!(o.vehicles[0].1.links.is_empty() && o.warnings.is_empty());
+    // Apart: warned, and written as a link.
+    let o = compile(
+        r#"vehicle "t" {
+            f = fan_large at (18, 1, 0) facing -x
+            m = motor_medium at (10, 1, 0) up -x facing +y
+            wire m.rps -> f.rps }"#,
+    )
+    .unwrap();
+    assert_eq!(o.vehicles[0].1.links.len(), 1);
+    assert!(o.warnings[0].to_string().contains("connect by touching"));
+}
+
+#[test]
+fn multibody_on_child_and_body() {
+    need_catalog!();
+    let o = compile(
+        r#"vehicle "t" {
+            p = multibody_pivot_a at (0, 0, 0)
+            q = multibody_pivot_a at (4, 0, 0)
+            on p, q {
+                child of q paint #FF0000
+                fill block from (0, 3, 0) to (4, 3, 0)
+            }
+            body { block at (10, 0, 0) }
+        }"#,
+    )
+    .unwrap();
+    let v = &o.vehicles[0].1;
+    // main (2 pivots), shared child body (2 child halves + 5 blocks), separate body (1 block)
+    let mut sizes: Vec<usize> = v.bodies.iter().map(|b| b.components.len()).collect();
+    sizes.sort();
+    assert_eq!(sizes, vec![1, 2, 7]);
+    let painted = v.components().filter(|(_, c)| c.prop("bc") == Some("FF0000")).count();
+    assert_eq!(painted, 1);
+}
+
+#[test]
+fn properties_go_where_the_game_keeps_them() {
+    need_catalog!();
+    let o = compile(
+        r#"vehicle "t" { button_throttle_lever at (0,0,0) {
+            custom_name = "Throttle"
+            max_lever_value = 300
+        } }"#,
+    )
+    .unwrap();
+    let xml = o.vehicles[0].1.to_xml();
+    assert!(xml.contains(r#"custom_name="Throttle""#), "{xml}");
+    assert!(xml.contains(r#"<max_lever_value text="300" value="300"/>"#), "{xml}");
+}
+
+#[test]
+fn microcontroller_ports_and_expressions() {
+    need_catalog!();
+    let o = compile(
+        r#"microcontroller "m" (2 x 1) {
+            in number a at (0, 0)
+            out number b at (1, 0)
+            b = clamp(a * 2, -1, 1)
+        }"#,
+    )
+    .unwrap();
+    let m = &o.microcontrollers[0].1;
+    assert_eq!(m.nodes.len(), 2);
+    let f = m.components.iter().find(|c| c.ty == swbl::mcc::T_FUNC1).expect("function block");
+    assert_eq!(f.attr("e").unwrap(), "clamp((x*2),(-1),1)");
+    let e = err(r#"microcontroller "m" (2 x 1) { out number b at (0, 0) }"#);
+    assert!(e.contains("never assigned"), "{e}");
+}

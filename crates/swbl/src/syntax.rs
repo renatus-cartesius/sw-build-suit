@@ -159,11 +159,12 @@ pub fn lex(src: &Rc<Source>) -> PResult<Vec<(Tok, Span)>> {
             while i < b.len() && b[i].is_ascii_hexdigit() {
                 i += 1;
             }
+            // The game writes colours as hex without leading zeros (#71BD = #0071BD); keep the text.
             let hex = &s[st + 1..i];
-            if hex.len() != 6 && hex.len() != 8 {
+            if hex.is_empty() || hex.len() > 8 {
                 return Err(Diag::new(src, Span { start: st, end: i }, "colour must be #RRGGBB or #RRGGBBAA"));
             }
-            out.push((Tok::Color(hex.to_uppercase()), Span { start: st, end: i }));
+            out.push((Tok::Color(hex.to_string()), Span { start: st, end: i }));
             continue;
         }
         if c.is_ascii_digit() {
@@ -267,6 +268,8 @@ pub struct Target {
 pub struct Orient {
     pub facing: Option<Expr>,
     pub up: Option<Expr>,
+    /// `rot "1,0,0,0,1,0,0,0,1"`: the game's matrix text, for exact copies.
+    pub raw: Option<(String, Span)>,
 }
 
 #[derive(Debug, Clone)]
@@ -282,12 +285,30 @@ pub enum Stmt {
         orient: Orient,
         paint: Option<String>,
         props: Vec<(String, Span, Expr)>,
+        /// `nochild`: a multi-body part placed without its child half (old saves).
+        nochild: bool,
     },
-    PlaceMc { target: Option<Target>, mc: String, mc_span: Span, at: Expr, orient: Orient },
+    PlaceMc {
+        target: Option<Target>,
+        mc: String,
+        mc_span: Span,
+        at: Expr,
+        orient: Orient,
+        paint: Option<String>,
+        props: Vec<(String, Span, Expr)>,
+    },
     For { pat: Pattern, iter: Expr, body: Vec<Stmt> },
     Wire { from: Expr, to: Expr, span: Span },
+    /// `link number (x, y, z) (x, y, z)`: a raw link between two voxels, written as is.
+    Link { ty: String, ty_span: Span, a: Expr, b: Expr },
+    /// `allow overlaps`: overlapping parts are warnings (old saves have them), not errors.
+    Allow(String, Span),
     /// `on pivot { ... }`: parts on the child body of a multi-body part.
-    On { target: Expr, body: Vec<Stmt> },
+    On { targets: Vec<Expr>, body: Vec<Stmt> },
+    /// `child paint #.. { props }` inside `on`: paint and properties of the child half itself.
+    Child { of: Option<Expr>, at: Option<Expr>, orient: Orient, paint: Option<String>, props: Vec<(String, Span, Expr)>, span: Span },
+    /// `body { ... }`: a separate body (joined to others by connectors, or free).
+    Body { body: Vec<Stmt> },
 }
 
 #[derive(Debug, Clone)]
@@ -471,9 +492,11 @@ impl Parser {
     }
 
     fn orient(&mut self) -> PResult<Orient> {
-        let mut o = Orient { facing: None, up: None };
+        let mut o = Orient { facing: None, up: None, raw: None };
         loop {
-            if self.eat_kw("facing") {
+            if self.eat_kw("rot") {
+                o.raw = Some(self.string()?);
+            } else if self.eat_kw("facing") {
                 o.facing = Some(self.expr()?);
             } else if self.eat_kw("up") {
                 o.up = Some(self.expr()?);
@@ -530,6 +553,11 @@ impl Parser {
             self.expect_sym("=")?;
             return Ok(Stmt::PaintDefault(self.color()?, st));
         }
+        if self.is_kw("allow") && matches!(self.peek_at(1), Tok::Ident(_)) {
+            self.bump();
+            let (what, sp) = self.ident()?;
+            return Ok(Stmt::Allow(what, sp));
+        }
         if self.eat_kw("let") {
             let (n, _) = self.ident()?;
             self.expect_sym("=")?;
@@ -543,12 +571,36 @@ impl Parser {
             let body = self.stmts()?;
             return Ok(Stmt::For { pat, iter, body });
         }
+        if self.is_kw("child") && matches!(self.peek_at(1), Tok::Sym("{") | Tok::Ident(_)) {
+            self.bump();
+            let of = if self.eat_kw("of") { Some(self.expr()?) } else { None };
+            let at = if self.eat_kw("at") { Some(self.expr()?) } else { None };
+            let orient = self.orient()?;
+            let paint = if self.eat_kw("paint") { Some(self.color()?) } else { None };
+            let props = self.props_block()?;
+            return Ok(Stmt::Child { of, at, orient, paint, props, span: st });
+        }
+        if self.is_kw("body") && matches!(self.peek_at(1), Tok::Sym("{")) {
+            self.bump();
+            self.bump();
+            return Ok(Stmt::Body { body: self.stmts()? });
+        }
         if self.is_kw("on") && !matches!(self.peek_at(1), Tok::Sym("=")) {
             self.bump();
-            let target = self.expr()?;
+            let mut targets = vec![self.expr()?];
+            while self.eat_sym(",") {
+                targets.push(self.expr()?);
+            }
             self.expect_sym("{")?;
             let body = self.stmts()?;
-            return Ok(Stmt::On { target, body });
+            return Ok(Stmt::On { targets, body });
+        }
+        if self.is_kw("link") && matches!(self.peek_at(1), Tok::Ident(_)) {
+            self.bump();
+            let (ty, ty_span) = self.ident()?;
+            let a = self.expr()?;
+            let b = self.expr()?;
+            return Ok(Stmt::Link { ty, ty_span, a, b });
         }
         if self.eat_kw("wire") {
             let from = self.expr()?;
@@ -579,7 +631,9 @@ impl Parser {
             self.expect_kw("at")?;
             let at = self.expr()?;
             let orient = self.orient()?;
-            return Ok(Stmt::PlaceMc { target, mc, mc_span, at, orient });
+            let paint = if self.eat_kw("paint") { Some(self.color()?) } else { None };
+            let props = self.props_block()?;
+            return Ok(Stmt::PlaceMc { target, mc, mc_span, at, orient, paint, props });
         }
         let (part, part_span) = self.ident()?;
         if !self.is_kw("at") {
@@ -589,6 +643,12 @@ impl Parser {
         let at = self.expr()?;
         let orient = self.orient()?;
         let paint = if self.eat_kw("paint") { Some(self.color()?) } else { None };
+        let nochild = self.eat_kw("nochild");
+        let props = self.props_block()?;
+        Ok(Stmt::Place { target, part, part_span, at, orient, paint, props, nochild })
+    }
+
+    fn props_block(&mut self) -> PResult<Vec<(String, Span, Expr)>> {
         let mut props = Vec::new();
         if self.eat_sym("{") {
             while !self.eat_sym("}") {
@@ -599,7 +659,7 @@ impl Parser {
                 self.eat_sym(";");
             }
         }
-        Ok(Stmt::Place { target, part, part_span, at, orient, paint, props })
+        Ok(props)
     }
 
     fn mc_stmts(&mut self) -> PResult<Vec<McStmt>> {

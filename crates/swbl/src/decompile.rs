@@ -29,6 +29,9 @@ fn dir_name(v: [i32; 3]) -> String {
 }
 
 pub fn orient_text(r: &Rot) -> String {
+    if !Rot::all().contains(r) {
+        return format!(" rot {}", quote(&r.to_attr()));
+    }
     let f = r.apply([0, 0, 1]);
     let u = r.apply([0, 1, 0]);
     let default_up = if f[1] != 0 { [0, 0, 1] } else { [0, 1, 0] };
@@ -80,10 +83,13 @@ struct Ctx<'a> {
     v: &'a Vehicle,
     names: HashMap<CompRef, String>,
     mc_imports: HashMap<CompRef, String>,
-    /// child body index -> parent component
-    body_parent: HashMap<usize, CompRef>,
+    /// child body index -> multi-body parts whose child halves are on it
+    body_parent: HashMap<usize, Vec<CompRef>>,
+    /// multi-body parts saved without their child half
+    no_child: HashSet<CompRef>,
     /// auto-created child components (skipped)
     child_comps: HashSet<CompRef>,
+    child_of: HashMap<CompRef, CompRef>,
     notes: Vec<String>,
 }
 
@@ -94,7 +100,9 @@ pub fn decompile(v: &Vehicle, cat: &Catalog, name: &str) -> Decompiled {
         names: HashMap::new(),
         mc_imports: HashMap::new(),
         body_parent: HashMap::new(),
+        no_child: HashSet::new(),
         child_comps: HashSet::new(),
+        child_of: HashMap::new(),
         notes: vec![],
     };
 
@@ -103,29 +111,51 @@ pub fn decompile(v: &Vehicle, cat: &Catalog, name: &str) -> Decompiled {
     for (r, c) in v.components() {
         by_pos.insert((c.vp, c.part.as_str()), r);
     }
+    // Exact positions first, then the nearest unclaimed child of the right kind
+    // (parts redesigned after a vehicle was saved put the child elsewhere).
+    let mut pending = vec![];
     for (r, c) in v.components() {
         let Some(ch) = cat.part(&c.part).and_then(|p| p.child.as_ref()) else { continue };
         let at = c.to_vehicle(ch.voxel_location);
         match by_pos.get(&(at, ch.part.as_str())) {
-            Some(&cr) if cr.0 != r.0 => {
-                if v.bodies[cr.0].components.first().map(|_| cr.1) != Some(0) {
-                    ctx.notes.push(format!("child {} of {} is not the first part of its body", ch.part, c.part));
-                }
-                ctx.body_parent.insert(cr.0, r);
+            Some(&cr) if cr.0 != r.0 && !ctx.child_comps.contains(&cr) => {
+                ctx.body_parent.entry(cr.0).or_default().push(r);
                 ctx.child_comps.insert(cr);
+                ctx.child_of.insert(r, cr);
             }
-            _ => ctx.notes.push(format!("{} at {:?}: child part {} not found", c.part, c.vp, ch.part)),
+            _ => pending.push((r, at, ch.part.clone())),
+        }
+    }
+    for (r, at, part) in pending {
+        let best = v
+            .components()
+            .filter(|(cr, cc)| cc.part == part && cr.0 != r.0 && !ctx.child_comps.contains(cr))
+            .map(|(cr, cc)| (cr, (0..3).map(|k| (cc.vp[k] - at[k]).abs()).sum::<i32>()))
+            .filter(|(_, d)| *d <= 4)
+            .min_by_key(|(_, d)| *d);
+        match best {
+            Some((cr, _)) => {
+                ctx.body_parent.entry(cr.0).or_default().push(r);
+                ctx.child_comps.insert(cr);
+                ctx.child_of.insert(r, cr);
+            }
+            None => {
+                ctx.notes.push(format!("{} at {:?}: child part {part} not found; written with `nochild`", v.component(r).part, v.component(r).vp));
+                ctx.no_child.insert(r);
+            }
         }
     }
 
     // Names for everything wires or bodies refer to.
     let (links, unresolved) = v.resolve_links(cat);
+    let resolved_set: HashSet<([i32; 3], [i32; 3])> =
+        links.iter().map(|l| (node_voxel(v, cat, l.a), node_voxel(v, cat, l.b))).collect();
     let mut needed: Vec<CompRef> = vec![];
     for l in &links {
         needed.push(l.a.comp);
         needed.push(l.b.comp);
     }
-    needed.extend(ctx.body_parent.values().copied());
+    needed.extend(ctx.body_parent.values().flatten().copied());
     let mut counters: HashMap<String, usize> = HashMap::new();
     let mut seen = HashSet::new();
     for r in needed {
@@ -156,24 +186,77 @@ pub fn decompile(v: &Vehicle, cat: &Catalog, name: &str) -> Decompiled {
         writeln!(out, "import {} as mc{}", quote(file), i + 1).unwrap();
     }
     writeln!(out, "\nvehicle {} {{", quote(name)).unwrap();
-    let root = (0..v.bodies.len()).find(|b| !ctx.body_parent.contains_key(b)).unwrap_or(0);
-    for b in 0..v.bodies.len() {
-        if b != root && !ctx.body_parent.contains_key(&b) {
-            ctx.notes.push(format!("body {} has no multi-body parent; its parts are put on the main body", v.bodies[b].unique_id));
-        }
+    if v.components().any(|(_, c)| cat.part(&c.part).is_none()) {
+        writeln!(out, "    // Some parts are not in the catalog (removed from the game).").unwrap();
+        writeln!(out, "    allow unknown_parts\n").unwrap();
     }
-    let mut emitted_bodies = HashSet::new();
-    let orphan: Vec<usize> = (0..v.bodies.len()).filter(|b| *b != root && !ctx.body_parent.contains_key(b)).collect();
-    let mut bodies = vec![root];
-    bodies.extend(orphan);
-    for b in bodies {
-        emit_body(&mut ctx, b, 1, &mut out, &mut emitted_bodies);
+    let overlaps = count_overlaps(v, cat);
+    if overlaps > 0 {
+        writeln!(out, "    // The source has {overlaps} overlapping voxels (parts whose shape changed since it was saved).").unwrap();
+        writeln!(out, "    allow overlaps\n").unwrap();
+    }
+    // Bodies without a multi-body parent: the main body, then separate `body { }` blocks.
+    let free: Vec<usize> = (0..v.bodies.len()).filter(|b| !ctx.body_parent.contains_key(b)).collect();
+    let mut emitted: HashSet<usize> = HashSet::new();
+    for (k, &b) in free.iter().enumerate() {
+        if k == 0 {
+            emit_parts(&mut ctx, b, 1, &mut out);
+        } else {
+            ctx.notes.push(format!("body {} has no multi-body parent; written as a separate `body`", v.bodies[b].unique_id));
+            writeln!(out, "\n    body {{").unwrap();
+            emit_parts(&mut ctx, b, 2, &mut out);
+            writeln!(out, "    }}").unwrap();
+        }
+        emitted.insert(b);
+    }
+    // Child bodies, once every parent part has been written.
+    let mut pending: Vec<usize> = (0..v.bodies.len()).filter(|b| ctx.body_parent.contains_key(b)).collect();
+    while !pending.is_empty() {
+        let ready: Vec<usize> = pending.iter().copied().filter(|b| ctx.body_parent[b].iter().all(|p| emitted.contains(&p.0))).collect();
+        let batch = if ready.is_empty() {
+            ctx.notes.push("circular multi-body structure".into());
+            pending.clone()
+        } else {
+            ready
+        };
+        for b in batch {
+            let parents = ctx.body_parent[&b].clone();
+            let names: Vec<String> = parents.iter().map(|p| ctx.names[p].clone()).collect();
+            writeln!(out, "\n    on {} {{", names.join(", ")).unwrap();
+            for p in &parents {
+                emit_child(&ctx, *p, &mut out);
+            }
+            emit_parts(&mut ctx, b, 2, &mut out);
+            writeln!(out, "    }}").unwrap();
+            emitted.insert(b);
+            pending.retain(|x| *x != b);
+        }
     }
 
     if !links.is_empty() {
         out.push('\n');
     }
+    let type_names = ["bool", "number", "power", "fluid", "electric", "composite", "video", "audio", "rope"];
+    let raw = |l: &swb_vehicle::Link| {
+        let t = type_names.get(l.ty as usize).copied().unwrap_or("bool");
+        format!("    link {t} ({}, {}, {}) ({}, {}, {})", l.a[0], l.a[1], l.a[2], l.b[0], l.b[1], l.b[2])
+    };
     for l in &links {
+        let both_same_dir = {
+            let io = |n: swb_vehicle::NodeRef| {
+                let c = v.component(n.comp);
+                match &c.microcontroller {
+                    Some(m) => m.nodes[n.node].input,
+                    None => cat.part(&c.part).map(|p| p.nodes[n.node].input).unwrap_or(false),
+                }
+            };
+            l.ty.is_signal() && io(l.a) == io(l.b)
+        };
+        let (pa, pb) = (node_voxel(v, cat, l.a), node_voxel(v, cat, l.b));
+        if both_same_dir || pa == pb {
+            writeln!(out, "{}", raw(&swb_vehicle::Link { ty: l.ty.game_id(), a: pa, b: pb })).unwrap();
+            continue;
+        }
         let ends = [l.a, l.b].map(|n| {
             let c = v.component(n.comp);
             let infos = match &c.microcontroller {
@@ -187,17 +270,43 @@ pub fn decompile(v: &Vehicle, cat: &Catalog, name: &str) -> Decompiled {
         let (a, b) = if ends[0].1 && !ends[1].1 { (&ends[1].0, &ends[0].0) } else { (&ends[0].0, &ends[1].0) };
         writeln!(out, "    wire {a} -> {b}").unwrap();
     }
-    for u in &unresolved {
-        writeln!(out, "    // dropped {u}").unwrap();
+    if !unresolved.is_empty() {
+        writeln!(out, "    // Links that reach no node (dangling, or from older part versions):").unwrap();
+        for l in v.links.iter().filter(|l| !resolved_set.contains(&(l.a, l.b))) {
+            writeln!(out, "{}", raw(l)).unwrap();
+        }
     }
     out.push_str("}\n");
     Decompiled { source: out, microcontrollers: mcs, notes: ctx.notes }
 }
 
-fn emit_body(ctx: &mut Ctx, b: usize, depth: usize, out: &mut String, done: &mut HashSet<usize>) {
-    if !done.insert(b) {
+fn emit_child(ctx: &Ctx, parent: CompRef, out: &mut String) {
+    let v = ctx.v;
+    let Some(&cr) = ctx.child_of.get(&parent) else { return };
+    let (c, cc) = (v.component(parent), v.component(cr));
+    let paint = paint_of(cc).filter(|p| !p.is_empty()).map(|p| format!(" paint #{p}")).unwrap_or_default();
+    let props = props_of(ctx, cc);
+    let expected = ctx.cat.part(&c.part).and_then(|p| p.child.as_ref()).map(|ch| c.to_vehicle(ch.voxel_location));
+    let mut place = String::new();
+    if Some(cc.vp) != expected || cc.rot != c.rot {
+        place = format!(" at ({}, {}, {}) rot {}", cc.vp[0], cc.vp[1], cc.vp[2], quote(&cc.rot.to_attr()));
+    }
+    if paint.is_empty() && props.is_empty() && place.is_empty() {
         return;
     }
+    write!(out, "        child of {}{place}{paint}", ctx.names[&parent]).unwrap();
+    if props.is_empty() {
+        out.push('\n');
+    } else {
+        out.push_str(" {\n");
+        for (k, val) in props {
+            writeln!(out, "            {k} = {val}").unwrap();
+        }
+        writeln!(out, "        }}").unwrap();
+    }
+}
+
+fn emit_parts(ctx: &mut Ctx, b: usize, depth: usize, out: &mut String) {
     let pad = "    ".repeat(depth);
     let v = ctx.v;
     // Plain 1-voxel parts without properties: merge into x-runs.
@@ -251,7 +360,8 @@ fn emit_body(ctx: &mut Ctx, b: usize, depth: usize, out: &mut String, done: &mut
             }
         };
         let paint = paint_of(c).filter(|p| !p.is_empty()).map(|p| format!(" paint #{p}")).unwrap_or_default();
-        write!(out, "{pad}{name}{head} at ({}, {}, {}){}{paint}", c.vp[0], c.vp[1], c.vp[2], orient_text(&c.rot)).unwrap();
+        let nochild = if ctx.no_child.contains(&r) { " nochild" } else { "" };
+        write!(out, "{pad}{name}{head} at ({}, {}, {}){}{paint}{nochild}", c.vp[0], c.vp[1], c.vp[2], orient_text(&c.rot)).unwrap();
         let props = props_of(ctx, c);
         if props.is_empty() {
             out.push('\n');
@@ -262,21 +372,15 @@ fn emit_body(ctx: &mut Ctx, b: usize, depth: usize, out: &mut String, done: &mut
             }
             writeln!(out, "{pad}}}").unwrap();
         }
-        // Parts riding on this part's child body.
-        let children: Vec<usize> = ctx.body_parent.iter().filter(|(_, p)| **p == r).map(|(b, _)| *b).collect();
-        for cb in children {
-            writeln!(out, "{pad}on {} {{", ctx.names[&r]).unwrap();
-            emit_body(ctx, cb, depth + 1, out, done);
-            writeln!(out, "{pad}}}").unwrap();
-        }
     }
 }
+
 
 /// `Some("")` = unpainted, `Some(hex)` = bc == ac, `None` = needs explicit bc/ac.
 fn paint_of(c: &Component) -> Option<String> {
     match (c.prop("bc"), c.prop("ac")) {
         (None, None) => Some(String::new()),
-        (Some(b), Some(a)) if a == b => {
+        (Some(b), Some(a)) if a == b && !b.is_empty() => {
             let props_order_ok = c.props.iter().position(|(k, _)| k == "bc") < c.props.iter().position(|(k, _)| k == "ac");
             props_order_ok.then(|| b.to_string())
         }
@@ -301,23 +405,55 @@ fn props_of(ctx: &Ctx, c: &Component) -> Vec<(String, String)> {
         }
         let structural = STRUCTURAL.contains(&k.as_str());
         let kind = p.and_then(|p| p.props.get(k)).map(|s| s.kind);
-        if !structural && kind == Some(PropKind::Value) {
-            out.push((k.clone(), quote(val)));
-        } else {
+        if structural || kind == Some(PropKind::Attr) {
             out.push((k.clone(), literal(val)));
+        } else {
+            out.push((format!("o_{k}"), literal(val)));
         }
     }
     for e in &c.prop_elements {
         let is_value = e.children.is_empty() && e.attrs.iter().all(|a| a.name == "text" || a.name == "value");
         let kind = p.and_then(|p| p.props.get(&e.name)).map(|s| s.kind);
-        if is_value && kind == Some(PropKind::Value) {
-            out.push((e.name.clone(), literal(&e.attr("text").unwrap_or_default())));
-        } else {
+        let text = e.attr("text").unwrap_or_default();
+        if is_value && kind == Some(PropKind::Value) && *e == crate::compile::value_element(&e.name, &text) {
+            out.push((e.name.clone(), literal(&text)));
+        } else if kind == Some(PropKind::Element) {
             out.push((e.name.clone(), quote(&e.to_string())));
+        } else {
+            out.push((format!("e_{}", e.name), quote(&e.to_string())));
         }
     }
     for (k, val) in &c.c_attrs {
         out.push((format!("c_{k}"), literal(val)));
     }
     out
+}
+
+fn count_overlaps(v: &Vehicle, cat: &Catalog) -> usize {
+    let mut occ = HashSet::new();
+    let mut n = 0;
+    for (_, c) in v.components() {
+        let local: Vec<[i32; 3]> = match &c.microcontroller {
+            Some(m) => (0..m.width).flat_map(|x| (0..m.length).map(move |z| [x, 0, z])).collect(),
+            None => match cat.part(&c.part) {
+                Some(p) => crate::compile::solid_voxels(p),
+                None => vec![[0, 0, 0]],
+            },
+        };
+        for p in local {
+            if !occ.insert(c.to_vehicle(p)) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn node_voxel(v: &Vehicle, cat: &Catalog, n: swb_vehicle::NodeRef) -> [i32; 3] {
+    let c = v.component(n.comp);
+    let pos = match &c.microcontroller {
+        Some(m) => [m.nodes[n.node].pos[0], 0, m.nodes[n.node].pos[1]],
+        None => cat.part(&c.part).map(|p| p.nodes[n.node].pos).unwrap_or_default(),
+    };
+    c.to_vehicle(pos)
 }

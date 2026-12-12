@@ -11,6 +11,46 @@ use swb_xml::Element;
 /// `<o>` attributes that are written as given: colours and surface paint.
 pub const STRUCTURAL: &[&str] = &["sc", "bc", "ac", "bc2", "bc3", "ac2", "ac3", "gc", "gca"];
 
+/// A value property as the game writes it: `<name text="1.5" value="1.5"/>` (value left out when 0).
+pub fn value_element(name: &str, text: &str) -> Element {
+    let mut e = Element::new(name);
+    e.set_attr("text", text);
+    if let Ok(n) = text.trim().parse::<f64>() {
+        if n != 0.0 {
+            e.set_attr("value", swb_vehicle::fmt_f(n));
+        }
+    }
+    e
+}
+
+/// Stand-in for parts missing from the catalog (`allow unknown_parts`): one voxel, no nodes.
+fn serde_json_free_unknown() -> swb_catalog::Part {
+    swb_catalog::Part {
+        id: String::new(),
+        title: "unknown part".into(),
+        short_description: String::new(),
+        description: String::new(),
+        category: 0,
+        kind: 0,
+        mass: 1.0,
+        value: 0.0,
+        flags: 0,
+        tags: vec![],
+        voxel_min: [0; 3],
+        voxel_max: [0; 3],
+        voxel_physics_min: [0; 3],
+        voxel_physics_max: [0; 3],
+        voxels: vec![],
+        surfaces: vec![],
+        buoyancy_surfaces: vec![],
+        nodes: vec![],
+        child: None,
+        attrs: Default::default(),
+        vectors: Default::default(),
+        props: Default::default(),
+    }
+}
+
 /// Short names for common parts.
 pub fn part_alias(name: &str) -> &str {
     match name {
@@ -41,7 +81,15 @@ pub fn node_key(label: &str) -> String {
             }
         }
     }
-    s.trim_matches('_').to_string()
+    let s = s.trim_matches('_').to_string();
+    // Must be an identifier: `seat.1` would not parse.
+    if s.is_empty() {
+        "node".into()
+    } else if s.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("n{s}")
+    } else {
+        s
+    }
 }
 
 /// SWBL names for a part's nodes: `node_key`, made unique with `_in`/`_out`, then `_2`, `_3`….
@@ -83,6 +131,12 @@ pub fn mc_node_infos(m: &Microcontroller) -> Vec<NodeInfo> {
         .collect()
 }
 
+/// Part-space voxels that occupy space (voxel flag bit 1); others are attachment slots.
+pub fn solid_voxels(p: &swb_catalog::Part) -> Vec<[i32; 3]> {
+    let v: Vec<[i32; 3]> = p.voxels.iter().filter(|v| v.flags & 1 != 0).map(|v| v.pos).collect();
+    if v.is_empty() { vec![[0, 0, 0]] } else { v }
+}
+
 #[derive(Debug, Clone)]
 pub struct NodeInfo {
     pub key: String,
@@ -98,6 +152,8 @@ pub struct NodeInfo {
 struct Placed {
     /// Body created for this part's child half (multi-body parts).
     child_body: Option<usize>,
+    /// The placed child half.
+    child: Option<usize>,
     body: usize,
     index: usize,
     name: String,
@@ -118,6 +174,12 @@ pub struct VehicleCompiler<'a> {
     paint: Option<String>,
     links: Vec<(Link, Span)>,
     body: usize,
+    /// Placed index of the multi-body part whose `on` block we are in.
+    on_parent: Option<usize>,
+    allow_overlaps: bool,
+    allow_unknown: bool,
+    nochild: bool,
+    unknown_part: swb_catalog::Part,
     pub warnings: Vec<Diag>,
 }
 
@@ -128,6 +190,12 @@ enum Named {
 
 /// Rotation from `facing` (part +z) and `up` (part +y).
 pub fn orientation(src: &Rc<Source>, env: &Env, o: &Orient, span: Span) -> PResult<Rot> {
+    if let Some((r, sp)) = &o.raw {
+        if o.facing.is_some() || o.up.is_some() {
+            return Err(Diag::new(src, *sp, "use either `rot` or `facing`/`up`"));
+        }
+        return Rot::parse(r).ok_or_else(|| Diag::new(src, *sp, "rot needs 9 comma-separated numbers"));
+    }
     let facing = match &o.facing {
         Some(e) => Some((ivec(src, env, e)?, e.span)),
         None => None,
@@ -168,6 +236,11 @@ impl<'a> VehicleCompiler<'a> {
             paint: None,
             links: vec![],
             body: 0,
+            on_parent: None,
+            allow_overlaps: false,
+            allow_unknown: false,
+            nochild: false,
+            unknown_part: serde_json_free_unknown(),
             warnings: vec![],
         }
     }
@@ -181,6 +254,11 @@ impl<'a> VehicleCompiler<'a> {
         self.stmts(body)?;
         self.check_overlaps()?;
         self.vehicle.links = self.links.iter().map(|(l, _)| *l).collect();
+        // Bodies emptied by `on a, b` merges are dropped; ids stay 1..n.
+        self.vehicle.bodies.retain(|b| !b.components.is_empty());
+        for (i, b) in self.vehicle.bodies.iter_mut().enumerate() {
+            b.unique_id = i as i64 + 1;
+        }
         let max = self.vehicle.bodies.len();
         self.vehicle.set_attr("bodies_id", max.to_string());
         Ok((self.vehicle, self.warnings))
@@ -196,6 +274,11 @@ impl<'a> VehicleCompiler<'a> {
     fn stmt(&mut self, s: &Stmt) -> PResult<()> {
         match s {
             Stmt::PaintDefault(c, _) => self.paint = Some(c.clone()),
+            Stmt::Allow(what, sp) => match what.as_str() {
+                "overlaps" => self.allow_overlaps = true,
+                "unknown_parts" => self.allow_unknown = true,
+                _ => return self.err(*sp, format!("unknown `allow {what}` (overlaps, unknown_parts)")),
+            },
             Stmt::Let(n, e) => {
                 let v = eval(&self.src, &self.env, e)?;
                 self.env.set(n, v);
@@ -215,9 +298,11 @@ impl<'a> VehicleCompiler<'a> {
             }
             Stmt::Fill { part, part_span, from, to, orient, paint } => {
                 let id = part_alias(part);
-                let p = self.part(id, *part_span)?;
-                if p.voxels.len() > 1 {
-                    return self.err(*part_span, format!("`fill` needs a 1-voxel part; `{id}` has {} voxels", p.voxels.len()));
+                self.part(id, *part_span)?;
+                if let Some(p) = self.cat.part(id) {
+                    if solid_voxels(p).len() > 1 {
+                        return self.err(*part_span, format!("`fill` needs a 1-voxel part; `{id}` has {} voxels", p.voxels.len()));
+                    }
                 }
                 let (a, b) = (ivec(&self.src, &self.env, from)?, ivec(&self.src, &self.env, to)?);
                 let rot = orientation(&self.src, &self.env, orient, *part_span)?;
@@ -230,7 +315,7 @@ impl<'a> VehicleCompiler<'a> {
                     }
                 }
             }
-            Stmt::Place { target, part, part_span, at, orient, paint, props } => {
+            Stmt::Place { target, part, part_span, at, orient, paint, props, nochild } => {
                 let id = part_alias(part);
                 self.part(id, *part_span)?;
                 let vp = ivec(&self.src, &self.env, at)?;
@@ -239,12 +324,15 @@ impl<'a> VehicleCompiler<'a> {
                 for (k, sp, e) in props {
                     pv.push((k.clone(), *sp, eval(&self.src, &self.env, e)?));
                 }
-                let idx = self.place(id, vp, rot, paint.clone(), &pv, *part_span, None)?;
+                self.nochild = *nochild;
+                let r = self.place(id, vp, rot, paint.clone(), &pv, *part_span, None);
+                self.nochild = false;
+                let idx = r?;
                 if let Some(t) = target {
                     self.name(t, idx)?;
                 }
             }
-            Stmt::PlaceMc { target, mc, mc_span, at, orient } => {
+            Stmt::PlaceMc { target, mc, mc_span, at, orient, paint, props } => {
                 let Some(m) = self.mcs.get(mc) else {
                     let known: Vec<_> = self.mcs.keys().cloned().collect();
                     return self.err(*mc_span, format!("unknown microcontroller `{mc}` (known: {})", known.join(", ")));
@@ -252,30 +340,121 @@ impl<'a> VehicleCompiler<'a> {
                 let m = m.clone();
                 let vp = ivec(&self.src, &self.env, at)?;
                 let rot = orientation(&self.src, &self.env, orient, *mc_span)?;
-                let idx = self.place("microprocessor", vp, rot, None, &[], *mc_span, Some(m))?;
+                let mut pv = Vec::new();
+                for (k, sp, e) in props {
+                    pv.push((k.clone(), *sp, eval(&self.src, &self.env, e)?));
+                }
+                let idx = self.place("microprocessor", vp, rot, paint.clone(), &pv, *mc_span, Some(m))?;
                 if let Some(t) = target {
                     self.name(t, idx)?;
                 }
             }
             Stmt::Wire { from, to, span } => self.wire(from, to, *span)?,
-            Stmt::On { target, body } => {
-                let idx = self.component_ref(target)?;
-                let Some(cb) = self.placed[idx].child_body else {
-                    return self.err(target.span, format!("`{}` is not a multi-body part (pivot, hinge, piston…)", self.placed[idx].name));
-                };
-                let saved = self.body;
+            Stmt::Link { ty, ty_span, a, b } => {
+                let t = ["bool", "number", "power", "fluid", "electric", "composite", "video", "audio", "rope"]
+                    .iter()
+                    .position(|x| x == ty)
+                    .ok_or_else(|| Diag::new(&self.src, *ty_span, format!("unknown link type `{ty}`")))?;
+                let (pa, pb) = (ivec(&self.src, &self.env, a)?, ivec(&self.src, &self.env, b)?);
+                self.links.push((Link { ty: t as i64, a: pa, b: pb }, *ty_span));
+            }
+            Stmt::On { targets, body } => {
+                let mut parents = vec![];
+                for t in targets {
+                    let idx = self.component_ref(t)?;
+                    if self.placed[idx].child_body.is_none() {
+                        return self.err(t.span, format!("`{}` is not a multi-body part (pivot, hinge, piston…)", self.placed[idx].name));
+                    }
+                    parents.push(idx);
+                }
+                let idx = parents[0];
+                let cb = self.placed[idx].child_body.unwrap();
+                // Further parents' child halves join this body (several pistons moving one platform).
+                for &other in &parents[1..] {
+                    let ob = self.placed[other].child_body.unwrap();
+                    if ob == cb {
+                        continue;
+                    }
+                    let moved = std::mem::take(&mut self.vehicle.bodies[ob].components);
+                    let base = self.vehicle.bodies[cb].components.len();
+                    for pl in self.placed.iter_mut().filter(|pl| pl.body == ob) {
+                        pl.body = cb;
+                        pl.index += base;
+                    }
+                    for pl in self.placed.iter_mut().filter(|pl| pl.child_body == Some(ob)) {
+                        pl.child_body = Some(cb);
+                    }
+                    self.vehicle.bodies[cb].components.extend(moved);
+                }
+                let saved = (self.body, self.on_parent);
                 self.body = cb;
+                self.on_parent = Some(idx);
                 let r = self.stmts(body);
-                self.body = saved;
+                (self.body, self.on_parent) = saved;
                 r?;
+            }
+            Stmt::Body { body } => {
+                let uid = self.vehicle.bodies.len() as i64 + 1;
+                self.vehicle.bodies.push(Body { unique_id: uid, attrs: vec![], extra: vec![], components: vec![] });
+                let saved = (self.body, self.on_parent);
+                self.body = self.vehicle.bodies.len() - 1;
+                self.on_parent = None;
+                let r = self.stmts(body);
+                (self.body, self.on_parent) = saved;
+                r?;
+            }
+            Stmt::Child { of, at, orient, paint, props, span } => {
+                let parent = match of {
+                    Some(e) => self.component_ref(e)?,
+                    None => match self.on_parent {
+                        Some(p) => p,
+                        None => return self.err(*span, "`child` is only valid inside `on part { ... }`, or as `child of part`"),
+                    },
+                };
+                if self.placed[parent].child.is_none() {
+                    return self.err(*span, format!("`{}` has no child half", self.placed[parent].name));
+                }
+                let ch = self.placed[parent].child.expect("multi-body part has a child");
+                let (b, i) = (self.placed[ch].body, self.placed[ch].index);
+                let mut c = self.vehicle.bodies[b].components[i].clone();
+                let part_id = c.part.clone();
+                let p = self.cat.part(&part_id).expect("child part in catalog");
+                if at.is_some() || orient.facing.is_some() || orient.up.is_some() || orient.raw.is_some() {
+                    // Moved child half (saves made before a part was redesigned).
+                    if let Some(e) = at {
+                        c.vp = ivec(&self.src, &self.env, e)?;
+                    }
+                    if orient.facing.is_some() || orient.up.is_some() || orient.raw.is_some() {
+                        c.rot = orientation(&self.src, &self.env, orient, *span)?;
+                    }
+                    self.placed[ch].voxels = solid_voxels(p).into_iter().map(|v| c.to_vehicle(v)).collect();
+                }
+                if let Some(col) = paint {
+                    c.props.retain(|(n, _)| n != "bc" && n != "ac");
+                    c.props.insert(0, ("ac".into(), col.clone()));
+                    c.props.insert(0, ("bc".into(), col.clone()));
+                }
+                let mut set_here = std::collections::HashSet::new();
+                for (k, sp, e) in props {
+                    let v = eval(&self.src, &self.env, e)?;
+                    let repeat = !set_here.insert(k.clone());
+                    self.set_prop(&mut c, p, k, *sp, &v, repeat)?;
+                }
+                self.vehicle.bodies[b].components[i] = c;
             }
         }
         Ok(())
     }
 
-    fn part(&self, id: &str, span: Span) -> PResult<&'a swb_catalog::Part> {
+    fn part(&mut self, id: &str, span: Span) -> PResult<()> {
         match self.cat.part(id) {
-            Some(p) => Ok(p),
+            Some(_) => Ok(()),
+            None if self.allow_unknown => {
+                let mut d = Diag::new(&self.src, span, format!("unknown part `{id}` placed as a 1-voxel part without nodes"));
+                d.warning = true;
+                self.warnings.push(d);
+                Ok(())
+            }
             None => {
                 let mut sugg: Vec<&str> = self.cat.search(id).map(|p| p.id.as_str()).take(6).collect();
                 if sugg.is_empty() {
@@ -325,7 +504,8 @@ impl<'a> VehicleCompiler<'a> {
         span: Span,
         mc: Option<Microcontroller>,
     ) -> PResult<usize> {
-        let p = self.cat.part(id).expect("checked");
+        let unknown = self.unknown_part.clone();
+        let p = self.cat.part(id).unwrap_or(&unknown);
         let mut c = Component::new(id, vp, rot);
         let surfaces = match &mc {
             Some(m) => m.surface_count() as usize,
@@ -336,8 +516,10 @@ impl<'a> VehicleCompiler<'a> {
             c.props.push(("ac".into(), col));
         }
         c.props.push(("sc".into(), surfaces.to_string()));
+        let mut set_here = std::collections::HashSet::new();
         for (k, sp, v) in props {
-            self.set_prop(&mut c, p, k, *sp, v)?;
+            let repeat = !set_here.insert(k.clone());
+            self.set_prop(&mut c, p, k, *sp, v, repeat)?;
         }
         let (nodes, local_voxels): (Vec<NodeInfo>, Vec<[i32; 3]>) = match &mc {
             Some(m) => (
@@ -346,7 +528,7 @@ impl<'a> VehicleCompiler<'a> {
             ),
             None => (
                 part_node_infos(p),
-                if p.voxels.is_empty() { vec![[0, 0, 0]] } else { p.voxels.iter().map(|v| v.pos).collect() },
+                solid_voxels(p),
             ),
         };
         c.microcontroller = mc;
@@ -354,27 +536,28 @@ impl<'a> VehicleCompiler<'a> {
         let body = self.body;
         self.vehicle.bodies[body].components.push(c.clone());
         let index = self.vehicle.bodies[body].components.len() - 1;
-        self.placed.push(Placed { child_body: None, body, index, name: id.to_string(), nodes, voxels, span });
+        self.placed.push(Placed { child_body: None, child: None, body, index, name: id.to_string(), nodes, voxels, span });
         let me = self.placed.len() - 1;
 
         // Multi-body parts: the child half goes on a new body.
-        if let Some(ch) = &p.child {
+        if let Some(ch) = p.child.as_ref().filter(|_| !self.nochild) {
             let cp = self.cat.part(&ch.part).ok_or_else(|| Diag::new(&self.src, span, format!("catalog has no child part `{}`", ch.part)))?;
             let cvp = c.to_vehicle(ch.voxel_location);
             let mut cc = Component::new(ch.part.clone(), cvp, rot);
             cc.props.push(("sc".into(), cp.surfaces.len().to_string()));
             let uid = self.vehicle.bodies.len() as i64 + 1;
             self.vehicle.bodies.push(Body { unique_id: uid, attrs: vec![], extra: vec![], components: vec![cc.clone()] });
-            let voxels = if cp.voxels.is_empty() { vec![cvp] } else { cp.voxels.iter().map(|v| cc.to_vehicle(v.pos)).collect() };
+            let voxels = solid_voxels(cp).into_iter().map(|v| cc.to_vehicle(v)).collect();
             let nodes = part_node_infos(cp);
             let cb = self.vehicle.bodies.len() - 1;
             self.placed[me].child_body = Some(cb);
-            self.placed.push(Placed { child_body: None, body: cb, index: 0, name: format!("{}(child)", ch.part), nodes, voxels, span });
+            self.placed[me].child = Some(self.placed.len());
+            self.placed.push(Placed { child_body: None, child: None, body: cb, index: 0, name: format!("{}(child)", ch.part), nodes, voxels, span });
         }
         Ok(me)
     }
 
-    fn set_prop(&mut self, c: &mut Component, p: &swb_catalog::Part, k: &str, sp: Span, v: &Value) -> PResult<()> {
+    fn set_prop(&mut self, c: &mut Component, p: &swb_catalog::Part, k: &str, sp: Span, v: &Value, repeat: bool) -> PResult<()> {
         let text = match v {
             Value::Color(c) => c.clone(),
             other => other.to_string(),
@@ -389,6 +572,26 @@ impl<'a> VehicleCompiler<'a> {
         if STRUCTURAL.contains(&k) {
             c.props.retain(|(n, _)| n != k);
             c.props.push((k.to_string(), text));
+            return Ok(());
+        }
+        if let Some(ek) = k.strip_prefix("e_") {
+            let Value::Str(xml) = v else { return self.err(sp, format!("`{k}` takes the element's XML as a string")) };
+            let el = swb_xml::parse(xml).map_err(|e| Diag::new(&self.src, sp, format!("bad XML for `{k}`: {e}")))?.root;
+            if el.name != ek {
+                return self.err(sp, format!("`{k}` must hold a <{ek}> element, not <{}>", el.name));
+            }
+            if !repeat {
+                c.prop_elements.retain(|x| x.name != ek);
+            }
+            c.prop_elements.push(el);
+            return Ok(());
+        }
+        if let Some(ok) = k.strip_prefix("o_") {
+            if repeat {
+                c.props.push((ok.to_string(), text));
+            } else {
+                c.set_prop(ok, text);
+            }
             return Ok(());
         }
         if let Some(ck) = k.strip_prefix("c_") {
@@ -415,25 +618,28 @@ impl<'a> VehicleCompiler<'a> {
                 PropKind::Attr
             }
         };
+        let kind = match v {
+            Value::Str(x) if x.starts_with('<') && kind != PropKind::Attr => PropKind::Element,
+            _ => kind,
+        };
         match kind {
+            // The game repeats some attributes on one element; a repeated key here appends.
+            PropKind::Attr if repeat => c.props.push((k.to_string(), text)),
             PropKind::Attr => c.set_prop(k, text),
             PropKind::Value => {
-                let mut e = Element::new(k);
-                e.set_attr("text", &text);
-                if let Ok(n) = text.parse::<f64>() {
-                    if n != 0.0 {
-                        e.set_attr("value", swb_vehicle::fmt_f(n));
-                    }
+                if !repeat {
+                    c.prop_elements.retain(|x| x.name != k);
                 }
-                c.prop_elements.retain(|x| x.name != k);
-                c.prop_elements.push(e);
+                c.prop_elements.push(value_element(k, &text));
             }
             PropKind::Element => {
                 let Value::Str(xml) = v else {
                     return self.err(sp, format!("`{k}` is a structured property; give its XML as a string"));
                 };
                 let el = swb_xml::parse(xml).map_err(|e| Diag::new(&self.src, sp, format!("bad XML for `{k}`: {e}")))?.root;
-                c.prop_elements.retain(|x| x.name != k);
+                if !repeat {
+                    c.prop_elements.retain(|x| x.name != k);
+                }
                 c.prop_elements.push(el);
             }
         }
@@ -547,14 +753,23 @@ impl<'a> VehicleCompiler<'a> {
         Ok(())
     }
 
-    fn check_overlaps(&self) -> PResult<()> {
+    fn check_overlaps(&mut self) -> PResult<()> {
         let mut occ: HashMap<[i32; 3], usize> = HashMap::new();
+        let mut n = 0;
         for (i, p) in self.placed.iter().enumerate() {
             for v in &p.voxels {
                 if let Some(&j) = occ.get(v) {
                     let other = &self.placed[j];
                     let (l, c) = self.src.line_col(other.span.start);
-                    return self.err(p.span, format!("`{}` overlaps `{}` (line {l}:{c}) at voxel {:?}", p.name, other.name, v));
+                    let mut d = Diag::new(&self.src, p.span, format!("`{}` overlaps `{}` (line {l}:{c}) at voxel {:?}", p.name, other.name, v));
+                    if !self.allow_overlaps {
+                        return Err(d);
+                    }
+                    n += 1;
+                    if n <= 3 {
+                        d.warning = true;
+                        self.warnings.push(d);
+                    }
                 }
                 occ.insert(*v, i);
             }

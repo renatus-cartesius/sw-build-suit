@@ -278,8 +278,8 @@ impl Microcontroller {
         self.components.iter().chain(&self.bridges).find(|c| c.id() == id)
     }
 
-    /// `sc` for the microprocessor part: one surface per edge voxel face.
+    /// `sc` for the microprocessor part: every exposed face of the width x length x 1 box.
     pub fn surface_count(&self) -> i32 {
-        2 * (self.width + self.length)
+        2 * self.width * self.length + 2 * (self.width + self.length)
     }
 }
