@@ -171,7 +171,14 @@ pub struct Builder {
 impl Builder {
     pub fn new(cat: &Catalog) -> Builder {
         let cat_id = serde_json::to_vec(cat).map(|b| swb_store::sha256(&b)).unwrap_or_default();
-        Builder { toolchain: format!("swbl {} catalog {}", env!("CARGO_PKG_VERSION"), &cat_id[..cat_id.len().min(12)]), cache: Default::default() }
+        // The running binary stands for the compiler version: any rebuild of the suite
+        // invalidates cached units and stored builds.
+        let exe_id = std::env::current_exe().and_then(std::fs::read).map(|b| swb_store::sha256(&b)).unwrap_or_default();
+        let short = |s: &str| s[..s.len().min(12)].to_string();
+        Builder {
+            toolchain: format!("swbl {} build {} catalog {}", env!("CARGO_PKG_VERSION"), short(&exe_id), short(&cat_id)),
+            cache: Default::default(),
+        }
     }
 
     /// Moves a project's cached units to its new name.
