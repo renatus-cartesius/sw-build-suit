@@ -1,0 +1,84 @@
+use std::path::Path;
+use swb_catalog::Catalog;
+use swb_sim::{Params, SimConfig, World};
+
+fn root() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn cat() -> Option<Catalog> {
+    Catalog::load(root().join("catalog/catalog.json")).ok()
+}
+
+fn world(cat: &Catalog, ground: Option<f32>, water: Option<f32>) -> World {
+    World::new(SimConfig { ground, water, spawn: None, params: Params::from_catalog(cat) })
+}
+
+fn swbl(cat: &Catalog, src: &str) -> swb_vehicle::Vehicle {
+    swbl::compile_str("t.swbl", src, &root().join("examples"), cat).map_err(|e| e.to_string()).unwrap().vehicles.remove(0).1
+}
+
+#[test]
+fn dropped_box_lands_on_ground() {
+    let Some(cat) = cat() else { return };
+    let mut w = world(&cat, Some(0.0), None);
+    w.drop_box([0.0, 5.0, 0.0], [0.5, 0.5, 0.5], 100.0, [0.0; 3]);
+    w.run(3.0);
+    let y = w.frame().objects[0].0[1];
+    assert!((y - 0.5).abs() < 0.05, "box rests at {y}");
+}
+
+#[test]
+fn block_plate_floats_and_steel_sinks() {
+    let Some(cat) = cat() else { return };
+    // 8x8 plate of plain blocks (1 kg each, 64 kg over 1 m^3 of voxels): floats high.
+    let v = swbl(&cat, r#"vehicle "raft" { fill block from (0,0,0) to (7,1,7) }"#);
+    let mut w = world(&cat, None, Some(0.0));
+    w.cfg.spawn = Some([0.0, 2.0, 0.0]);
+    let i = w.spawn(&v, &cat, "raft").unwrap();
+    w.run(10.0);
+    let y = w.vehicle_position(i)[1];
+    assert!(y > -0.2 && y < 0.3, "raft origin at {y}");
+}
+
+#[test]
+fn bird1_v3_holds_altitude() {
+    let Some(cat) = cat() else { return };
+    let v = swb_vehicle::Vehicle::load(root().join("vehicles/bird1_log_v3.xml")).unwrap();
+    let mut w = world(&cat, Some(0.0), None);
+    let i = w.spawn(&v, &cat, "bird1").unwrap();
+    w.run(25.0);
+    let mut alts = vec![];
+    for _ in 0..10 {
+        w.run(1.0);
+        alts.push(w.vehicles[i].signals()["altimeter_1.altitude"]);
+    }
+    assert!(w.vehicles[i].script_errors.is_empty(), "{:?}", w.vehicles[i].script_errors);
+    // Lever default 20: holds 20 m within half a metre.
+    assert!(alts.iter().all(|a| (a - 20.0).abs() < 0.5), "{alts:?}");
+    // Its telemetry script tried to log over HTTP, as in the game.
+    assert!(!w.vehicles[i].http_log.is_empty());
+}
+
+#[test]
+fn robotic_pivot_turns_to_target() {
+    let Some(cat) = cat() else { return };
+    let v = swbl(
+        &cat,
+        r#"vehicle "arm" {
+            fill block from (-3, 0, -3) to (3, 0, 3)
+            weight at (0, -1, 0)
+            k = button_keypad_small at (3, 1, 3) { custom_name = "target" }
+            p = multibody_robotic_pivot_01_a at (0, 1, 0)
+            wire k.output -> p.rotation_target
+            on p { fill block from (0, 3, 0) to (4, 3, 0) }
+        }"#,
+    );
+    let mut w = world(&cat, Some(0.0), None);
+    let i = w.spawn(&v, &cat, "arm").unwrap();
+    assert!(w.vehicles[i].set_control("target", 0.125), "{:?}", w.vehicles[i].control_list());
+    w.run(4.0);
+    let s = w.vehicles[i].signals();
+    let rot = s.iter().find(|(k, _)| k.ends_with("current_rotation")).map(|(_, v)| *v).unwrap();
+    assert!((rot.abs() - 0.125).abs() < 0.02, "pivot at {rot} turns");
+}

@@ -1,0 +1,16 @@
+[package]
+name = "swb-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+swb-catalog.workspace = true
+swb-vehicle.workspace = true
+swb-sim.workspace = true
+swbl.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true

@@ -29,6 +29,45 @@ enum Cmd {
     },
     /// Compile SWBL and report problems without writing files
     Check { file: PathBuf },
+    /// Simulate a vehicle headless (XML or SWBL) and print or record its signals
+    Sim {
+        file: PathBuf,
+        #[arg(short, long, default_value_t = 10.0)]
+        seconds: f64,
+        /// Set a control before starting: name=value (repeatable)
+        #[arg(short, long = "control")]
+        controls: Vec<String>,
+        /// Sea level (game y); enables water
+        #[arg(long)]
+        water: Option<f32>,
+        /// Ground height (game y); `none` for no ground
+        #[arg(long, default_value = "0")]
+        ground: String,
+        /// Simulation parameters (JSON, see swb_sim::Params) to override defaults
+        #[arg(long)]
+        params: Option<PathBuf>,
+        /// Write signals to CSV (one row per --every ticks)
+        #[arg(long)]
+        csv: Option<PathBuf>,
+        #[arg(long, default_value_t = 6)]
+        every: u64,
+        /// Only signals whose name contains one of these (comma-separated)
+        #[arg(long)]
+        signals: Option<String>,
+    },
+    /// Run the simulation server with its web UI and API
+    Serve {
+        /// Vehicle to open in a first session
+        file: Option<PathBuf>,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 8770)]
+        port: u16,
+        #[arg(long)]
+        water: Option<f32>,
+        #[arg(long)]
+        paused: bool,
+    },
     /// Summarise a vehicle XML file and check its wiring against the catalog
     Inspect {
         file: PathBuf,
@@ -138,6 +177,81 @@ fn main() -> Result<()> {
                 eprintln!("note: {n}");
             }
             println!("{} -> {} ({} lines, {} microcontrollers)", file.display(), out.display(), d.source.lines().count(), d.microcontrollers.len());
+        }
+        Cmd::Sim { file, seconds, controls, water, ground, params, csv, every, signals } => {
+            let cat = load_catalog(&cli.catalog)?;
+            let v = swb_server::session::load_vehicle(&file.to_string_lossy(), &cat)?;
+            let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&cat), ..Default::default() };
+            cfg.water = water;
+            cfg.ground = if ground == "none" { None } else { Some(ground.parse()?) };
+            if let Some(p) = params {
+                cfg.params = serde_json::from_str(&std::fs::read_to_string(p)?)?;
+            }
+            let mut w = swb_sim::World::new(cfg);
+            let name = file.file_stem().unwrap().to_string_lossy().to_string();
+            let i = w.spawn(&v, &cat, &name)?;
+            for wmsg in &w.vehicles[i].warnings {
+                eprintln!("warning: {wmsg}");
+            }
+            for c in &controls {
+                let (k, x) = c.split_once('=').ok_or_else(|| anyhow::anyhow!("--control wants name=value"))?;
+                if !w.vehicles[i].set_control(k, x.parse()?) {
+                    let names: Vec<String> = w.vehicles[i].control_list().into_iter().map(|c| c.name).collect();
+                    anyhow::bail!("no control `{k}`; controls: {}", names.join(", "));
+                }
+            }
+            let filt: Vec<String> = signals.map(|s| s.split(',').map(|x| x.trim().to_string()).collect()).unwrap_or_default();
+            let keep = |k: &str| filt.is_empty() || filt.iter().any(|f| k.contains(f.as_str()));
+            let mut out = csv.map(std::fs::File::create).transpose()?;
+            let ticks = (seconds * 60.0).round() as u64;
+            let t0 = std::time::Instant::now();
+            let mut header: Option<Vec<String>> = None;
+            for t in 0..=ticks {
+                if t % every == 0 {
+                    if let Some(f) = out.as_mut() {
+                        use std::io::Write;
+                        let sig = w.vehicles[i].signals();
+                        let p = w.vehicle_position(i);
+                        let h = header.get_or_insert_with(|| sig.keys().filter(|k| keep(k)).cloned().collect());
+                        if t == 0 {
+                            writeln!(f, "time,x,y,z,{}", h.join(","))?;
+                        }
+                        let vals: Vec<String> = h.iter().map(|k| sig.get(k).map(|v| v.to_string()).unwrap_or_default()).collect();
+                        writeln!(f, "{:.4},{},{},{},{}", w.time(), p[0], p[1], p[2], vals.join(","))?;
+                    }
+                }
+                if t < ticks {
+                    w.step();
+                }
+            }
+            let wall = t0.elapsed().as_secs_f64();
+            let p = w.vehicle_position(i);
+            println!("{name}: {seconds} s simulated in {wall:.2} s ({:.0}x real time)", seconds / wall.max(1e-9));
+            println!("position x {:.2}  y {:.2}  z {:.2}", p[0], p[1], p[2]);
+            for (k, x) in w.vehicles[i].signals() {
+                if keep(&k) {
+                    println!("  {k:40} {x:.4}");
+                }
+            }
+            for e in &w.vehicles[i].script_errors {
+                eprintln!("script error: {e}");
+            }
+            if !w.vehicles[i].http_log.is_empty() {
+                println!("  ({} HTTP requests from scripts)", w.vehicles[i].http_log.len());
+            }
+        }
+        Cmd::Serve { file, host, port, water, paused } => {
+            let cat = load_catalog(&cli.catalog)?;
+            let app = swb_server::App::new(cat);
+            if let Some(f) = file {
+                let mut config = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&app.cat), ..Default::default() };
+                config.water = water;
+                let id = app.create(swb_server::session::SessionSpec { vehicle: f.to_string_lossy().to_string(), config: Some(config), paused })?;
+                println!("session {id}: {}", f.display());
+            }
+            let addr: std::net::SocketAddr = format!("{host}:{port}").parse()?;
+            println!("swb simulator: http://{addr}/   (API under /api, Ctrl+C to stop)");
+            tokio::runtime::Runtime::new()?.block_on(swb_server::serve(app, addr))?;
         }
         Cmd::Check { file } => {
             let cat = load_catalog(&cli.catalog)?;

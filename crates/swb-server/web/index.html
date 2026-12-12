@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>swb simulator</title>
+<style>
+  :root {
+    --bg: #12151a; --panel: #1a1f26; --line: #2a313b; --text: #d9dee6; --muted: #8a94a3;
+    --accent: #4fa3ff; --warn: #ffb347; --bad: #ff6b6b; --good: #5fd38d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f4f6f9; --panel: #ffffff; --line: #dde2e8; --text: #1d2430; --muted: #5d6877;
+      --accent: #1f6fd1; --warn: #b86e00; --bad: #c62828; --good: #1b8a4b;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #f4f6f9; --panel: #ffffff; --line: #dde2e8; --text: #1d2430; --muted: #5d6877;
+    --accent: #1f6fd1; --warn: #b86e00; --bad: #c62828; --good: #1b8a4b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #app { display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+  #view { position: relative; min-width: 0; }
+  #view canvas { display: block; width: 100%; height: 100%; }
+  #hud { position: absolute; left: 12px; top: 10px; pointer-events: none; font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 6px 10px; border-radius: 6px; }
+  #keys { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: 12px; pointer-events: none; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 10px 12px 40px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
+  .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+  button, select, input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 5px; padding: 4px 8px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  input[type=text] { flex: 1; min-width: 0; }
+  input[type=range] { flex: 1; }
+  .ctl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin: 3px 0; }
+  .ctl label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .val { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 56px; text-align: right; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 1px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td:first-child { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+  td:last-child { text-align: right; }
+  tr.sel td { color: var(--accent); }
+  tr { cursor: pointer; }
+  #plot { width: 100%; height: 140px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+  #log { font-size: 12px; white-space: pre-wrap; color: var(--warn); }
+  .err { color: var(--bad); }
+  .muted { color: var(--muted); }
+  @media (max-width: 760px) {
+    #app { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
+    aside { border-left: none; border-top: 1px solid var(--line); padding: 8px 16px 40px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <div id="hud">—</div>
+    <div id="keys">WASD / arrows: seat axes · 1–6 hotkeys · Space pause · R reset · B drop box · F follow</div>
+  </div>
+  <aside>
+    <h2>Session</h2>
+    <div class="row"><input id="path" type="text" placeholder="vehicle .xml or .swbl path on the server"><button id="load">Load</button></div>
+    <div class="row">
+      <label><input id="water" type="checkbox"> water</label>
+      <label><input id="ground" type="checkbox" checked> ground</label>
+      <select id="sessions"></select>
+    </div>
+
+    <h2>Simulation</h2>
+    <div class="row">
+      <button id="play">Pause</button><button id="step">Step</button><button id="reset">Reset</button>
+      <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option><option>10</option></select>×
+      <button id="follow" class="on">Follow</button>
+    </div>
+
+    <h2>Controls</h2>
+    <div id="controls" class="muted">No vehicle loaded.</div>
+
+    <h2>Interact</h2>
+    <div class="row">
+      <button id="drop">Drop box</button>
+      size <input id="dsize" type="number" value="1" step="0.25" style="width:60px">
+      kg <input id="dmass" type="number" value="200" step="50" style="width:70px">
+    </div>
+    <div class="row">Push:
+      <button data-push="1,0,0">+x</button><button data-push="-1,0,0">−x</button>
+      <button data-push="0,0,1">+z</button><button data-push="0,0,-1">−z</button>
+      <button data-push="0,1,0">up</button>
+      <input id="pmag" type="number" value="2000" step="500" style="width:80px"> N·s
+    </div>
+
+    <h2>Signals</h2>
+    <div class="row"><input id="filter" type="text" placeholder="filter, e.g. altitude"></div>
+    <canvas id="plot"></canvas>
+    <table id="signals"></table>
+
+    <h2>Messages</h2>
+    <div id="log" class="muted">—</div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const $ = (id) => document.getElementById(id);
+const api = async (method, path, body) => {
+  const r = await fetch(path, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+
+// ---------------------------------------------------------------- scene
+const view = $("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+scene.background = new THREE.Color(dark ? 0x1b2129 : 0xcfdbe6);
+scene.fog = new THREE.Fog(scene.background, 120, 600);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
+camera.position.set(12, 9, 14);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(30, 60, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 });
+scene.add(sun, sun.target);
+
+let ground = null, water = null, grid = null;
+function environment(g, w) {
+  for (const o of [ground, water, grid]) if (o) scene.remove(o);
+  ground = water = grid = null;
+  if (g !== null && g !== undefined) {
+    ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: dark ? 0x2c3239 : 0x9aa5ad }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = g; ground.receiveShadow = true;
+    grid = new THREE.GridHelper(400, 400, 0x5a6470, 0x48515b);
+    grid.position.y = g + 0.01; grid.material.transparent = true; grid.material.opacity = 0.35;
+    scene.add(ground, grid);
+  }
+  if (w !== null && w !== undefined) {
+    water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000),
+      new THREE.MeshStandardMaterial({ color: 0x1f5f8b, transparent: true, opacity: 0.55, roughness: 0.2 }));
+    water.rotation.x = -Math.PI / 2; water.position.y = w;
+    scene.add(water);
+  }
+}
+
+let bodyGroups = [];   // per vehicle, per body
+let objectMeshes = [];
+function buildVehicles(geo) {
+  for (const v of bodyGroups) for (const g of v) scene.remove(g);
+  bodyGroups = [];
+  const box = new THREE.BoxGeometry(0.245, 0.245, 0.245);
+  for (const veh of geo.vehicles) {
+    const groups = [];
+    for (const b of veh.bodies) {
+      const g = new THREE.Group();
+      if (b.voxels.length) {
+        const mat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.05 });
+        const mesh = new THREE.InstancedMesh(box, mat, b.voxels.length);
+        const m = new THREE.Matrix4(), c = new THREE.Color();
+        b.voxels.forEach((p, i) => {
+          m.makeTranslation(p[0], p[1], p[2]);
+          mesh.setMatrixAt(i, m);
+          const [r, gg, bb] = b.colors[i];
+          mesh.setColorAt(i, c.setRGB(r / 255, gg / 255, bb / 255, THREE.SRGBColorSpace));
+        });
+        mesh.castShadow = mesh.receiveShadow = true;
+        g.add(mesh);
+      }
+      scene.add(g);
+      groups.push(g);
+    }
+    bodyGroups.push(groups);
+  }
+}
+
+function syncObjects(objs) {
+  while (objectMeshes.length < objs.length) {
+    const o = objs[objectMeshes.length];
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.half[0] * 2, o.half[1] * 2, o.half[2] * 2),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(o.color[0] / 255, o.color[1] / 255, o.color[2] / 255) }));
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    objectMeshes.push(mesh);
+  }
+  while (objectMeshes.length > objs.length) scene.remove(objectMeshes.pop());
+  objs.forEach((o, i) => { objectMeshes[i].position.fromArray(o.pose[0]); objectMeshes[i].quaternion.fromArray(o.pose[1]); });
+}
+
+function resize() {
+  const r = view.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / Math.max(1, r.height);
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+resize();
+
+let follow = true;
+const lastTarget = new THREE.Vector3();
+function animate() {
+  requestAnimationFrame(animate);
+  if (follow && bodyGroups[0] && bodyGroups[0][0]) {
+    const p = bodyGroups[0][0].position;
+    const d = p.clone().sub(lastTarget);
+    camera.position.add(d);
+    orbit.target.add(d);
+    lastTarget.copy(p);
+    sun.position.set(p.x + 30, p.y + 60, p.z + 20);
+    sun.target.position.copy(p);
+  }
+  orbit.update();
+  renderer.render(scene, camera);
+}
+animate();
+
+// ---------------------------------------------------------------- session
+let sid = null, ws = null, info = null, paused = false;
+const history = new Map(); // signal -> [[t, v]]
+const selected = new Set();
+
+async function refreshSessions() {
+  const list = await api("GET", "/api/sessions");
+  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${s.id}: ${s.vehicle}</option>`).join("");
+  if (sid) $("sessions").value = sid;
+  return list;
+}
+
+async function attach(id) {
+  sid = id;
+  if (ws) ws.close();
+  info = await api("GET", `/api/sessions/${id}`);
+  const geo = await api("GET", `/api/sessions/${id}/geometry`);
+  environment(geo.ground, geo.water);
+  buildVehicles(geo);
+  objectMeshes.forEach((m) => scene.remove(m)); objectMeshes = [];
+  renderControls(info.vehicles[0]);
+  history.clear();
+  paused = info.paused;
+  $("play").textContent = paused ? "Play" : "Pause";
+  log(info.vehicles.flatMap((v) => v.warnings.map((w) => "warning: " + w)));
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/api/sessions/${id}/ws`);
+  ws.onmessage = (e) => onFrame(JSON.parse(e.data));
+  if (bodyGroups[0]?.[0]) lastTarget.set(0, 0, 0);
+  localStorage.setItem("swb.session", id);
+}
+
+function send(cmd) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(cmd)); }
+
+function onFrame(f) {
+  if (f.type !== "frame") return;
+  f.vehicles.forEach((bodies, vi) => bodies.forEach((p, bi) => {
+    const g = bodyGroups[vi]?.[bi];
+    if (g) { g.position.fromArray(p[0]); g.quaternion.fromArray(p[1]); }
+  }));
+  syncObjects(f.objects);
+  paused = f.paused;
+  $("play").textContent = paused ? "Play" : "Pause";
+  const pos = f.vehicles[0]?.[0]?.[0];
+  $("hud").textContent = `t ${f.time.toFixed(2)} s  ·  tick ${f.tick}${paused ? "  ·  paused" : ""}` +
+    (pos ? `  ·  x ${pos[0].toFixed(1)}  y ${pos[1].toFixed(1)}  z ${(-pos[2]).toFixed(1)}` : "");
+  if (f.vehicle_state) onSignals(f.time, f.vehicle_state[0]);
+}
+
+function onSignals(t, vs) {
+  if (!vs) return;
+  for (const [k, v] of Object.entries(vs.signals)) {
+    let h = history.get(k);
+    if (!h) history.set(k, (h = []));
+    h.push([t, v]);
+    while (h.length && h[0][0] < t - 20) h.shift();
+  }
+  renderSignals(vs.signals);
+  for (const [k, v] of Object.entries(vs.controls)) {
+    const el = document.querySelector(`[data-val="${CSS.escape(k)}"]`);
+    if (el) el.textContent = (+v).toFixed(3);
+  }
+  if (vs.errors?.length) log(vs.errors.map((e) => "script error: " + e), true);
+  drawPlot();
+}
+
+function renderSignals(sig) {
+  const q = $("filter").value.toLowerCase();
+  const rows = Object.entries(sig).filter(([k]) => !q || k.toLowerCase().includes(q)).slice(0, 200);
+  $("signals").innerHTML = rows.map(([k, v]) =>
+    `<tr data-sig="${k}" class="${selected.has(k) ? "sel" : ""}"><td title="${k}">${k}</td><td>${Number(v).toFixed(3)}</td></tr>`).join("");
+}
+$("signals").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr");
+  if (!tr) return;
+  const k = tr.dataset.sig;
+  selected.has(k) ? selected.delete(k) : selected.size < 4 && selected.add(k);
+  tr.classList.toggle("sel", selected.has(k));
+  drawPlot();
+});
+
+const plotColors = ["#4fa3ff", "#ffb347", "#5fd38d", "#ff6b6b"];
+function drawPlot() {
+  const c = $("plot"), ctx = c.getContext("2d");
+  const w = (c.width = c.clientWidth * devicePixelRatio), h = (c.height = c.clientHeight * devicePixelRatio);
+  ctx.clearRect(0, 0, w, h);
+  const series = [...selected].map((k) => history.get(k) || []).filter((s) => s.length > 1);
+  if (!series.length) {
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--muted");
+    ctx.font = `${12 * devicePixelRatio}px system-ui`;
+    ctx.fillText("Click signals below to plot (up to 4).", 8 * devicePixelRatio, 20 * devicePixelRatio);
+    return;
+  }
+  let t0 = Infinity, t1 = -Infinity, lo = Infinity, hi = -Infinity;
+  for (const s of series) for (const [t, v] of s) { t0 = Math.min(t0, t); t1 = Math.max(t1, t); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+  [...selected].forEach((k, i) => {
+    const s = history.get(k) || [];
+    ctx.strokeStyle = plotColors[i]; ctx.lineWidth = 1.5 * devicePixelRatio; ctx.beginPath();
+    s.forEach(([t, v], j) => {
+      const x = ((t - t0) / Math.max(1e-6, t1 - t0)) * w, y = h - ((v - lo) / (hi - lo)) * (h - 8) - 4;
+      j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+    ctx.fillStyle = plotColors[i]; ctx.font = `${11 * devicePixelRatio}px system-ui`;
+    ctx.fillText(`${k} ${s.length ? s[s.length - 1][1].toFixed(3) : ""}`, 6 * devicePixelRatio, (14 + i * 13) * devicePixelRatio);
+  });
+}
+
+function renderControls(v) {
+  const box = $("controls");
+  if (!v || !v.controls.length) { box.innerHTML = '<span class="muted">This vehicle has no controls.</span>'; return; }
+  box.innerHTML = "";
+  for (const c of v.controls) {
+    if (c.kind === "axis" || c.kind === "hotkey") continue; // keyboard
+    const row = document.createElement("div");
+    row.className = "ctl";
+    const lab = `<label title="${c.name}">${c.name}</label>`;
+    if (c.kind === "lever" || c.kind === "keypad") {
+      const min = c.kind === "lever" ? c.min : -100, max = c.kind === "lever" ? c.max : 100;
+      row.innerHTML = `${lab}<span class="val" data-val="${c.name}">${c.value.toFixed(3)}</span>
+        <input type="range" min="${min}" max="${max}" step="${(max - min) / 300}" value="${c.value}" style="grid-column:1/3">`;
+      row.querySelector("input").oninput = (e) => send({ cmd: "control", name: c.name, value: +e.target.value });
+    } else if (c.kind === "toggle") {
+      row.innerHTML = `${lab}<button class="${c.value > 0.5 ? "on" : ""}">${c.value > 0.5 ? "On" : "Off"}</button>`;
+      const b = row.querySelector("button");
+      b.onclick = () => { const on = !b.classList.contains("on"); b.classList.toggle("on", on); b.textContent = on ? "On" : "Off"; send({ cmd: "control", name: c.name, value: on ? 1 : 0 }); };
+    } else {
+      row.innerHTML = `${lab}<button>Hold</button>`;
+      const b = row.querySelector("button");
+      const set = (x) => () => { b.classList.toggle("on", !!x); send({ cmd: "control", name: c.name, value: x }); };
+      b.onpointerdown = set(1); b.onpointerup = b.onpointerleave = set(0);
+    }
+    box.appendChild(row);
+  }
+  const seats = [...new Set(v.controls.filter((c) => c.kind === "axis").map((c) => c.name.split(".")[0]))];
+  if (seats.length) box.insertAdjacentHTML("afterbegin", `<div class="muted">Keyboard drives ${seats[0]}.</div>`);
+}
+
+function log(lines, isErr) {
+  if (!lines.length) return;
+  const el = $("log");
+  if (el.textContent === "—") el.textContent = "";
+  const known = new Set(el.textContent.split("\n"));
+  for (const l of lines) if (!known.has(l)) el.insertAdjacentHTML("beforeend", `<div class="${isErr ? "err" : ""}"></div>`), (el.lastChild.textContent = l);
+}
+
+// ---------------------------------------------------------------- input
+const axisKeys = { KeyD: [1, 1], KeyA: [1, -1], KeyW: [2, 1], KeyS: [2, -1], ArrowRight: [3, 1], ArrowLeft: [3, -1], ArrowUp: [4, 1], ArrowDown: [4, -1] };
+const held = new Set();
+function seatName() { return info?.vehicles[0]?.controls.find((c) => c.kind === "axis")?.name.split(".")[0]; }
+function sendAxes() {
+  const s = seatName(); if (!s) return;
+  for (const n of [1, 2, 3, 4]) {
+    let v = 0;
+    for (const [k, [a, d]] of Object.entries(axisKeys)) if (a === n && held.has(k)) v += d;
+    send({ cmd: "control", name: `${s}.axis_${n}`, value: v });
+  }
+}
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (axisKeys[e.code]) { e.preventDefault(); if (!held.has(e.code)) { held.add(e.code); sendAxes(); } return; }
+  const s = seatName();
+  if (/^Digit[1-6]$/.test(e.code) && s) send({ cmd: "control", name: `${s}.hotkey_${e.code.slice(5)}`, value: 1 });
+  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  if (e.code === "KeyR") $("reset").click();
+  if (e.code === "KeyB") $("drop").click();
+  if (e.code === "KeyF") $("follow").click();
+});
+addEventListener("keyup", (e) => {
+  if (axisKeys[e.code]) { held.delete(e.code); sendAxes(); }
+  const s = seatName();
+  if (/^Digit[1-6]$/.test(e.code) && s) send({ cmd: "control", name: `${s}.hotkey_${e.code.slice(5)}`, value: 0 });
+});
+
+$("play").onclick = () => send({ cmd: paused ? "resume" : "pause" });
+$("step").onclick = () => { send({ cmd: "pause" }); send({ cmd: "step", ticks: 1 }); };
+$("reset").onclick = async () => { send({ cmd: "reset" }); history.clear(); setTimeout(() => attach(sid), 150); };
+$("speed").onchange = (e) => send({ cmd: "speed", speed: +e.target.value });
+$("follow").onclick = (e) => { follow = !follow; e.target.classList.toggle("on", follow); if (follow && bodyGroups[0]?.[0]) lastTarget.copy(bodyGroups[0][0].position); };
+$("drop").onclick = () => send({ cmd: "drop", size: +$("dsize").value, mass: +$("dmass").value });
+document.querySelectorAll("[data-push]").forEach((b) => b.onclick = () => {
+  const m = +$("pmag").value; const d = b.dataset.push.split(",").map(Number);
+  send({ cmd: "push", impulse: d.map((x) => x * m) });
+});
+$("filter").oninput = () => history.size && renderSignals(Object.fromEntries([...history].map(([k, h]) => [k, h.at(-1)[1]])));
+$("sessions").onchange = (e) => attach(e.target.value);
+$("load").onclick = async () => {
+  const vehicle = $("path").value.trim(); if (!vehicle) return;
+  try {
+    const config = { ground: $("ground").checked ? 0 : null, water: $("water").checked ? 0 : null };
+    const { id } = await api("POST", "/api/sessions", { vehicle, config });
+    await refreshSessions();
+    await attach(id);
+  } catch (err) { log([String(err.message || err)], true); }
+};
+
+(async () => {
+  const list = await refreshSessions();
+  const saved = localStorage.getItem("swb.session");
+  const pick = list.find((s) => s.id === saved) || list[list.length - 1];
+  if (pick) attach(pick.id);
+})();
+</script>
+</body>
+</html>

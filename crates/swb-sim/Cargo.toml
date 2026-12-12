@@ -1,0 +1,17 @@
+[package]
+name = "swb-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rapier3d = "0.36"
+swb-catalog.workspace = true
+swb-vehicle.workspace = true
+swb-logic.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+swbl.workspace = true
