@@ -73,11 +73,21 @@ explicit identity `r` did not appear in game; engine blocks turned inside out. S
 difference: `rot default` writes no `r`, and advanced wheels given no orientation get no `r`.
 The decompiler writes `rot default` where a game file has no `r`.
 
+## Default wheel orientation (sure)
+
+An advanced wheel saved without `r` is not in the identity orientation: part (x, y, z) maps to
+vehicle (-y, -z, x), and a mirrored wheel also flips x. With this, 154 links in the game's files
+reach wheel steering and brake nodes (3 with the identity), the user's in-game steering links
+land on the Steering node (wheel + (±3, -1, 0)), and the power face comes out on the axle's inner
+end on both sides. `Component::effective_rot` applies it for the compiler, the pipe networks and
+the simulator.
+
 ## Mirrored wheels (sure)
 
 Right-hand wheels are saved with `t="2"` on `<c>` (103 of 107 right-hand upright wheels in the
 game's files; no left-hand one): a mirrored wheel. Its steering input works the other way round,
-so the two sides need opposite steering signals. In SWBL: `c_t = 2`.
+so the two sides need opposite steering signals: in game a plain wheel turns left for +1, a
+mirrored one right. In SWBL: `c_t = 2`.
 
 ## Microcontrollers (sure)
 

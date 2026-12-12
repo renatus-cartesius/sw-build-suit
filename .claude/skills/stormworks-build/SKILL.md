@@ -55,7 +55,8 @@ engine, 5-speed box, automatic clutch, 9 tests). Facts about pipes, wheels and g
   the README, not in the script.
 - **Wheels** (`wheel_advanced_*`): place them with no orientation (axle along x, rolling along
   z; written without `r`), as `preset_tractor` does; right-hand wheels (+x) are mirrored with
-  `c_t = 2`, and a mirrored wheel needs the opposite steering signal (`steer_r = -steer_l`).
+  `c_t = 2`, and a mirrored wheel needs the opposite steering signal: a plain wheel turns
+  left for +1, a mirrored one right (`steer_l = -steer`, `steer_r = steer`).
   They take power on their axle ends (local ±x): feed both wheels of an axle from a pipe T
   between them. Use `wheel_size`; leave suspension factors at their defaults.
 - **Drivetrain**: power travels through touching transfer surfaces and pipes, never through
@@ -67,10 +68,10 @@ engine, 5-speed box, automatic clutch, 9 tests). Facts about pipes, wheels and g
 - **Controllers must be robust to the game**:
   - the starter stops by itself once the engine runs (hotkeys may latch);
   - idle by a governor (PI on engine RPS), not a fixed throttle; rev limiter with margin;
-  - clutch: never closes in a step (the game's clutch stalls the engine if slammed); slip while
-    holding the engine near a launch RPS with the throttle held back, close at a limited rate,
-    lock once road speed (linear speed sensor) turns the gearbox at engine speed; open fast when
-    braking or near a stall;
+  - clutch: never closes in a step (the game's clutch stalls the engine if slammed); while
+    pulling away a PID on engine speed holds a launch RPS (throttle held back), its P term
+    letting go at once on a sag; lock once road speed (linear speed sensor) turns the gearbox at
+    engine speed; open fast when braking or near a stall; PID gains as chip properties;
   - ramp the throttle up; integrate the idle governor only while the engine runs;
   - expose tunables as chip properties (`property number "Idle RPS" = 5`), read them with
     `property.getNumber` and a default.

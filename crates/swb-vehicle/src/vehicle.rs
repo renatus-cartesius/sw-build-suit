@@ -60,9 +60,22 @@ impl Component {
         self.prop_elements.iter().find(|e| e.name == name)
     }
 
+    /// The transform from part space to vehicle space. Usually `rot`; but an advanced wheel saved
+    /// without `r` has the game's default wheel orientation, part (x, y, z) -> (-y, -z, x), and a
+    /// mirrored one (`t="2"`, right-hand wheels) also flips x. Found from the game's own links:
+    /// with it 154 links reach wheel steering and brake nodes, with the identity 3.
+    pub fn effective_rot(&self) -> Rot {
+        if !self.explicit_rot && self.rot == Rot::IDENTITY && self.part.starts_with("wheel_advanced") {
+            let mirror = self.c_attrs.iter().any(|(k, v)| k == "t" && v == "2");
+            let sx = if mirror { -1 } else { 1 };
+            return Rot([[0, -sx, 0], [0, 0, -1], [1, 0, 0]]);
+        }
+        self.rot
+    }
+
     /// Vehicle-space voxel of a part-space voxel.
     pub fn to_vehicle(&self, p: [i32; 3]) -> [i32; 3] {
-        let r = self.rot.apply(p);
+        let r = self.effective_rot().apply(p);
         [self.vp[0] + r[0], self.vp[1] + r[1], self.vp[2] + r[2]]
     }
 }

@@ -83,7 +83,7 @@ impl Default for DriveParams {
             crank_inertia: 0.02,
             flywheel_inertia: 5.0,
             shaft_inertia: 0.01,
-            clutch_torque: 4000.0,
+            clutch_torque: 8000.0,
             wheel_inertia: 1.2,
             tyre_mu: 1.0,
             brake_torque: 1500.0,
@@ -146,7 +146,8 @@ pub(crate) struct Wheel {
     pub radius: f32,
     pub travel: f32,
     pub steers: bool,
-    /// Mirrored wheel (`t="2"`, the game's right-hand wheels): its steering input is reversed.
+    /// Mirrored wheel (`t="2"`, the game's right-hand wheels): turns right for +1 steering, a
+    /// plain one left (as in game).
     pub mirror: bool,
     /// Own spin (rad/s) when not on a shaft.
     pub omega: f32,
@@ -411,7 +412,8 @@ impl Drivetrain {
     pub(crate) fn step(&mut self, phys: &mut swb_bullet::World, bodies: &[usize], ground: Option<f32>, prm: &DriveParams, inp: &dyn Inputs) {
         for w in &mut self.wheels {
             let s = inp.num(w.part, "steering").clamp(-1.0, 1.0);
-            w.steer = if w.mirror { -s } else { s };
+            // In game a plain (left-hand) wheel turns left for +1, a mirrored one right.
+            w.steer = if w.mirror { s } else { -s };
         }
         let (group, k, ng) = self.groups(inp);
         if std::env::var_os("SWB_DEBUG_DRIVE").is_some() && self.shaft_w.iter().all(|w| *w == 0.0) {

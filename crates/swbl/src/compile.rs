@@ -480,7 +480,18 @@ impl<'a> VehicleCompiler<'a> {
     fn set_explicit_rot(&mut self, idx: usize, explicit: bool) {
         for k in [Some(idx), self.placed[idx].child].into_iter().flatten() {
             let (b, i) = (self.placed[k].body, self.placed[k].index);
-            self.vehicle.bodies[b].components[i].explicit_rot = explicit;
+            let c = &mut self.vehicle.bodies[b].components[i];
+            if c.explicit_rot == explicit {
+                continue;
+            }
+            c.explicit_rot = explicit;
+            // The footprint follows the effective orientation (wheels differ without `r`).
+            if c.microcontroller.is_none() {
+                if let Some(p) = self.cat.part(&c.part) {
+                    let c = c.clone();
+                    self.placed[k].voxels = solid_voxels(p).into_iter().map(|v| c.to_vehicle(v)).collect();
+                }
+            }
         }
     }
 
@@ -776,8 +787,8 @@ impl<'a> VehicleCompiler<'a> {
         let link = Link { ty: x.ty.game_id(), a: comp_a.to_vehicle(x.pos), b: comp_b.to_vehicle(y.pos) };
         if matches!(x.ty, NodeType::Power | NodeType::Fluid) {
             // Power and fluid connect by nodes touching face to face, not by links.
-            let fa = comp_a.rot.apply(x.face);
-            let fb = comp_b.rot.apply(y.face);
+            let fa = comp_a.effective_rot().apply(x.face);
+            let fb = comp_b.effective_rot().apply(y.face);
             let touching = (0..3).all(|k| link.a[k] + fa[k] == link.b[k]) && (0..3).all(|k| link.b[k] + fb[k] == link.a[k]);
             if touching {
                 return Ok(());
@@ -818,7 +829,7 @@ impl<'a> VehicleCompiler<'a> {
                 span,
                 format!(
                     "{} `{}.{}` (at {:?} facing {:?}) and `{}.{}` (at {:?} facing {:?}) neither touch nor share a pipe network; written as a link, which the game may ignore",
-                    x.ty.name(), a.name, x.key, link.a, comp_a.rot.apply(x.face), b.name, y.key, link.b, comp_b.rot.apply(y.face)
+                    x.ty.name(), a.name, x.key, link.a, comp_a.effective_rot().apply(x.face), b.name, y.key, link.b, comp_b.effective_rot().apply(y.face)
                 ),
             );
             d.warning = true;

@@ -11,7 +11,7 @@ local GEARS = {
 local NEUTRAL = { false, false, false, false }
 local RATIO = { [-1] = 8, [0] = 0, [1] = 8, [2] = 6, [3] = 4, [4] = 3, [5] = 2 }
 
-gear, shifting, crank, integ, clutch, thr = 0, 0, 0, 0.03, 0, 0
+gear, shifting, crank, integ, clutch, thr, ci, last_rps = 0, 0, 0, 0.03, 0, 0, 0, 0
 handbrake, lights, running = true, false, false
 local last = {}
 
@@ -61,22 +61,23 @@ function onTick()
     if starter then throttle = math.max(throttle, prop("Crank throttle", 0.2)) end
     if not running and not starter then throttle = 0; integ = 0.03 end
 
-    -- Clutch: closes gradually, opens fast; while slipping it holds the engine near the
-    -- launch speed; locks once the wheels turn the gearbox at engine speed.
+    -- Clutch: PID on engine speed while pulling away (holds the engine near the launch speed,
+    -- lets go at once when it sags); ramps to fully closed once the wheels keep up.
     local out = speed / (6.2832 * prop("Wheel radius", 0.58)) * RATIO[gear]
-    if brake > 0 then
-        clutch = clutch - 0.1
-    elseif shifting > 0 or gear == 0 or not running then
-        clutch = clutch - 0.05
+    local e, d = rps - (launch + (launch - idle) * pedal), (rps - last_rps) * 60
+    last_rps = rps
+    if brake > 0 or shifting > 0 or gear == 0 or not running then
+        ci = math.max(0, ci - 0.1)
+        clutch = math.min(clutch, ci)
     elseif rps - out < 1 and out > idle then
-        clutch = clutch + rate
+        ci = math.min(1, ci + rate)
+        clutch = ci
     else
-        local hold = launch + (launch - idle) * pedal
-        clutch = clutch + clamp((rps - hold) * 0.0015, -0.03, rate)
-        throttle = math.min(throttle, clamp(0.7 + (hold - rps) * 0.1, 0.05, 1))
+        ci = clamp(ci + e * prop("Clutch I", 0.02) / 60, 0, 1)
+        clutch = clamp(ci + e * prop("Clutch P", 0.005) + math.min(d, 0) * prop("Clutch D", 0), 0, 1)
+        throttle = math.min(throttle, clamp(0.7 - e * 0.1, 0.05, 1))
     end
-    if rps < idle * 0.9 then clutch = 0 end
-    clutch = clamp(clutch, 0, 1)
+    if rps < idle * 0.9 then clutch, ci = 0, 0 end
 
     -- Throttle opens over 0.5 s at most, closes at once.
     thr = math.min(throttle, thr + 1 / 30)
@@ -86,10 +87,10 @@ function onTick()
     output.setNumber(2, throttle * prop("Fuel ratio", 0.5))
     output.setNumber(3, clutch)
     output.setNumber(4, brake)
-    output.setNumber(5, steer)
+    output.setNumber(5, -steer)
     output.setNumber(6, gear)
     output.setNumber(7, rps)
-    output.setNumber(8, -steer)
+    output.setNumber(8, steer)
     output.setNumber(9, speed * 3.6)
     output.setBool(1, starter)
     for i = 1, 4 do output.setBool(i + 1, g[i]) end

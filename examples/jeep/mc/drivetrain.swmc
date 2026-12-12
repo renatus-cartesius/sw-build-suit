@@ -31,13 +31,17 @@ microcontroller "Jeep Drivetrain" (6 x 5) {
     out number steer_r    at (1, 4)
     out number kmh        at (2, 4)
 
-    // Tunable in game (the chip's properties): idle and maximum engine speed, the engine speed
-    // the clutch holds while pulling away (more with the pedal), how fast the clutch closes
-    // (per second), throttle while cranking, fuel throttle per air throttle, wheel radius (m).
+    // Tunable in game (the chip's properties): idle and maximum engine speed; the engine speed
+    // the clutch holds while pulling away (more with the pedal) and its PID gains; how fast the
+    // clutch closes (per second) once the wheels keep up; throttle while cranking; fuel throttle
+    // per air throttle; wheel radius (m).
     property number "Idle RPS" = 5
     property number "Max RPS" = 18
     property number "Launch RPS" = 8
     property number "Clutch rate" = 0.6
+    property number "Clutch P" = 0.005
+    property number "Clutch I" = 0.02
+    property number "Clutch D" = 0
     property number "Crank throttle" = 0.2
     property number "Fuel ratio" = 0.5
     property number "Wheel radius" = 0.58

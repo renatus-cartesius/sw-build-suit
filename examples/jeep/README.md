@@ -42,15 +42,16 @@ flashlight, rope and welding torch; they are powered from the battery, so electr
   the starter stops as soon as the engine runs. The engine is off until started.
 - **Idle governor**: a PI controller holds "Idle RPS" with the pedal released.
 - **Rev limiter**: throttle is cut from "Max RPS" − 2.5.
-- **Clutch**: closes gradually and opens fast. Pulling away, it slips while holding the engine
-  near "Launch RPS" (up to 1.6 × that with the pedal floored; the throttle is held back so the
-  engine does not race), closing by at most "Clutch rate" per second; it closes fully once the
-  road speed (linear speed sensor) turns the gearbox at engine speed. It opens while braking,
-  shifting (1/3 s) and in neutral, and at once below 90 % of idle, so the engine does not stall.
+- **Clutch**: a PID on engine speed while pulling away: it holds the engine near "Launch RPS"
+  (up to 1.6 × that with the pedal floored; the throttle is held back so the engine does not
+  race), and the P term lets go at once when the engine sags. Once the road speed (linear speed
+  sensor) turns the gearbox at engine speed it ramps fully closed at "Clutch rate" per second.
+  It opens while braking, shifting (1/3 s) and in neutral, and at once below 90 % of idle.
+  Tune with "Clutch P/I/D" if it grabs or slips too long in game.
 - **Throttle** opens over 0.5 s at most; the idle governor only integrates while the engine runs
   (no overshoot after starting).
-- **Steering**: two signals, `steer_l` for the left wheel and `steer_r = -steer_l` for the
-  mirrored right wheel (see below).
+- **Steering**: two signals: `steer_l = -steer` for the left wheel and `steer_r = steer` for the
+  mirrored right wheel (in game a plain wheel turns left for +1, a mirrored one right).
 - **Instruments** in the dashboard: dials for engine RPS (0–20), clutch (0–1) and speed
   (0–100 km/h), a digital display for the gear (-1 = reverse); backlit with the lights.
 
@@ -61,7 +62,8 @@ Chip properties (the microcontroller's settings in game):
 | Idle RPS | 5 | idle speed the governor holds |
 | Max RPS | 18 | rev limit |
 | Launch RPS | 8 | engine speed the slipping clutch holds when pulling away |
-| Clutch rate | 0.6 | how fast the clutch closes, per second |
+| Clutch rate | 0.6 | how fast the clutch closes once the wheels keep up, per second |
+| Clutch P / I / D | 0.005 / 0.02 / 0 | clutch PID gains while pulling away |
 | Crank throttle | 0.2 | throttle while the starter turns |
 | Fuel ratio | 0.5 | fuel throttle = air throttle × ratio (`preset_engines` uses 0.5) |
 | Wheel radius | 0.58 | m, for the clutch's road-speed estimate |
@@ -116,7 +118,7 @@ game's `vehicle_linear_damping`).
 
 - Gear order: if 1st turns out to be the fastest gear, the boxes reduce the other way round:
   swap `gear_ratio_1` and `gear_ratio_2` on A, B and C and change the gear table in the script.
-- Steering direction: if A/D steer the wrong way, swap the signs in `output.setNumber(5, steer)` and `output.setNumber(8, -steer)`.
+- Steering direction: if A/D steer the wrong way, swap the signs in `output.setNumber(5, -steer)` and `output.setNumber(8, steer)`.
 - The linear speed sensor measures along its local y (forward here); the script uses its
   absolute value, so its sign does not matter.
 - Tune idle, bite and rev limit with the chip's properties rather than editing the script.

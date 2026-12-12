@@ -375,7 +375,7 @@ impl VehicleSim {
             for (k, (_, ty, input, pos, face)) in list.into_iter().enumerate() {
                 node_at.insert((ps.comp, k), nodes.len());
                 ps.nodes.push(nodes.len());
-                node_voxel.push((c.to_vehicle(pos), c.rot.apply(face)));
+                node_voxel.push((c.to_vehicle(pos), c.effective_rot().apply(face)));
                 nodes.push(Node { part: pi, key: keys[k].clone(), ty, input });
             }
         }

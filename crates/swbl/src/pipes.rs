@@ -84,8 +84,11 @@ pub fn networks(v: &Vehicle, cat: &Catalog) -> Networks {
                 .nodes
                 .iter()
                 .position(|n| n.pos == sf.pos && swb_catalog::orientation_vec(n.orientation) == d && matches!(n.ty, NodeType::Power | NodeType::Fluid));
-            for d in wheel_sides(&c.part).unwrap_or(vec![d]) {
-                ends.push(End { comp: r, voxel: c.to_vehicle(sf.pos), dir: c.rot.apply(d), kind: sf.trans_type, node, pipe: part.nodes.is_empty() });
+            // Wheels in the game's default orientation (no `r`) need nothing special: their power
+            // face comes out on the axle's inner end. Rotated ones: see `wheel_sides`.
+            let sides = if c.effective_rot() != c.rot { None } else { wheel_sides(&c.part) };
+            for d in sides.unwrap_or(vec![d]) {
+                ends.push(End { comp: r, voxel: c.to_vehicle(sf.pos), dir: c.effective_rot().apply(d), kind: sf.trans_type, node, pipe: part.nodes.is_empty() });
             }
         }
     }
