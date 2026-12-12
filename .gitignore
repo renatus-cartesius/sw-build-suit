@@ -28,3 +28,4 @@ __pycache__/
 
 # Project database (swb serve --db)
 workspace.db*
+.env

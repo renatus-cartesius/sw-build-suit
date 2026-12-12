@@ -4,3 +4,7 @@ game-data
 Stormworks.zip
 catalog/catalog.json
 *.csv
+.git
+.env
+docker-compose.yml
+workspace.db*

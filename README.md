@@ -183,10 +183,19 @@ what the simulator is calibrated against (see [docs/bird1.md](docs/bird1.md)).
 
 ## Docker
 
+The server runs as one compose service, published only on your LAN address:
+
 ```sh
-docker build -t swb .
-docker run --rm -p 8770:8770 -v "$PWD/catalog:/data/catalog" swb
+cp .env.example .env            # set SWB_BIND to this machine's LAN IP (`ip -4 -br addr`)
+docker compose up -d --build    # http://<SWB_BIND>:8770/
+export SWB_SERVER=http://<SWB_BIND>:8770   # point the CLI at it from any machine on the LAN
+docker compose logs -f swb
 ```
+
+Projects live in the `swb-db` volume; `catalog/catalog.json` is mounted read-only (generate it
+first, see [catalog/README.md](catalog/README.md)). Back up the projects with
+`swb project export <p> -o p.zip`. There is no login: publish it only on a network you trust.
+Docker's published ports bypass ufw, so the bind address is what limits who can connect.
 
 ## Layout
 

@@ -1,0 +1,21 @@
+# swb on your LAN:  cp .env.example .env  (set SWB_BIND to this machine's LAN address), then
+#   docker compose up -d --build
+# Web UI: http://<SWB_BIND>:<SWB_PORT>/   CLI: SWB_SERVER=http://<SWB_BIND>:<SWB_PORT> swb ...
+# There is no login: expose it only on a network you trust.
+services:
+  swb:
+    build: .
+    image: sw-build-suit/swb:latest
+    container_name: swb
+    restart: unless-stopped
+    ports:
+      # Published only on the LAN interface's address (0.0.0.0 = every interface).
+      - "${SWB_BIND:-0.0.0.0}:${SWB_PORT:-8770}:8770"
+    volumes:
+      - swb-db:/data/db                                  # projects, history, builds
+      - ./catalog/catalog.json:/data/catalog/catalog.json:ro
+    environment:
+      RUST_LOG: ${RUST_LOG:-info}
+
+volumes:
+  swb-db:
