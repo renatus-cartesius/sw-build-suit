@@ -45,6 +45,7 @@ struct Node {
 
 struct PartSim {
     comp: CompRef,
+    #[allow(dead_code)]
     id: String,
     name: String,
     body: usize,
@@ -67,6 +68,7 @@ struct PartSim {
 }
 
 struct JointSim {
+    #[allow(dead_code)]
     part: usize,
     handle: usize,
     drive: JointDrive,
@@ -573,7 +575,7 @@ impl VehicleSim {
     pub fn pre_step(&mut self, phys: &mut swb_bullet::World, cfg: &SimConfig) {
         let prm = &cfg.params;
         let mut next = self.vals.clone();
-        let mut set = |next: &mut Vec<Value>, outs: &[usize], v: Value| {
+        let set = |next: &mut Vec<Value>, outs: &[usize], v: Value| {
             if let Some(&o) = outs.first() {
                 next[o] = v;
             }
@@ -837,7 +839,7 @@ impl VehicleSim {
             match beh {
                 Behaviour::Sensor(s) => {
                     let ps = &self.parts[pi];
-                    let (t, q, v, w) = self.body_pose(phys, ps.body);
+                    let (t, q, _, w) = self.body_pose(phys, ps.body);
                     let pos_p = t + q * ps.origin;
                     let rot_p = Mat3::from_quat(q) * ps.rot;
                     // Game-frame axes of the part.

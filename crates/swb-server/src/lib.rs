@@ -16,6 +16,7 @@
 //! WebSocket: /api/sessions/{id}/ws streams frames (30 Hz; signals every 3rd) and accepts the same
 //! commands as JSON: {"cmd": "control", "name": "...", "value": 1}, {"cmd": "pause"}, ...
 
+pub mod projects;
 pub mod session;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -36,6 +37,7 @@ pub const INDEX_HTML: &str = include_str!("../web/index.html");
 #[derive(Clone)]
 pub struct App {
     pub cat: Arc<Catalog>,
+    pub store: Arc<swb_store::Store>,
     sessions: Arc<Mutex<BTreeMap<String, Arc<SessionHandle>>>>,
     next: Arc<Mutex<u64>>,
 }
@@ -47,8 +49,8 @@ fn err(code: StatusCode, msg: impl ToString) -> (StatusCode, Json<J>) {
 }
 
 impl App {
-    pub fn new(cat: Catalog) -> App {
-        App { cat: Arc::new(cat), sessions: Default::default(), next: Arc::new(Mutex::new(1)) }
+    pub fn new(cat: Catalog, store: swb_store::Store) -> App {
+        App { cat: Arc::new(cat), store: Arc::new(store), sessions: Default::default(), next: Arc::new(Mutex::new(1)) }
     }
 
     /// Creates a session; returns its id.
@@ -84,6 +86,8 @@ impl App {
             .route("/api/sessions/{id}/drop", post(drop_box))
             .route("/api/sessions/{id}/push", post(push))
             .route("/api/sessions/{id}/ws", get(ws))
+            .merge(projects::routes())
+            .layer(axum::extract::DefaultBodyLimit::max(swb_store::MAX_ARCHIVE + (1 << 20)))
             .with_state(self)
     }
 }

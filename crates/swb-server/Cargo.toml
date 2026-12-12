@@ -14,3 +14,9 @@ swbl.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
+base64 = "0.23.1"
+swb-store.workspace = true
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

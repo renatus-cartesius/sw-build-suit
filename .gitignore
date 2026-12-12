@@ -25,3 +25,6 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+
+# Project database (swb serve --db)
+workspace.db*

@@ -183,10 +183,15 @@ The server never touches the player's folders; the player unpacks the export arc
 
 ## 7. Milestones
 
+Done: **1** (`crates/swb-store`, `crates/swb-server/src/projects.rs`) and **2** (`swb init`,
+`push`, `pull`, `watch`, `project list|create|delete|files|history|restore|export|import`;
+`crates/swb-cli/src/remote.rs`). The CLI keeps `.swb/state.json` (file versions at the last
+sync), so neither side overwrites the other's unsynced edits; conflicts land in `<file>.server`.
+
 | # | milestone | done when |
 | --- | --- | --- |
-| 1 | Project store + file API | projects and files CRUD with ETags and conflicts; index and dependency graph; workspace watcher; API tests |
-| 2 | CLI sync | `swb init/push/pull/watch` with hash-based sync; round trip CLI → server → CLI is byte-identical |
+| 1 ✅ | Project store + file API | projects and files CRUD with ETags and conflicts; index and dependency graph; workspace watcher; API tests |
+| 2 ✅ | CLI sync | `swb init/push/pull/watch` with hash-based sync; round trip CLI → server → CLI is byte-identical |
 | 3 | Build service | incremental builds with cache; `/check` and `/build` diagnostics; artifacts; `swb build --remote`, `swb export` |
 | 4 | Web editor | explorer + Monaco + SWBL grammar + live diagnostics + save/conflicts |
 | 5 | Project sessions | Build & Run from the editor; hot reload of Lua and SWBL; events WebSocket |

@@ -12,7 +12,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 thiserror = "2"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 swb-xml = { path = "crates/swb-xml" }
 swb-catalog = { path = "crates/swb-catalog" }
 swb-vehicle = { path = "crates/swb-vehicle" }
@@ -21,6 +21,7 @@ swb-logic = { path = "crates/swb-logic" }
 swb-sim = { path = "crates/swb-sim" }
 swb-server = { path = "crates/swb-server" }
 swb-bullet = { path = "crates/swb-bullet" }
+swb-store = { path = "crates/swb-store" }
 
 [profile.release]
 debug = 1

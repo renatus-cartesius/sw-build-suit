@@ -57,6 +57,27 @@ swb serve vehicles/bird1_log_v3.xml --ground 16.765
 or air. Simulation parameters (fan model, drag, inertia model…) can be overridden with
 `swb sim --params params.json` (fields of `swb_sim::Params`).
 
+## Projects on the server
+
+`swb serve` keeps projects in a SQLite database (`--db workspace.db`): every change is an
+internal commit, with history and restore. Files go in and out through the API, the CLI and
+archives (zip, tar.gz); the server never reads or writes host paths.
+
+```sh
+swb init my-copters              # swb.toml, src/my-copters.swbl, lua/
+swb push my-copters              # upload changes as one revision (creates the project)
+swb pull my-copters              # download changes; local edits are never overwritten
+swb watch my-copters             # push on every save
+swb project list | files <p> | history <p> | restore <p> <rev>
+swb project export <p> -o p.zip  # archive of the whole project
+swb project import <p> p.zip [--replace]
+```
+
+`--server` (or `SWB_SERVER`) selects the server, default `http://127.0.0.1:8770`. Each synced
+directory keeps `.swb/state.json`; if a file changed on both sides, `push` stops and `pull`
+writes the server's version next to yours as `<file>.server`. Plan and next milestones:
+[docs/plan-projects.md](docs/plan-projects.md).
+
 ## SWBL
 
 ```swbl
@@ -160,6 +181,7 @@ docker run --rm -p 8770:8770 -v "$PWD/catalog:/data/catalog" swb
 | `crates/swb-logic` | microcontroller and Lua runtime |
 | `crates/swb-bullet` | vendored Bullet + safe API |
 | `crates/swb-sim` | simulation engine |
+| `crates/swb-store` | project store (SQLite, revisions, archives) |
 | `crates/swb-server` | API server and web UI |
 | `crates/swb-cli` | the `swb` command |
 | `examples/` | SWBL examples |

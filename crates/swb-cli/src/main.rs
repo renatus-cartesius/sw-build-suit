@@ -1,3 +1,5 @@
+mod remote;
+
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -9,12 +11,49 @@ struct Cli {
     /// Catalog file (default: $SWB_CATALOG or catalog/catalog.json found upwards)
     #[arg(long, global = true)]
     catalog: Option<PathBuf>,
+    /// swb server for project commands
+    #[arg(long, global = true, env = "SWB_SERVER", default_value = "http://127.0.0.1:8770")]
+    server: String,
     #[command(subcommand)]
     cmd: Cmd,
 }
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Create a project directory (swb.toml, src/, lua/)
+    Init {
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+    },
+    /// Upload a project directory's changes to the server (one revision)
+    Push {
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// Project name (default: from .swb/state.json, swb.toml or the directory name)
+        #[arg(short, long)]
+        project: Option<String>,
+        #[arg(short, long, default_value = "push from cli")]
+        message: String,
+    },
+    /// Download the project's changes from the server into a directory
+    Pull {
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        #[arg(short, long)]
+        project: Option<String>,
+    },
+    /// Push whenever files in the directory change
+    Watch {
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        #[arg(short, long)]
+        project: Option<String>,
+    },
+    /// Projects on the server
+    Project {
+        #[command(subcommand)]
+        cmd: ProjectCmd,
+    },
     /// Compile SWBL to game XML: <out>/vehicles/<name>.xml, <out>/microprocessors/<name>.xml
     Build {
         file: PathBuf,
@@ -65,6 +104,9 @@ enum Cmd {
         port: u16,
         #[arg(long)]
         water: Option<f32>,
+        /// Project database (SQLite); created if missing
+        #[arg(long, default_value = "workspace.db")]
+        db: PathBuf,
         /// Ground height (game y); `none` for no ground. O'Neill Airbase tarmac: 16.765
         #[arg(long, default_value = "0")]
         ground: String,
@@ -82,6 +124,42 @@ enum Cmd {
     Catalog {
         #[command(subcommand)]
         cmd: CatalogCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum ProjectCmd {
+    List,
+    Create { name: String },
+    Delete { name: String },
+    /// Files of the project (or of a revision)
+    Files {
+        name: String,
+        #[arg(long)]
+        revision: Option<i64>,
+    },
+    History {
+        name: String,
+        #[arg(short, long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Make a new revision with the files of an old one
+    Restore { name: String, revision: i64 },
+    /// Download the project as an archive (zip or tar.gz, from the file name)
+    Export {
+        name: String,
+        #[arg(short, long)]
+        out: PathBuf,
+        #[arg(long)]
+        revision: Option<i64>,
+    },
+    /// Upload an archive as one revision
+    Import {
+        name: String,
+        archive: PathBuf,
+        /// Make the project exactly the archive's files (delete others)
+        #[arg(long)]
+        replace: bool,
     },
 }
 
@@ -111,6 +189,110 @@ fn load_catalog(p: &Option<PathBuf>) -> Result<Catalog> {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
+        Cmd::Init { dir } => {
+            std::fs::create_dir_all(dir.join("src"))?;
+            std::fs::create_dir_all(dir.join("lua"))?;
+            let name = remote::project_name(&dir, None);
+            let manifest = dir.join("swb.toml");
+            if manifest.exists() {
+                anyhow::bail!("{} already exists", manifest.display());
+            }
+            std::fs::write(&manifest, remote::INIT_MANIFEST.replace("{name}", &name))?;
+            std::fs::write(dir.join(format!("src/{name}.swbl")), remote::INIT_VEHICLE.replace("{name}", &name))?;
+            println!("project {name} in {}: swb.toml, src/{name}.swbl, lua/", dir.display());
+            println!("next: swb push {}", dir.display());
+        }
+        Cmd::Push { dir, project, message } => {
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            let rep = remote::push(&r, &dir, &name, &message)?;
+            match rep.revision {
+                Some(rev) => println!("{name}: {} uploaded, {} deleted -> revision {rev}", rep.uploaded, rep.deleted),
+                None => println!("{name}: up to date"),
+            }
+        }
+        Cmd::Pull { dir, project } => {
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            let rep = remote::pull(&r, &dir, &name)?;
+            println!("{name}: {} written, {} removed", rep.written.len(), rep.removed.len());
+            for k in &rep.kept_local {
+                println!("  kept local: {k}");
+            }
+            for c in &rep.conflicts {
+                println!("  CONFLICT: {c} changed on both sides; the server version is in {c}.server");
+            }
+        }
+        Cmd::Watch { dir, project } => {
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            println!("watching {} -> {}/{name} (Ctrl+C to stop)", dir.display(), cli.server);
+            let mut last = None;
+            loop {
+                let fp = remote::fingerprint(&dir)?;
+                if last.as_ref() != Some(&fp) {
+                    if last.is_some() || remote::load_state(&dir).project.is_empty() {
+                        match remote::push(&r, &dir, &name, "watch") {
+                            Ok(rep) => {
+                                if let Some(rev) = rep.revision {
+                                    println!("revision {rev}: {} uploaded, {} deleted", rep.uploaded, rep.deleted);
+                                }
+                            }
+                            Err(e) => eprintln!("push failed: {e:#}"),
+                        }
+                    }
+                    last = Some(fp);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(700));
+            }
+        }
+        Cmd::Project { cmd } => {
+            let r = remote::Remote::new(&cli.server);
+            match cmd {
+                ProjectCmd::List => {
+                    for p in r.get_json("/api/projects")?.as_array().cloned().unwrap_or_default() {
+                        println!("{:24} {:4} files  revision {}", p["name"].as_str().unwrap_or(""), p["files"], p["head"]);
+                    }
+                }
+                ProjectCmd::Create { name } => {
+                    r.send_json("POST", "/api/projects", &serde_json::json!({"name": name}))?;
+                    println!("created {name}");
+                }
+                ProjectCmd::Delete { name } => {
+                    r.delete(&format!("/api/projects/{name}"))?;
+                    println!("deleted {name}");
+                }
+                ProjectCmd::Files { name, revision } => {
+                    let q = revision.map(|r| format!("?revision={r}")).unwrap_or_default();
+                    let j = r.get_json(&format!("/api/projects/{name}/files{q}"))?;
+                    for f in j["files"].as_array().cloned().unwrap_or_default() {
+                        println!("{:8} {}  {}", f["size"], &f["sha256"].as_str().unwrap_or("")[..12], f["path"].as_str().unwrap_or(""));
+                    }
+                }
+                ProjectCmd::History { name, limit } => {
+                    for h in r.get_json(&format!("/api/projects/{name}/history?limit={limit}"))?.as_array().cloned().unwrap_or_default() {
+                        println!("r{:<6} {:5} {}", h["id"], h["source"].as_str().unwrap_or(""), h["message"].as_str().unwrap_or(""));
+                    }
+                }
+                ProjectCmd::Restore { name, revision } => {
+                    let j = r.send_json("POST", &format!("/api/projects/{name}/restore"), &serde_json::json!({"revision": revision}))?;
+                    println!("restored r{revision} as revision {}", j["revision"]["id"]);
+                }
+                ProjectCmd::Export { name, out, revision } => {
+                    let f = if out.to_string_lossy().ends_with(".zip") { "zip" } else { "tar.gz" };
+                    let q = revision.map(|r| format!("&revision={r}")).unwrap_or_default();
+                    let bytes = r.get_bytes(&format!("/api/projects/{name}/archive?format={f}{q}"))?;
+                    std::fs::write(&out, &bytes)?;
+                    println!("{name} -> {} ({} bytes)", out.display(), bytes.len());
+                }
+                ProjectCmd::Import { name, archive, replace } => {
+                    r.ensure_project(&name)?;
+                    let bytes = std::fs::read(&archive)?;
+                    let j = r.post_bytes(&format!("/api/projects/{name}/archive?replace={replace}"), &bytes)?;
+                    println!("{name}: revision {}, {} files", j["revision"]["id"], j["files"]);
+                }
+            }
+        }
         Cmd::Build { file, out } => {
             let cat = load_catalog(&cli.catalog)?;
             let o = compile(&file, &cat)?;
@@ -243,9 +425,11 @@ fn main() -> Result<()> {
                 println!("  ({} HTTP requests from scripts)", w.vehicles[i].http_log.len());
             }
         }
-        Cmd::Serve { file, host, port, water, ground, paused } => {
+        Cmd::Serve { file, host, port, db, water, ground, paused } => {
             let cat = load_catalog(&cli.catalog)?;
-            let app = swb_server::App::new(cat);
+            let store = swb_store::Store::open(&db)?;
+            println!("projects: {} ({} projects)", db.display(), store.projects()?.len());
+            let app = swb_server::App::new(cat, store);
             if let Some(f) = file {
                 let mut config = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&app.cat), ..Default::default() };
                 config.water = water;
