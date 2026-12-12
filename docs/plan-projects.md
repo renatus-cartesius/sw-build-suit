@@ -11,18 +11,30 @@ edited in the web UI and uploaded (synced) from the CLI.
  CLI (push/pull/watch, build) ─┘                     └─ simulation service (sessions, batch runs)
 ```
 
+## Decisions
+
+- **Single user.** No accounts, roles or logins. The server binds to 127.0.0.1 by default; an
+  optional token is only for exposing it on a network.
+- **History in a database.** Projects live in one SQLite database (`workspace.db`): files are
+  content-addressed blobs, and every change is an internal commit (revision) with a parent, a
+  time, a message and its source (web, cli, server). History, diff and restore come for free.
+- **Not coupled to host paths.** The server is a separate platform: nothing reads or writes the
+  user's disk. Files go in and out as **archives** (zip and tar.gz; RAR cannot be written with
+  open tools, zip opens everywhere including Windows): project import/export, and build exports
+  laid out like the game's `data/` folder (`vehicles/*.xml`, `microprocessors/*.xml`) to unpack
+  into it.
+- **Monaco from a CDN** for now; bundling for offline use is in the backlog.
+
 ## 1. Projects
 
-A project is a directory, so it works with git, editors and the CLI alike:
+A project is a tree of files inside the store, laid out by convention:
 
 ```
-my-copters/
-  swb.toml            manifest: name, targets, defaults (ground, water, params), scenarios
-  src/                *.swbl (vehicles), *.swmc (microcontrollers)
-  lua/                *.lua (scripts referenced with `lua file "..."`)
-  import/             game XML brought in (vehicles, microcontrollers)
-  scenarios/          simulation tests (phase 4 of DESIGN.md)
-  .swb/               server-owned: index, build cache, run history (not synced, gitignored)
+swb.toml            manifest: name, targets, defaults (ground, water, params), scenarios
+src/                *.swbl (vehicles), *.swmc (microcontrollers)
+lua/                *.lua (scripts referenced with `lua file "..."`)
+import/             game XML brought in (vehicles, microcontrollers)
+scenarios/          simulation tests (phase 4 of DESIGN.md)
 ```
 
 ```toml
@@ -34,24 +46,28 @@ source = "src/quad.swbl"
 ground = 16.765
 ```
 
-The server keeps one **workspace** directory (`swb serve --workspace ./projects`), one
-subdirectory per project.
+### Storage (SQLite)
+
+```
+projects  (id, name unique, head revision, created)
+blobs     (sha256 primary key, size, data)                 content-addressed, shared by all projects
+revisions (id, project, parent, time, message, source)     one per commit
+entries   (revision, path, sha256)                         the full tree of each revision
+```
+
+Unchanged files cost one row per revision and no copies, since blobs are shared. Every write
+(web save, CLI push, archive import) is one revision.
 
 ### Efficient organisation
 
-- **Files on disk are the source of truth**; the server adds an index in `.swb/index.json`:
-  per file its sha-256, size, kind and revision; per project a monotonically increasing
-  revision number.
 - **Dependency graph** from parsing: `import` lines and `lua file` references. A change to
   `lua/brain.lua` marks exactly the microcontrollers and vehicles that use it as dirty.
-- **Incremental build cache** in `.swb/cache/`: compiled outputs keyed by the hash of all their
-  inputs plus the catalog version; unchanged targets are never recompiled. Parse results (ASTs)
-  are cached per file hash in memory.
-- **Optimistic concurrency**: every file has an ETag (its sha-256). Writes carry `If-Match`; a
-  stale write gets `409 Conflict` with both versions, so web UI and CLI edits never silently
-  overwrite each other.
-- **Watching**: the server watches the workspace (`notify` crate), so edits made directly on
-  disk (an editor, `git pull`) show up in the web UI and trigger rebuilds just like API writes.
+- **Incremental build cache** (milestone 3): compiled outputs keyed by the hash of all their
+  inputs plus the catalog version; unchanged targets are never recompiled. Parse results are
+  cached per blob hash.
+- **Optimistic concurrency**: every file read returns its sha-256 (ETag); writes carry the
+  sha-256 they were based on (`If-Match`). A stale write gets `409 Conflict` with both versions,
+  so web UI and CLI edits never silently overwrite each other.
 - **Catalog** loaded once and shared; its version (hash) is part of every cache key.
 
 ## 2. API additions (v1)
@@ -70,7 +86,12 @@ DELETE /api/projects/{p}/files/{path}                 (If-Match)
 POST   /api/projects/{p}/files/{path}/move            {to}
 POST   /api/projects/{p}/sync           {files: {path: sha256}}  -> {upload: [...], download: [...], conflicts: [...]}
 PUT    /api/projects/{p}/blobs/{sha256}               upload content for sync (gzip)
-GET    /api/projects/{p}/archive                      .tar.gz of the project
+GET    /api/projects/{p}/history?limit=                revisions, newest first
+GET    /api/projects/{p}/revisions/{r}                changed paths vs. its parent
+POST   /api/projects/{p}/restore        {revision}    new revision with that tree
+GET    /api/projects/{p}/archive?format=zip|tar.gz&revision=   download the project
+POST   /api/projects/{p}/archive                      upload zip/tar.gz: one revision with its files
+GET    /api/projects/{p}/builds/{b}/export?format=zip|tar.gz   game-ready vehicles/ + microprocessors/
 ```
 
 Build and editor support:
@@ -145,17 +166,19 @@ swb watch [dir]                        push on every save, print diagnostics as 
 swb build --remote [target]            build on the server, print diagnostics
 swb sim --remote target -s 30 ...      run a job on the simulation service, fetch CSV
 swb sessions / swb session open|stop   manage live sessions (and print the web UI link)
-swb export target                      download built XML into the game's vehicles folder
+swb export target -o build.zip         download built XML as an archive (vehicles/, microprocessors/)
+swb project export|import              whole project as zip/tar.gz
 ```
 
-`swb export` runs on the player's machine, so it can write into
-`%APPDATA%\Stormworks\data\vehicles` even when the server is remote.
+The server never touches the player's folders; the player unpacks the export archive into
+`%APPDATA%\Stormworks\data` (or `swb export --unpack <dir>` does it locally).
 
 ## 6. Security
 
-- Binds to 127.0.0.1 by default; `--host 0.0.0.0` requires `--token` (bearer token).
-- Paths are normalised and confined to the project (no `..`, no absolute paths, no symlinks
-  out); per-file and per-request size limits.
+- Binds to 127.0.0.1 by default; `--host 0.0.0.0` asks for a `--token` (bearer token).
+- Paths are validated (relative, no `..`, no absolute paths, limited character set) and only
+  exist inside the store; per-file and per-request size limits; archive entries are validated
+  the same way.
 - Lua already runs sandboxed with an instruction budget; workers add process isolation.
 
 ## 7. Milestones
@@ -173,9 +196,7 @@ swb export target                      download built XML into the game's vehicl
 Milestones 1–3 need no UI work and give the CLI workflow end to end; 4–5 give the web workflow;
 6–7 are quality and scale.
 
-## Open questions
+## Backlog
 
-1. Single user on one machine, or a shared server for several people (accounts, permissions)?
-2. Should the server commit project revisions to git automatically, or leave git to the user?
-3. Monaco from a CDN (as three.js is now), or bundled for offline use?
-4. Is the server ever remote from the game machine (affects `swb export` and file paths)?
+- Bundle Monaco and three.js for offline use.
+- VS Code language server on top of the editor-intelligence endpoints.

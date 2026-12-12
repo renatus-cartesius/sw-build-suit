@@ -1,0 +1,32 @@
+// A robotic pivot turning an arm. The lever sets the target angle in turns
+// (0.25 = a quarter turn); the pivot needs electricity.
+//
+//   swb build examples/pivot_arm.swbl -o out
+//   swb sim examples/pivot_arm.swbl -s 5 -c arm_angle=0.25 --signals current_rotation
+
+vehicle "pivot_arm" {
+    paint default = #C2C3C7
+
+    // Base: a 7x7 plate with a weight under it, so the arm cannot tip it over.
+    fill block from (-3, 0, -3) to (3, 0, 3)
+    weight at (0, -1, 0)
+
+    bat   = battery_small at (2, 1, -2)
+    lever = button_throttle_lever at (-2, 1, 2) {
+        custom_name = "Arm angle"
+        min_lever_value = -0.25
+        max_lever_value = 0.25
+        starting_lever_value = 0
+    }
+
+    // The pivot's fixed half sits on the plate; its moving half is created on top of it.
+    pivot = multibody_compact_pivot_robotic_a at (0, 1, 0)
+    wire lever.throttle -> pivot.rotation_target
+    wire bat.electric   -> pivot.electric
+
+    // Everything in `on pivot { }` rides on the moving half: a 2-voxel-high arm, 9 voxels long.
+    on pivot {
+        fill block from (0, 3, 0) to (8, 3, 0) paint #FF7F27
+        fill block from (0, 4, 0) to (8, 4, 0) paint #FF7F27
+    }
+}

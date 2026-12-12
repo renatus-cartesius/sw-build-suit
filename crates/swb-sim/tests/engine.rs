@@ -82,3 +82,21 @@ fn robotic_pivot_turns_to_target() {
     let rot = s.iter().find(|(k, _)| k.ends_with("current_rotation")).map(|(_, v)| *v).unwrap();
     assert!((rot.abs() - 0.125).abs() < 0.02, "pivot at {rot} turns");
 }
+
+#[test]
+fn example_pivot_arm_turns_to_lever() {
+    let Some(cat) = cat() else { return };
+    let out = swbl::compile_file(&root().join("examples/pivot_arm.swbl"), &cat).map_err(|e| e.to_string()).unwrap();
+    for target in [0.25f32, -0.1] {
+        let mut w = world(&cat, Some(0.0), None);
+        let i = w.spawn(&out.vehicles[0].1, &cat, "arm").unwrap();
+        assert!(w.vehicles[i].set_control("arm_angle", target));
+        w.run(4.0);
+        // Rotation of the arm body relative to the base, about the vertical axis, in turns.
+        let f = w.frame();
+        let (q0, q1) = (glam::Quat::from_array(f.vehicles[i][0].1), glam::Quat::from_array(f.vehicles[i][1].1));
+        let rel = q0.inverse() * q1;
+        let turns = 2.0 * rel.y.atan2(rel.w) / std::f32::consts::TAU;
+        assert!((turns.abs() - target.abs()).abs() < 0.02, "target {target}, arm at {turns} turns");
+    }
+}
