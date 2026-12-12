@@ -178,6 +178,10 @@ pub struct PushReport {
 
 /// Uploads local changes as one revision.
 pub fn push(r: &Remote, dir: &Path, project: &str, message: &str) -> Result<PushReport> {
+    // Check the directory before touching the server, so a typo does not create a project.
+    if !dir.is_dir() {
+        bail!("{} is not a project directory", dir.display());
+    }
     let created = r.ensure_project(project)?;
     if created {
         eprintln!("created project {project}");
