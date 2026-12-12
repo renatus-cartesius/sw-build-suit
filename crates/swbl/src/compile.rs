@@ -192,7 +192,24 @@ enum Named {
 }
 
 /// Rotation from `facing` (part +z) and `up` (part +y).
+/// Whether a placed part gets an `r` attribute: not with `rot default`, and not for advanced
+/// wheels given no orientation (the game never writes `r` for an upright wheel; one with an
+/// explicit identity `r` does not appear in game).
+pub fn explicit_rot(id: &str, o: &Orient) -> bool {
+    if o.default_rot {
+        return false;
+    }
+    let none = o.facing.is_none() && o.up.is_none() && o.raw.is_none();
+    !(none && id.starts_with("wheel_advanced"))
+}
+
 pub fn orientation(src: &Rc<Source>, env: &Env, o: &Orient, span: Span) -> PResult<Rot> {
+    if o.default_rot {
+        if o.facing.is_some() || o.up.is_some() || o.raw.is_some() {
+            return Err(Diag::new(src, span, "`rot default` stands alone"));
+        }
+        return Ok(Rot::IDENTITY);
+    }
     if let Some((r, sp)) = &o.raw {
         if o.facing.is_some() || o.up.is_some() {
             return Err(Diag::new(src, *sp, "use either `rot` or `facing`/`up`"));
@@ -315,7 +332,8 @@ impl<'a> VehicleCompiler<'a> {
                 for x in a[0].min(b[0])..=a[0].max(b[0]) {
                     for y in a[1].min(b[1])..=a[1].max(b[1]) {
                         for z in a[2].min(b[2])..=a[2].max(b[2]) {
-                            self.place(id, [x, y, z], rot, paint.clone(), &[], span, None)?;
+                            let i = self.place(id, [x, y, z], rot, paint.clone(), &[], span, None)?;
+                            self.set_explicit_rot(i, explicit_rot(id, orient));
                         }
                     }
                 }
@@ -333,6 +351,7 @@ impl<'a> VehicleCompiler<'a> {
                 let r = self.place(id, vp, rot, paint.clone(), &pv, *part_span, None);
                 self.nochild = false;
                 let idx = r?;
+                self.set_explicit_rot(idx, explicit_rot(id, orient));
                 if let Some(t) = target {
                     self.name(t, idx)?;
                 }
@@ -350,6 +369,7 @@ impl<'a> VehicleCompiler<'a> {
                     pv.push((k.clone(), *sp, eval(&self.src, &self.env, e)?));
                 }
                 let idx = self.place("microprocessor", vp, rot, paint.clone(), &pv, *mc_span, Some(m))?;
+                self.set_explicit_rot(idx, explicit_rot("microprocessor", orient));
                 if let Some(t) = target {
                     self.name(t, idx)?;
                 }
@@ -424,6 +444,10 @@ impl<'a> VehicleCompiler<'a> {
                 let mut c = self.vehicle.bodies[b].components[i].clone();
                 let part_id = c.part.clone();
                 let p = self.cat.part(&part_id).expect("child part in catalog");
+                if orient.default_rot {
+                    c.rot = swb_vehicle::Rot::IDENTITY;
+                    c.explicit_rot = false;
+                }
                 if at.is_some() || orient.facing.is_some() || orient.up.is_some() || orient.raw.is_some() {
                     // Moved child half (saves made before a part was redesigned).
                     if let Some(e) = at {
@@ -431,6 +455,7 @@ impl<'a> VehicleCompiler<'a> {
                     }
                     if orient.facing.is_some() || orient.up.is_some() || orient.raw.is_some() {
                         c.rot = orientation(&self.src, &self.env, orient, *span)?;
+                        c.explicit_rot = true;
                     }
                     self.placed[ch].voxels = solid_voxels(p).into_iter().map(|v| c.to_vehicle(v)).collect();
                 }
@@ -449,6 +474,14 @@ impl<'a> VehicleCompiler<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Sets whether a placed part (and its child half, which follows it) is written with `r`.
+    fn set_explicit_rot(&mut self, idx: usize, explicit: bool) {
+        for k in [Some(idx), self.placed[idx].child].into_iter().flatten() {
+            let (b, i) = (self.placed[k].body, self.placed[k].index);
+            self.vehicle.bodies[b].components[i].explicit_rot = explicit;
+        }
     }
 
     fn part(&mut self, id: &str, span: Span) -> PResult<()> {

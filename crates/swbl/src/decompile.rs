@@ -28,6 +28,20 @@ fn dir_name(v: [i32; 3]) -> String {
     }
 }
 
+/// Orientation of a component as SWBL, telling "no `r`" (`rot default`) from an explicit
+/// identity matrix. Advanced wheels default to no `r` in SWBL, so it is the other way round.
+pub fn comp_orient_text(c: &swb_vehicle::Component) -> String {
+    let wheel = c.part.starts_with("wheel_advanced");
+    if c.rot == Rot::IDENTITY {
+        return match (c.explicit_rot, wheel) {
+            (false, false) => " rot default".into(),
+            (true, true) => format!(" rot {}", quote(&c.rot.to_attr())),
+            _ => String::new(),
+        };
+    }
+    orient_text(&c.rot)
+}
+
 pub fn orient_text(r: &Rot) -> String {
     if !Rot::all().contains(r) {
         return format!(" rot {}", quote(&r.to_attr()));
@@ -288,8 +302,10 @@ fn emit_child(ctx: &Ctx, parent: CompRef, out: &mut String) {
     let props = props_of(ctx, cc);
     let expected = ctx.cat.part(&c.part).and_then(|p| p.child.as_ref()).map(|ch| c.to_vehicle(ch.voxel_location));
     let mut place = String::new();
-    if Some(cc.vp) != expected || cc.rot != c.rot {
-        place = format!(" at ({}, {}, {}) rot {}", cc.vp[0], cc.vp[1], cc.vp[2], quote(&cc.rot.to_attr()));
+    let has_r = |x: &swb_vehicle::Component| x.explicit_rot || x.rot != Rot::IDENTITY;
+    if Some(cc.vp) != expected || cc.rot != c.rot || has_r(cc) != has_r(c) {
+        let rot = if has_r(cc) { format!("rot {}", quote(&cc.rot.to_attr())) } else { "rot default".into() };
+        place = format!(" at ({}, {}, {}) {rot}", cc.vp[0], cc.vp[1], cc.vp[2]);
     }
     if paint.is_empty() && props.is_empty() && place.is_empty() {
         return;
@@ -326,7 +342,7 @@ fn emit_parts(ctx: &mut Ctx, b: usize, depth: usize, out: &mut String) {
             && c.props.iter().all(|(k, val)| (k == "sc" && Some(val.as_str()) == p.map(|p| p.surfaces.len().to_string()).as_deref()) || k == "bc" || k == "ac")
             && paint_of(c).is_some();
         if plain {
-            runs.entry((c.part.clone(), orient_text(&c.rot), paint_of(c).unwrap())).or_default().push(c.vp);
+            runs.entry((c.part.clone(), comp_orient_text(c), paint_of(c).unwrap())).or_default().push(c.vp);
         } else {
             singles.push(r);
         }
@@ -361,7 +377,7 @@ fn emit_parts(ctx: &mut Ctx, b: usize, depth: usize, out: &mut String) {
         };
         let paint = paint_of(c).filter(|p| !p.is_empty()).map(|p| format!(" paint #{p}")).unwrap_or_default();
         let nochild = if ctx.no_child.contains(&r) { " nochild" } else { "" };
-        write!(out, "{pad}{name}{head} at ({}, {}, {}){}{paint}{nochild}", c.vp[0], c.vp[1], c.vp[2], orient_text(&c.rot)).unwrap();
+        write!(out, "{pad}{name}{head} at ({}, {}, {}){}{paint}{nochild}", c.vp[0], c.vp[1], c.vp[2], comp_orient_text(c)).unwrap();
         let props = props_of(ctx, c);
         if props.is_empty() {
             out.push('\n');

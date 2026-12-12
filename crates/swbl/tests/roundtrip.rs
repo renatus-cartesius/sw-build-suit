@@ -28,7 +28,7 @@ fn comp_key(c: &swb_vehicle::Component, cat: &Catalog) -> String {
     let mut els: Vec<String> = c.prop_elements.iter().map(|e| e.to_string()).collect();
     els.sort();
     let mc = c.microcontroller.as_ref().map(|m| m.to_xml()).unwrap_or_default();
-    format!("{} {:?} {} {:?} {:?} {:?} {}", c.part, c.vp, c.rot, props, els, c.c_attrs, mc.len())
+    format!("{} {:?} {} r={} {:?} {:?} {:?} {}", c.part, c.vp, c.rot, c.explicit_rot || c.rot != swb_vehicle::Rot::IDENTITY, props, els, c.c_attrs, mc.len())
 }
 
 fn summary(v: &Vehicle, cat: &Catalog) -> (Vec<Vec<String>>, Vec<String>) {

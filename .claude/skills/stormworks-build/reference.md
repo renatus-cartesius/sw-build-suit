@@ -30,7 +30,9 @@ vehicle "Jeep" {
 ```
 
 - `at (x, y, z)` voxels; `facing ±x|y|z` = part's local +z, `up ±x|y|z` = local +y (default
-  +y, or +z when facing ±y); `rot "r00,…"` for raw matrices.
+  +y, or +z when facing ±y); `rot "r00,…"` for raw matrices; `rot default` = no `r` at all
+  (the game's default orientation, not always the identity; advanced wheels get it by default).
+- `c_<attr> = …` sets an attribute of `<c>` (e.g. `c_t = 2` mirrors a right-hand wheel).
 - `{ key = value }` sets editor properties (names from `swb catalog show`).
 - Node names: the part's labels in snake case (`Clutch Pressure` → `clutch_pressure`); a chip's
   ports by their names. Wrong names list the valid ones.

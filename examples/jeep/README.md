@@ -9,7 +9,7 @@ warnings; nine scenario tests pass in the simulator (`swb test`).
 | `src/jeep.swbl` | vehicle: body, cabin, engine, gearboxes, shaft, wheels, wiring |
 | `mc/drivetrain.swmc` | controller microcontroller (6 x 5): ports and tunable properties |
 | `lua/drivetrain.lua` | controller logic (under the game's 4096-character limit) |
-| `tests/*.toml` | scenario tests: start, idle, rev limit, gears, brakes, reverse, steering, lights |
+| `tests/*.toml` | scenario tests: start, idle, rev limit, gears, brakes, reverse, steering, lights, smooth clutch, instruments |
 
 ```sh
 swb test examples/jeep            # run the tests locally (-v: every value, --trace: time series)
@@ -28,7 +28,7 @@ swb build --remote examples/jeep  # game XML in out/; or download the build arch
 | 4 | handbrake (on at spawn) |
 | 5 | lights |
 
-**Fuel**: the Fluid Port named "Fuel" on the left flank, just behind the front wheel, is the
+**Fuel**: the Fluid Port named "Fuel" on the right flank, just behind the front wheel, is the
 filler: connect a fuel station's hose there (or fill at the workbench). It joins the tank and
 the engine's fuel manifold in one pipe network. Fill the cooling loop with water at the
 workbench.
@@ -42,10 +42,17 @@ flashlight, rope and welding torch; they are powered from the battery, so electr
   the starter stops as soon as the engine runs. The engine is off until started.
 - **Idle governor**: a PI controller holds "Idle RPS" with the pedal released.
 - **Rev limiter**: throttle is cut from "Max RPS" − 2.5.
-- **Clutch**: opens below 110 % of idle and while braking; between idle and "Bite RPS" it
-  follows engine speed (so the engine pulls away near its torque); it locks once the road speed
-  (linear speed sensor) turns the gearbox fast enough to keep the engine above idle. It moves at
-  most 0.05 per tick, and opens for 1/3 s at each gear change.
+- **Clutch**: closes gradually and opens fast. Pulling away, it slips while holding the engine
+  near "Launch RPS" (up to 1.6 × that with the pedal floored; the throttle is held back so the
+  engine does not race), closing by at most "Clutch rate" per second; it closes fully once the
+  road speed (linear speed sensor) turns the gearbox at engine speed. It opens while braking,
+  shifting (1/3 s) and in neutral, and at once below 90 % of idle, so the engine does not stall.
+- **Throttle** opens over 0.5 s at most; the idle governor only integrates while the engine runs
+  (no overshoot after starting).
+- **Steering**: two signals, `steer_l` for the left wheel and `steer_r = -steer_l` for the
+  mirrored right wheel (see below).
+- **Instruments** in the dashboard: dials for engine RPS (0–20), clutch (0–1) and speed
+  (0–100 km/h), a digital display for the gear (-1 = reverse); backlit with the lights.
 
 Chip properties (the microcontroller's settings in game):
 
@@ -53,7 +60,8 @@ Chip properties (the microcontroller's settings in game):
 | --- | --- | --- |
 | Idle RPS | 5 | idle speed the governor holds |
 | Max RPS | 18 | rev limit |
-| Bite RPS | 25 | engine speed where a slipping clutch would be fully closed |
+| Launch RPS | 8 | engine speed the slipping clutch holds when pulling away |
+| Clutch rate | 0.6 | how fast the clutch closes, per second |
 | Crank throttle | 0.2 | throttle while the starter turns |
 | Fuel ratio | 0.5 | fuel throttle = air throttle × ratio (`preset_engines` uses 0.5) |
 | Wheel radius | 0.58 | m, for the clutch's road-speed estimate |
@@ -88,8 +96,13 @@ Chip properties (the microcontroller's settings in game):
   back; a T-piece on each axle feeds both wheels on their axle ends. Four-wheel drive is
   permanent. `swb inspect --pipes` shows the path: engine clutch → gearboxes → 33 pipes → all
   four wheels.
-- **Wheels**: not rotated (axle along local x, as in `preset_tractor`), `wheel_size = 2` as in
-  the in-game fix; the front ones steer.
+- **Wheels**: written without a rotation (`r`), as the game saves upright wheels; the
+  right-hand ones (+x) are mirrored (`c_t = 2`, the game's `t="2"`), and a mirrored wheel's
+  steering works the other way round, hence two steering signals. `wheel_size = 2` as in the
+  in-game fix; the front ones steer.
+- **Engine blocks without a rotation**: the copied engine's left cylinders, lower-left
+  manifolds and the exhaust elbow have no `r` in `preset_engines` (`rot default` in the source);
+  an explicit identity rotation turns them inside out in game.
 
 ## In the simulator
 
@@ -103,7 +116,7 @@ game's `vehicle_linear_damping`).
 
 - Gear order: if 1st turns out to be the fastest gear, the boxes reduce the other way round:
   swap `gear_ratio_1` and `gear_ratio_2` on A, B and C and change the gear table in the script.
-- Steering direction: if A/D steer the wrong way, negate `steer` in `output.setNumber(5, steer)`.
+- Steering direction: if A/D steer the wrong way, swap the signs in `output.setNumber(5, steer)` and `output.setNumber(8, -steer)`.
 - The linear speed sensor measures along its local y (forward here); the script uses its
   absolute value, so its sign does not matter.
 - Tune idle, bite and rev limit with the chip's properties rather than editing the script.

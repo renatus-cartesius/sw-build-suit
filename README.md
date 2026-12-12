@@ -132,7 +132,9 @@ microcontroller "Copter Brain" (5 x 2) {
 }
 ```
 
-Coordinates are voxels (0.25 m), x east, y up, z north. Parts are catalog ids (`block`, `wedge`…
+Coordinates are voxels (0.25 m), x east, y up, z north (facing +z, +x is the right). `rot default`
+writes a part without a rotation attribute, which the game treats differently from the identity
+(see [docs/drivetrain.md](docs/drivetrain.md)). Parts are catalog ids (`block`, `wedge`…
 are short names); `facing`/`up` orient them; `{ ... }` sets editor properties; `on pivot { ... }`
 places parts on a multi-body part's moving side; nodes are named after their labels
 (`seat.axis_1`, `altimeter.altitude`). The compiler checks overlaps, node names, wire types and

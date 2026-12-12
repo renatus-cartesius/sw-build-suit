@@ -52,7 +52,8 @@ pub struct DriveParams {
     pub crank_inertia: f32,
     pub flywheel_inertia: f32,
     pub shaft_inertia: f32,
-    /// Torque a fully closed clutch transmits, N·m.
+    /// Torque a fully closed clutch transmits, N·m: well above engine torque, so a clutch closed
+    /// at the wrong moment stalls the engine, as in the game.
     pub clutch_torque: f32,
     /// Wheels: inertia kg·m², tyre friction coefficient, brake torque N·m, steering angle rad.
     pub wheel_inertia: f32,
@@ -75,14 +76,14 @@ impl Default for DriveParams {
             engine_max_rps: 30.0,
             fire_rps: 1.5,
             friction_base: 0.4,
-            friction_per_rps: 0.08,
+            friction_per_rps: 0.15,
             fuel_air_ratio: 0.5,
             starter_torque: 30.0,
             starter_rps: 3.0,
             crank_inertia: 0.02,
-            flywheel_inertia: 1.5,
+            flywheel_inertia: 5.0,
             shaft_inertia: 0.01,
-            clutch_torque: 1500.0,
+            clutch_torque: 4000.0,
             wheel_inertia: 1.2,
             tyre_mu: 1.0,
             brake_torque: 1500.0,
@@ -145,6 +146,8 @@ pub(crate) struct Wheel {
     pub radius: f32,
     pub travel: f32,
     pub steers: bool,
+    /// Mirrored wheel (`t="2"`, the game's right-hand wheels): its steering input is reversed.
+    pub mirror: bool,
     /// Own spin (rad/s) when not on a shaft.
     pub omega: f32,
     pub compression: f32,
@@ -349,6 +352,7 @@ impl Drivetrain {
                     radius,
                     travel,
                     steers: true,
+                    mirror: c.c_attrs.iter().any(|(k, v)| k == "t" && v == "2"),
                     omega: 0.0,
                     compression: 0.0,
                     contact: false,
@@ -406,7 +410,8 @@ impl Drivetrain {
     /// One tick: engine torque, shafts, clutches, brakes and tyres. Forces go to the bodies.
     pub(crate) fn step(&mut self, phys: &mut swb_bullet::World, bodies: &[usize], ground: Option<f32>, prm: &DriveParams, inp: &dyn Inputs) {
         for w in &mut self.wheels {
-            w.steer = inp.num(w.part, "steering").clamp(-1.0, 1.0);
+            let s = inp.num(w.part, "steering").clamp(-1.0, 1.0);
+            w.steer = if w.mirror { -s } else { s };
         }
         let (group, k, ng) = self.groups(inp);
         if std::env::var_os("SWB_DEBUG_DRIVE").is_some() && self.shaft_w.iter().all(|w| *w == 0.0) {
@@ -516,7 +521,8 @@ impl Drivetrain {
             phys.force(bodies[w.body], (up * n).to_array(), hub.to_array());
             // Heading: the body's forward (game +z = physics -Z), steered about up.
             let fwd0 = q * Vector::new(0.0, 0.0, -1.0);
-            let right = q * Vector::new(-1.0, 0.0, 0.0);
+            // Game +x (east) is the driver's right when facing +z (north); physics keeps x.
+            let right = q * Vector::X;
             let steer = if w.steers { w.steer * prm.steer_angle } else { 0.0 };
             let fwd = (fwd0 * steer.cos() + right * steer.sin()).normalize();
             let lat = up.cross(fwd).normalize();
@@ -637,7 +643,7 @@ impl Drivetrain {
                 let q = Rotation::from_array(st.rot);
                 let drop = if w.contact { w.travel - w.compression } else { w.travel };
                 let centre = Vector::from(st.pos) + q * (w.hub - Vector::Y * drop.max(0.0));
-                let steer = Rotation::from_rotation_y(w.steer * prm.steer_angle);
+                let steer = Rotation::from_rotation_y(-w.steer * prm.steer_angle);
                 let spin = Rotation::from_rotation_x(-w.angle);
                 let base = Rotation::from_rotation_z(-std::f32::consts::FRAC_PI_2);
                 (centre.to_array(), (q * steer * spin * base).to_array(), w.radius, w.width)

@@ -1,0 +1,22 @@
+name = "Full throttle from standstill engages the clutch smoothly"
+description = "The clutch closes over time instead of jumping, and the engine never sags below idle."
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+[[step]]
+press = ["driver.hotkey_4"]
+run = 0.5
+
+[[step]]
+note = "1st and the pedal floored"
+press = ["driver.hotkey_1"]
+set = { "driver.axis_2" = 1 }
+run = 0.7
+expect = ["jeep_drivetrain.clutch < 0.35"]
+always = ["engine_1.rps > 4.5"]
+
+[[step]]
+run = 4
+expect = ["jeep_drivetrain.clutch == 1", "vehicle.kmh > 15"]
+always = ["engine_1.rps > 4.5"]

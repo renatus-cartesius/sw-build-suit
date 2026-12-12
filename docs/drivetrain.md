@@ -57,10 +57,27 @@ Which way a ratio reduces, and which ratio the gear switch selects, is not verif
   sit in them. The tyre mesh (`component_wheel_5_m.mesh`) is a disc of radius 0.6 m.
 - Still to check in game: where the tyre sits relative to the mount voxel.
 
-## Coordinates (likely)
+## Coordinates (sure)
 
-Seated facing +z with +y up, +x is the driver's **left** (the jeep's "missing left wheels" were
-the ones at x = +4).
+The game's frame is left-handed: x east, y up, z north. Seated facing +z, **+x is the driver's
+right**. (An earlier note here said left; that guess came from the jeep's missing wheels, whose
+real cause was their rotation attribute, below.)
+
+## No rotation is not the identity rotation (sure)
+
+A component written without `r` has the game's default orientation for that part, which is not
+always what `r="1,0,0,0,1,0,0,0,1"` gives. The game never writes `r` for upright advanced wheels
+(226 of 226 in its files), and in `preset_engines` the left cylinders and lower-left manifolds of
+an engine have no `r` while their neighbours have an explicit identity. Wheels written with an
+explicit identity `r` did not appear in game; engine blocks turned inside out. SWBL keeps the
+difference: `rot default` writes no `r`, and advanced wheels given no orientation get no `r`.
+The decompiler writes `rot default` where a game file has no `r`.
+
+## Mirrored wheels (sure)
+
+Right-hand wheels are saved with `t="2"` on `<c>` (103 of 107 right-hand upright wheels in the
+game's files; no left-hand one): a mirrored wheel. Its steering input works the other way round,
+so the two sides need opposite steering signals. In SWBL: `c_t = 2`.
 
 ## Microcontrollers (sure)
 

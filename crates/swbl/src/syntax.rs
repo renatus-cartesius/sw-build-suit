@@ -270,6 +270,9 @@ pub struct Orient {
     pub up: Option<Expr>,
     /// `rot "1,0,0,0,1,0,0,0,1"`: the game's matrix text, for exact copies.
     pub raw: Option<(String, Span)>,
+    /// `rot default`: no `r` attribute, the game's default orientation for the part. The game
+    /// tells it apart from an explicit identity matrix (wheels and some engine blocks differ).
+    pub default_rot: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -492,10 +495,14 @@ impl Parser {
     }
 
     fn orient(&mut self) -> PResult<Orient> {
-        let mut o = Orient { facing: None, up: None, raw: None };
+        let mut o = Orient { facing: None, up: None, raw: None, default_rot: false };
         loop {
             if self.eat_kw("rot") {
-                o.raw = Some(self.string()?);
+                if self.eat_kw("default") {
+                    o.default_rot = true;
+                } else {
+                    o.raw = Some(self.string()?);
+                }
             } else if self.eat_kw("facing") {
                 o.facing = Some(self.expr()?);
             } else if self.eat_kw("up") {

@@ -6,7 +6,7 @@ fn key(c: &swb_vehicle::Component, cat: &swb_catalog::Catalog) -> String {
     props.sort();
     let mut els: Vec<String> = c.prop_elements.iter().map(|e| e.to_string()).collect();
     els.sort();
-    format!("{} {:?} {} {:?} {:?} {:?} mc={}", c.part, c.vp, c.rot, props, els, c.c_attrs, c.microcontroller.as_ref().map(|m| m.to_xml().len()).unwrap_or(0))
+    format!("{} {:?} {} r={} {:?} {:?} {:?} mc={}", c.part, c.vp, c.rot, c.explicit_rot || c.rot != swb_vehicle::Rot::IDENTITY, props, els, c.c_attrs, c.microcontroller.as_ref().map(|m| m.to_xml().len()).unwrap_or(0))
 }
 fn main() {
     let f = std::env::args().nth(1).unwrap();

@@ -1,0 +1,14 @@
+name = "Instruments show engine speed, gear and road speed"
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+expect = ["jeep_drivetrain.engine_rps > 4"]
+[[step]]
+press = ["driver.hotkey_4"]
+run = 0.5
+[[step]]
+press = ["driver.hotkey_1"]
+set = { "driver.axis_2" = 1 }
+run = 5
+expect = ["jeep_drivetrain.gear == 1", "jeep_drivetrain.kmh > 15", "jeep_drivetrain.kmh < 40"]
