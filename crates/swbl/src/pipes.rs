@@ -3,7 +3,8 @@
 //! Parts expose transfer surfaces (`trans_type` 1 = power, 2 = fluid). Two surfaces join when
 //! they face each other on neighbouring voxels of the same body. Parts without logic nodes
 //! (pipes, `trans_*`) join all their surfaces into one junction; a part's logic nodes (an
-//! engine's RPS, a tank's fluid port) stay separate ends.
+//! engine's RPS, a tank's fluid port) stay separate ends. Advanced wheels are fed on their axle
+//! ends (local ±x), see [`wheel_sides`].
 
 use swb_catalog::{Catalog, NodeType};
 use swb_vehicle::{CompRef, Vehicle};
@@ -58,6 +59,13 @@ impl Networks {
     }
 }
 
+/// Advanced wheels take power on the two ends of their axle, local +x and -x, not on the face
+/// the definition gives (-y): across the game's vehicles, 75 powered wheels touch a transfer
+/// surface on a local x side and only incidental ones on y (`examples/wheelside.rs`).
+pub fn wheel_sides(part: &str) -> Option<Vec<[i32; 3]>> {
+    part.starts_with("wheel_advanced").then(|| vec![[1, 0, 0], [-1, 0, 0]])
+}
+
 fn find(p: &mut [usize], mut i: usize) -> usize {
     while p[i] != i {
         p[i] = p[p[i]];
@@ -76,7 +84,9 @@ pub fn networks(v: &Vehicle, cat: &Catalog) -> Networks {
                 .nodes
                 .iter()
                 .position(|n| n.pos == sf.pos && swb_catalog::orientation_vec(n.orientation) == d && matches!(n.ty, NodeType::Power | NodeType::Fluid));
-            ends.push(End { comp: r, voxel: c.to_vehicle(sf.pos), dir: c.rot.apply(d), kind: sf.trans_type, node, pipe: part.nodes.is_empty() });
+            for d in wheel_sides(&c.part).unwrap_or(vec![d]) {
+                ends.push(End { comp: r, voxel: c.to_vehicle(sf.pos), dir: c.rot.apply(d), kind: sf.trans_type, node, pipe: part.nodes.is_empty() });
+            }
         }
     }
     let mut parent: Vec<usize> = (0..ends.len()).collect();

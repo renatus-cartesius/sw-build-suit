@@ -215,3 +215,15 @@ fn deprecated_parts_warn_once() {
     let w: Vec<String> = o.warnings.iter().map(|w| w.to_string()).filter(|w| w.contains("deprecated")).collect();
     assert_eq!(w.len(), 1, "{w:?}");
 }
+
+#[test]
+fn wheels_take_power_on_their_axle_ends() {
+    need_catalog!();
+    // As in preset_tractor: two unrotated wheels with a pipe between them on their axle (x).
+    let o = compile(r#"vehicle "t" { wheel_advanced_5 at (-1, 0, 0)  trans_straight at (0, 0, 0)  wheel_advanced_5 at (1, 0, 0) }"#).unwrap();
+    let cat = cat().unwrap();
+    let n = swbl::pipes::networks(&o.vehicles[0].1, &cat);
+    let wheels: Vec<usize> = (0..n.ends.len()).filter(|&i| n.ends[i].node.is_some() && n.ends[i].dir[0] != 0 && n.ends[i].voxel[0] * n.ends[i].dir[0] < 0).collect();
+    assert_eq!(wheels.len(), 2, "inner axle ends");
+    assert!(n.joined(wheels[0], wheels[1]));
+}

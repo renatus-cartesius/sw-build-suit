@@ -1,7 +1,7 @@
 # Drivetrain facts (pipes, gearboxes, wheels)
 
 What is known, and how sure. The first 4WD car built with the suite (`jeep`) failed in game; the
-lessons from it are at the end.
+lessons from it are at the end. The rebuilt jeep uses a modular engine and modular gearboxes.
 
 ## Pipes carry power and fluid (sure)
 
@@ -43,18 +43,19 @@ the game's list (read from the order the executable builds its two dropdowns):
 
 Which way a ratio reduces, and which ratio the gear switch selects, is not verified in game.
 
-## Wheels (open)
+## Wheels (likely)
 
-- Advanced wheels (`wheel_advanced_*`, `wheel_tank_*`, behaviour class 41) list only a few
-  solid voxels (the mount); their other voxels (flag 2) do not mark the tyre's space: parts of
-  the game's own vehicles sit in them.
-- The tyre mesh (`component_wheel_5_m.mesh`) is a disc of radius 0.6 m around the mesh's y axis.
-- The game's `preset_tractor` mounts both wheels of an axle with the same (identity) rotation at
-  x = ±1, under the body. The jeep used one rotation (`facing -y up -x`) on both sides at x = ±4,
-  and the wheels at x = +4 did not appear in game.
-- Until wheel placement is verified (with meshes in the 3D view and an in-game probe), copy the
-  rotation and the mount (what the wheel hangs under) from the current `preset_tractor` exactly,
-  and check each side in game.
+- Advanced wheels (`wheel_advanced_*`) take power on the two ends of their axle, **local +x and
+  -x**, not on the face their definition gives (-y). Across the game's vehicles, 75 powered
+  wheels touch a transfer surface on a local x side and only incidental ones on y
+  (`crates/swbl/examples/wheelside.rs`). The pipe networks (`swb inspect --pipes`, the compiler's
+  wire check) model them that way.
+- So the axle is local x: an unrotated wheel rolls along z. `preset_tractor` mounts both wheels
+  of an axle unrotated at x = ±1 and feeds them from a pipe T between them. The first jeep used
+  `facing -y up -x`, which turns the axle along the car; the wheels on one side did not appear.
+- Their non-solid voxels (flag 2) do not mark the tyre's space: parts of the game's own vehicles
+  sit in them. The tyre mesh (`component_wheel_5_m.mesh`) is a disc of radius 0.6 m.
+- Still to check in game: where the tyre sits relative to the mount voxel.
 
 ## Coordinates (likely)
 
