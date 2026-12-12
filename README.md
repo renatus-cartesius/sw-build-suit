@@ -71,7 +71,25 @@ swb watch my-copters             # push on every save
 swb project list | files <p> | history <p> | restore <p> <rev>
 swb project export <p> -o p.zip  # archive of the whole project
 swb project import <p> p.zip [--replace]
+swb project rename <p> <new> | copy <p> <new> | builds <p>
+
+swb build --remote my-copters    # push, build on the server, print errors, download out/
+swb export my-copters -o b.zip   # newest build, laid out like the game's data folder
+swb run pivot_arm -C my-copters  # simulate a vehicle of the newest build; prints the web link
 ```
+
+**Builds.** Every `.swbl` and `.swmc` file in a project is compiled (imports and `lua file`
+paths are relative to the importing file), and every `.lua` file gets a syntax check. Each
+compiled file is cached with the hashes of the files it read, so an edit recompiles only what
+depends on it. Outputs are `vehicles/<name>.xml` and `microprocessors/<name>.xml`; unpack an
+exported build into the game's `data/` folder. Errors come back as `path:line:col`, and
+`POST /api/projects/{p}/check` checks unsaved text (for the web editor) without storing anything.
+
+**Web UI.** The Project panel picks a project; its ⋯ menu creates, renames, duplicates,
+imports, downloads and deletes projects. Build shows errors and outputs, Run simulates the
+chosen vehicle with the ground and water from `swb.toml` (`[sim] ground = 0`, `water = 0`), and
+the Files, History (with restore) and Builds lists open below. Over the API, simulations start
+only from project builds; `swb serve <file>` still opens a local file for quick looks.
 
 `--server` (or `SWB_SERVER`) selects the server, default `http://127.0.0.1:8770`. Each synced
 directory keeps `.swb/state.json`; if a file changed on both sides, `push` stops and `pull`

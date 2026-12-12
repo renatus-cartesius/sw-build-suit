@@ -165,7 +165,38 @@ CREATE TABLE IF NOT EXISTS entries (
     sha256 TEXT NOT NULL REFERENCES blobs(sha256),
     PRIMARY KEY (revision, path)
 );
+CREATE TABLE IF NOT EXISTS builds (
+    id INTEGER PRIMARY KEY,
+    project INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    time INTEGER NOT NULL,
+    ok INTEGER NOT NULL,
+    toolchain TEXT NOT NULL,
+    report TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS builds_project ON builds(project, id);
+CREATE TABLE IF NOT EXISTS build_files (
+    build INTEGER NOT NULL REFERENCES builds(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    sha256 TEXT NOT NULL REFERENCES blobs(sha256),
+    PRIMARY KEY (build, path)
+);
 ";
+
+/// Builds kept per project; older ones are dropped.
+pub const KEEP_BUILDS: i64 = 20;
+
+const GC_BLOBS: &str = "DELETE FROM blobs WHERE sha256 NOT IN (SELECT sha256 FROM entries UNION SELECT sha256 FROM build_files)";
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Build {
+    pub id: i64,
+    pub revision: i64,
+    pub time: i64,
+    pub ok: bool,
+    /// Compiler + catalog identity the build was made with.
+    pub toolchain: String,
+}
 
 pub const DEFAULT_MANIFEST: &str = "# swb project manifest\n\n[sim]\nground = 0.0\n";
 
@@ -219,9 +250,124 @@ impl Store {
         let db = self.db.lock().unwrap();
         let (id, _) = Self::project_id(&db, name)?;
         db.execute("DELETE FROM projects WHERE id = ?1", [id])?;
-        // Blobs no longer referenced by any revision.
-        db.execute("DELETE FROM blobs WHERE sha256 NOT IN (SELECT DISTINCT sha256 FROM entries)", [])?;
+        // Blobs no longer referenced by any revision or build.
+        db.execute(GC_BLOBS, [])?;
         Ok(())
+    }
+
+    /// Renames a project; history and builds stay with it.
+    pub fn rename_project(&self, name: &str, to: &str) -> Result<Project> {
+        validate_name(to)?;
+        {
+            let db = self.db.lock().unwrap();
+            let (id, _) = Self::project_id(&db, name)?;
+            if Self::project_id(&db, to).is_ok() {
+                return Err(StoreError::Exists(format!("project {to}")));
+            }
+            db.execute("UPDATE projects SET name = ?1 WHERE id = ?2", params![to, id])?;
+        }
+        self.project(to)
+    }
+
+    /// A new project with the files of `name` at `revision` (default head), as one commit.
+    pub fn copy_project(&self, name: &str, revision: Option<i64>, to: &str, source: &str) -> Result<Project> {
+        validate_name(to)?;
+        let files = self.files(name, revision)?;
+        {
+            let db = self.db.lock().unwrap();
+            if Self::project_id(&db, to).is_ok() {
+                return Err(StoreError::Exists(format!("project {to}")));
+            }
+            db.execute("INSERT INTO projects (name, created) VALUES (?1, ?2)", params![to, now()])?;
+        }
+        let changes = files
+            .iter()
+            .map(|f| Ok(Change::Put { path: f.path.clone(), data: self.read(name, &f.path, revision)?.0, expect: Expect::Any }))
+            .collect::<Result<Vec<_>>>()?;
+        self.commit(to, changes, &format!("copy of {name}"), source)?;
+        self.project(to)
+    }
+
+    /// Content of a blob by its sha-256.
+    pub fn blob(&self, sha: &str) -> Result<Vec<u8>> {
+        let db = self.db.lock().unwrap();
+        db.query_row("SELECT data FROM blobs WHERE sha256 = ?1", [sha], |r| r.get(0)).optional()?.ok_or_else(|| StoreError::NotFound(format!("blob {sha}")))
+    }
+
+    /// Records a build of `revision` with its output files; prunes old builds.
+    pub fn save_build(&self, name: &str, revision: i64, ok: bool, toolchain: &str, report: &str, files: &[(String, Vec<u8>)]) -> Result<Build> {
+        let mut db = self.db.lock().unwrap();
+        let (pid, _) = Self::project_id(&db, name)?;
+        Self::check_revision(&db, pid, revision)?;
+        let time = now();
+        let tx = db.transaction()?;
+        tx.execute(
+            "INSERT INTO builds (project, revision, time, ok, toolchain, report) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![pid, revision, time, ok, toolchain, report],
+        )?;
+        let id = tx.last_insert_rowid();
+        for (path, data) in files {
+            let sha = sha256(data);
+            tx.execute("INSERT OR IGNORE INTO blobs (sha256, size, data) VALUES (?1, ?2, ?3)", params![sha, data.len() as i64, data])?;
+            tx.execute("INSERT INTO build_files (build, path, sha256) VALUES (?1, ?2, ?3)", params![id, path, sha])?;
+        }
+        let pruned = tx.execute(
+            "DELETE FROM builds WHERE project = ?1 AND id NOT IN (SELECT id FROM builds WHERE project = ?1 ORDER BY id DESC LIMIT ?2)",
+            params![pid, KEEP_BUILDS],
+        )?;
+        if pruned > 0 {
+            tx.execute(GC_BLOBS, [])?;
+        }
+        tx.commit()?;
+        Ok(Build { id, revision, time, ok, toolchain: toolchain.into() })
+    }
+
+    fn build_row(r: &rusqlite::Row) -> rusqlite::Result<Build> {
+        Ok(Build { id: r.get(0)?, revision: r.get(1)?, time: r.get(2)?, ok: r.get(3)?, toolchain: r.get(4)? })
+    }
+
+    /// Newest first.
+    pub fn builds(&self, name: &str, limit: usize) -> Result<Vec<Build>> {
+        let db = self.db.lock().unwrap();
+        let (pid, _) = Self::project_id(&db, name)?;
+        let mut st = db.prepare("SELECT id, revision, time, ok, toolchain FROM builds WHERE project = ?1 ORDER BY id DESC LIMIT ?2")?;
+        let rows = st.query_map(params![pid, limit as i64], Self::build_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A build, its report and its files. `id` None = the newest.
+    pub fn build(&self, name: &str, id: Option<i64>) -> Result<(Build, String, Vec<FileMeta>)> {
+        let db = self.db.lock().unwrap();
+        let (pid, _) = Self::project_id(&db, name)?;
+        let row = |r: &rusqlite::Row| Ok((Self::build_row(r)?, r.get::<_, String>(5)?));
+        let q = "SELECT id, revision, time, ok, toolchain, report FROM builds WHERE project = ?1";
+        let found = match id {
+            Some(id) => db.query_row(&format!("{q} AND id = ?2"), params![pid, id], row).optional()?,
+            None => db.query_row(&format!("{q} ORDER BY id DESC LIMIT 1"), params![pid], row).optional()?,
+        };
+        let (b, report) = found.ok_or_else(|| StoreError::NotFound(match id {
+            Some(i) => format!("build {i}"),
+            None => format!("no builds of {name}"),
+        }))?;
+        let mut st = db.prepare("SELECT f.path, f.sha256, b.size FROM build_files f JOIN blobs b ON b.sha256 = f.sha256 WHERE f.build = ?1 ORDER BY f.path")?;
+        let files = st
+            .query_map([b.id], |r| Ok(FileMeta { path: r.get(0)?, sha256: r.get(1)?, size: r.get::<_, i64>(2)? as usize }))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok((b, report, files))
+    }
+
+    /// One output file of a build.
+    pub fn build_file(&self, name: &str, id: Option<i64>, path: &str) -> Result<Vec<u8>> {
+        let (_, _, files) = self.build(name, id)?;
+        let f = files.iter().find(|f| f.path == path).ok_or_else(|| StoreError::NotFound(path.to_string()))?;
+        self.blob(&f.sha256)
+    }
+
+    /// A build's outputs as an archive laid out like the game's data folder.
+    pub fn export_build(&self, name: &str, id: Option<i64>, format: Format) -> Result<(Build, Vec<u8>)> {
+        let (b, _, files) = self.build(name, id)?;
+        let files: Vec<(String, Vec<u8>)> = files.into_iter().map(|f| Ok((f.path, self.blob(&f.sha256)?))).collect::<Result<_>>()?;
+        Ok((b, archive::write(format, &files).map_err(|e| StoreError::Other(e.to_string()))?))
     }
 
     pub fn project(&self, name: &str) -> Result<Project> {
@@ -484,6 +630,29 @@ pub struct SyncPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builds_rename_copy() {
+        let s = Store::open_in_memory().unwrap();
+        s.create_project("a").unwrap();
+        let head = s.project("a").unwrap().head;
+        let b = s.save_build("a", head, true, "t1", "{}", &[("vehicles/x.xml".into(), b"<v/>".to_vec())]).unwrap();
+        assert_eq!(s.build("a", None).unwrap().0.id, b.id);
+        assert_eq!(s.build_file("a", Some(b.id), "vehicles/x.xml").unwrap(), b"<v/>");
+        for _ in 0..KEEP_BUILDS + 3 {
+            s.save_build("a", head, true, "t1", "{}", &[("vehicles/x.xml".into(), b"<v/>".to_vec())]).unwrap();
+        }
+        assert_eq!(s.builds("a", 100).unwrap().len(), KEEP_BUILDS as usize);
+        s.rename_project("a", "b").unwrap();
+        assert!(s.project("a").is_err());
+        assert_eq!(s.builds("b", 1).unwrap().len(), 1);
+        s.copy_project("b", None, "c", "web").unwrap();
+        assert_eq!(s.files("c", None).unwrap(), s.files("b", None).unwrap());
+        assert!(matches!(s.copy_project("b", None, "c", "web"), Err(StoreError::Exists(_))));
+        s.delete_project("b").unwrap();
+        // Blobs still used by c survive.
+        assert!(s.read("c", "swb.toml", None).is_ok());
+    }
 
     fn put(p: &str, d: &str) -> Change {
         Change::Put { path: p.into(), data: d.as_bytes().to_vec(), expect: Expect::Any }

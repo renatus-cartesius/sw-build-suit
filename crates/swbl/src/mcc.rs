@@ -47,6 +47,7 @@ struct Port {
 pub struct McCompiler<'a> {
     src: Rc<Source>,
     dir: &'a Path,
+    files: &'a crate::Tracker<'a>,
     env: Env,
     mc: Microcontroller,
     next_id: i64,
@@ -71,10 +72,11 @@ fn port_type(src: &Rc<Source>, t: &str, sp: Span) -> PResult<NodeType> {
 }
 
 impl<'a> McCompiler<'a> {
-    pub fn new(src: Rc<Source>, dir: &'a Path, name: &str, width: i32, length: i32) -> Self {
+    pub(crate) fn new(src: Rc<Source>, dir: &'a Path, files: &'a crate::Tracker<'a>, name: &str, width: i32, length: i32) -> Self {
         McCompiler {
             src,
             dir,
+            files,
             env: Env::new(),
             mc: Microcontroller::new(name, width, length),
             next_id: 1,
@@ -234,7 +236,7 @@ impl<'a> McCompiler<'a> {
                         ScriptCode::Inline(s) => s.clone(),
                         ScriptCode::File(p, sp) => {
                             let path = self.dir.join(p);
-                            std::fs::read_to_string(&path).map_err(|e| Diag::new(&self.src, *sp, format!("cannot read {}: {e}", path.display())))?
+                            self.files.read(&path).map_err(|e| Diag::new(&self.src, *sp, format!("cannot read {}: {e}", crate::normalize(&path))))?.1
                         }
                     };
                     if text.len() > 4096 {

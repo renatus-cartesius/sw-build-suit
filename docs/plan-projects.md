@@ -192,11 +192,16 @@ sync), so neither side overwrites the other's unsynced edits; conflicts land in 
 | --- | --- | --- |
 | 1 ✅ | Project store + file API | projects and files CRUD with ETags and conflicts; index and dependency graph; workspace watcher; API tests |
 | 2 ✅ | CLI sync | `swb init/push/pull/watch` with hash-based sync; round trip CLI → server → CLI is byte-identical |
-| 3 | Build service | incremental builds with cache; `/check` and `/build` diagnostics; artifacts; `swb build --remote`, `swb export` |
+| 3 ✅ | Build service | incremental builds with cache; `/check` and `/build` diagnostics; artifacts; `swb build --remote`, `swb export` |
 | 4 | Web editor | explorer + Monaco + SWBL grammar + live diagnostics + save/conflicts |
 | 5 | Project sessions | Build & Run from the editor; hot reload of Lua and SWBL; events WebSocket |
 | 6 | Editor intelligence | completion, hover, definition (the same engine can back a VS Code language server later) |
 | 7 | Simulation workers + runs | `SimBackend` with worker processes, batch run queue, recordings, replay in the UI; feeds the scenario test framework |
+
+Done in 3, beyond the table: the web UI's Project panel (menu: new, rename, duplicate, import,
+download, delete; build, run, files, history with restore, builds) and sessions started from
+project builds (`POST /api/sessions {project, vehicle}`; sim settings from `swb.toml`), which is
+the first half of milestone 5.
 
 Milestones 1–3 need no UI work and give the CLI workflow end to end; 4–5 give the web workflow;
 6–7 are quality and scale.

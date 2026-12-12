@@ -104,3 +104,92 @@ async fn project_files_conflicts_history_archives() {
     let (_, _, b) = call(&a, Request::get("/api/projects/copters/files/lua/brain.lua").body(Body::empty()).unwrap()).await;
     assert_eq!(b, b"x = 1");
 }
+
+fn put_req(project: &str, path: &str, body: &str) -> Request<Body> {
+    Request::builder().method("PUT").uri(format!("/api/projects/{project}/files/{path}")).body(Body::from(body.to_string())).unwrap()
+}
+
+fn real_app() -> Option<axum::Router> {
+    let cat = swb_catalog::Catalog::load(concat!(env!("CARGO_MANIFEST_DIR"), "/../../catalog/catalog.json")).ok()?;
+    Some(swb_server::App::new(cat, swb_store::Store::open_in_memory().unwrap()).router())
+}
+
+#[tokio::test]
+async fn check_build_cache_export_run() {
+    let a = real_app().unwrap_or_else(app);
+    call(&a, jreq("POST", "/api/projects", json!({"name": "b"}))).await;
+    let mc = "microcontroller \"Brain\" (2 x 1) {\n  in number x at (0, 0)\n  out number y at (1, 0)\n  script = lua file \"../lua/brain.lua\" { input x -> 1 }\n  y = script.out[1]\n}\n";
+    call(&a, put_req("b", "mc/brain.swmc", mc)).await;
+    call(&a, put_req("b", "lua/brain.lua", "function onTick() output.setNumber(1, input.getNumber(1)) end")).await;
+
+    // Check: compiles both, nothing stored.
+    let (s, _, b) = call(&a, jreq("POST", "/api/projects/b/check", json!({}))).await;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+    let r = &json(&b)["report"];
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["compiled"], 2);
+    let unit = r["units"].as_array().unwrap().iter().find(|u| u["entry"] == "mc/brain.swmc").unwrap();
+    assert_eq!(unit["inputs"], json!(["mc/brain.swmc", "lua/brain.lua"]));
+
+    // Unsaved Lua buffer with a syntax error: reported at its line; the MC that uses it recompiles.
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/b/check", json!({"files": {"lua/brain.lua": "x = 1\nfunction onTick(\n"}}))).await;
+    let r = &json(&b)["report"];
+    assert_eq!(r["ok"], false);
+    let d = &r["diagnostics"][0];
+    assert_eq!((d["path"].as_str(), d["severity"].as_str()), (Some("lua/brain.lua"), Some("error")), "{r}");
+    assert_eq!(r["compiled"], 2);
+
+    // SWBL error points into the file with line and column.
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/b/check", json!({"files": {"mc/brain.swmc": "microcontroller \"Brain\" (2 x 1) {\n  in numbr x at (0, 0)\n}\n"}}))).await;
+    let d = &json(&b)["report"]["diagnostics"][0];
+    assert_eq!((d["path"].as_str(), d["line"].as_u64()), (Some("mc/brain.swmc"), Some(2)), "{d}");
+
+    // Build: saved stored outputs; same revision again is reused; everything cached on force.
+    let (s, _, b) = call(&a, jreq("POST", "/api/projects/b/build", json!({}))).await;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+    let j = json(&b);
+    assert_eq!(j["reused"], false);
+    assert_eq!(j["files"][0]["path"], "microprocessors/Brain.xml");
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/b/build", json!({}))).await;
+    assert_eq!(json(&b)["reused"], true);
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/b/build", json!({"force": true}))).await;
+    let j = json(&b);
+    assert_eq!((j["report"]["cached"].as_u64(), j["report"]["compiled"].as_u64()), (Some(2), Some(0)), "{j}");
+
+    let (s, _, b) = call(&a, Request::get("/api/projects/b/builds/latest/files/microprocessors/Brain.xml").body(Body::empty()).unwrap()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(String::from_utf8_lossy(&b).contains("microprocessor_definition"));
+    let (s, h, b) = call(&a, Request::get("/api/projects/b/builds/latest/archive?format=tar.gz").body(Body::empty()).unwrap()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(h.get(header::CONTENT_DISPOSITION).unwrap().to_str().unwrap().contains("b-build"));
+    assert_eq!(&b[..2], &[0x1f, 0x8b]);
+
+    // Sessions over the API come only from projects.
+    let (s, _, _) = call(&a, jreq("POST", "/api/sessions", json!({"vehicle": "/etc/passwd"}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Rename and copy keep everything.
+    let (s, _, _) = call(&a, jreq("POST", "/api/projects/b/rename", json!({"to": "brains"}))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _, _) = call(&a, jreq("POST", "/api/projects/brains/copy", json!({"to": "brains2"}))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (_, _, b) = call(&a, Request::get("/api/projects/brains/builds").body(Body::empty()).unwrap()).await;
+    assert_eq!(json(&b).as_array().unwrap().len(), 2); // the reused one is not a new build
+
+    // A vehicle (needs the part catalog) builds and runs from the project.
+    if real_app().is_none() {
+        return;
+    }
+    call(&a, put_req("brains", "swb.toml", "name = \"brains\"\n\n[sim]\nground = 5\n")).await;
+    call(&a, put_req("brains", "plate.swbl", "vehicle \"plate\" {\n  fill block from (-1, 0, -1) to (1, 0, 1)\n}\n")).await;
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/brains/build", json!({}))).await;
+    let j = json(&b);
+    assert_eq!(j["report"]["ok"], true, "{j}");
+    assert_eq!(j["report"]["cached"], 2, "{j}");
+    let (s, _, b) = call(&a, jreq("POST", "/api/sessions", json!({"project": "brains", "vehicle": "plate"}))).await;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+    let id = json(&b)["id"].as_str().unwrap().to_string();
+    let (_, _, b) = call(&a, Request::get(format!("/api/sessions/{id}/geometry")).body(Body::empty()).unwrap()).await;
+    assert_eq!(json(&b)["ground"], 5.0);
+    call(&a, Request::delete(format!("/api/sessions/{id}")).body(Body::empty()).unwrap()).await;
+}

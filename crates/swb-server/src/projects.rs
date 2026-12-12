@@ -17,10 +17,19 @@
 //! POST   /api/projects/{p}/restore {revision}
 //! GET    /api/projects/{p}/archive?format=zip|tar.gz&revision=
 //! POST   /api/projects/{p}/archive?format=&replace=  raw archive body
+//! POST   /api/projects/{p}/rename  {to}
+//! POST   /api/projects/{p}/copy    {to, revision?}
+//! POST   /api/projects/{p}/check   {files?: {path: text}, entries?: [path]} -> diagnostics (nothing stored)
+//! POST   /api/projects/{p}/build   {force?} -> {build, report, reused}
+//! GET    /api/projects/{p}/builds?limit=
+//! GET    /api/projects/{p}/builds/{b}                {build, report, files}; b = id | latest
+//! GET    /api/projects/{p}/builds/{b}/files/{path}   one output (game XML)
+//! GET    /api/projects/{p}/builds/{b}/archive?format=zip|tar.gz   vehicles/ + microprocessors/
 //! ```
 //! Writes record their source from the `X-Swb-Source` header (web, cli; default api).
 
 use crate::App;
+use crate::build::Snapshot;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -46,6 +55,14 @@ pub fn routes() -> Router<App> {
         .route("/api/projects/{p}/revisions/{r}", get(revision))
         .route("/api/projects/{p}/restore", post(restore))
         .route("/api/projects/{p}/archive", get(export).post(import))
+        .route("/api/projects/{p}/rename", post(rename))
+        .route("/api/projects/{p}/copy", post(copy))
+        .route("/api/projects/{p}/check", post(check))
+        .route("/api/projects/{p}/build", post(build))
+        .route("/api/projects/{p}/builds", get(builds))
+        .route("/api/projects/{p}/builds/{b}", get(build_info))
+        .route("/api/projects/{p}/builds/{b}/files/{*path}", get(build_file))
+        .route("/api/projects/{p}/builds/{b}/archive", get(build_archive))
 }
 
 pub struct ApiError(StoreError);
@@ -118,6 +135,7 @@ async fn project(State(app): State<App>, Path(p): Path<String>) -> R<Json<J>> {
 
 async fn delete_project(State(app): State<App>, Path(p): Path<String>) -> R<Json<J>> {
     app.store.delete_project(&p)?;
+    app.builder.forget(&p);
     Ok(Json(json!({"ok": true})))
 }
 
@@ -279,4 +297,142 @@ async fn import(State(app): State<App>, Path(p): Path<String>, Query(q): Query<A
     let msg = q.message.unwrap_or_else(|| format!("import {} archive", format.extension()));
     let rev = app.store.import(&p, &body, format, q.replace, &msg, &source(&h))?;
     Ok(Json(json!({"revision": rev, "files": app.store.project(&p)?.files})))
+}
+
+#[derive(Deserialize)]
+struct RenameReq {
+    to: String,
+}
+
+async fn rename(State(app): State<App>, Path(p): Path<String>, Json(r): Json<RenameReq>) -> R<Json<J>> {
+    let pr = app.store.rename_project(&p, &r.to)?;
+    app.builder.rename(&p, &r.to);
+    Ok(Json(json!(pr)))
+}
+
+#[derive(Deserialize)]
+struct CopyReq {
+    to: String,
+    revision: Option<i64>,
+}
+
+async fn copy(State(app): State<App>, Path(p): Path<String>, h: HeaderMap, Json(r): Json<CopyReq>) -> R<(StatusCode, Json<J>)> {
+    Ok((StatusCode::CREATED, Json(json!(app.store.copy_project(&p, r.revision, &r.to, &source(&h))?))))
+}
+
+/// Runs blocking store/compiler work off the async threads.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
+    tokio::task::spawn_blocking(f).await.map_err(|e| ApiError(StoreError::Other(e.to_string())))?
+}
+
+#[derive(Deserialize, Default)]
+struct CheckReq {
+    #[serde(default)]
+    files: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    entries: Option<Vec<String>>,
+    revision: Option<i64>,
+}
+
+async fn check(State(app): State<App>, Path(p): Path<String>, body: Option<Json<CheckReq>>) -> R<Json<J>> {
+    let r = body.map(|b| b.0).unwrap_or_default();
+    for path in r.files.keys() {
+        swb_store::validate_path(path)?;
+    }
+    blocking(move || {
+        let snap = Snapshot::load(&app.store, &p, r.revision, r.files)?;
+        let rep = app.builder.run(&app.store, &app.cat, &snap, r.entries.as_deref());
+        Ok(Json(json!({"revision": snap.revision, "report": rep})))
+    })
+    .await
+}
+
+#[derive(Deserialize, Default)]
+struct BuildReq {
+    #[serde(default)]
+    force: bool,
+}
+
+/// Builds the head revision; reuses the newest build when it is of the same revision and toolchain.
+pub fn build_project(app: &App, p: &str, force: bool) -> R<J> {
+    let head = app.store.project(p)?.head;
+    if !force {
+        if let Ok((b, report, files)) = app.store.build(p, None) {
+            if b.revision == head && b.toolchain == app.builder.toolchain {
+                let report: J = serde_json::from_str(&report).unwrap_or(J::Null);
+                return Ok(json!({"build": b, "report": report, "files": files, "reused": true}));
+            }
+        }
+    }
+    let snap = Snapshot::load(&app.store, p, Some(head), Default::default())?;
+    let rep = app.builder.run(&app.store, &app.cat, &snap, None);
+    let files: Vec<(String, Vec<u8>)> = rep.artifacts.iter().map(|a| (a.path.clone(), a.xml.as_bytes().to_vec())).collect();
+    let report = serde_json::to_value(&rep).unwrap_or(J::Null);
+    let b = app.store.save_build(p, head, rep.ok, &app.builder.toolchain, &report.to_string(), &files)?;
+    let (_, _, files) = app.store.build(p, Some(b.id))?;
+    Ok(json!({"build": b, "report": report, "files": files, "reused": false}))
+}
+
+async fn build(State(app): State<App>, Path(p): Path<String>, body: Option<Json<BuildReq>>) -> R<Json<J>> {
+    let force = body.map(|b| b.0.force).unwrap_or(false);
+    blocking(move || build_project(&app, &p, force).map(Json)).await
+}
+
+async fn builds(State(app): State<App>, Path(p): Path<String>, Query(q): Query<LimitQ>) -> R<Json<J>> {
+    Ok(Json(json!(app.store.builds(&p, q.limit.unwrap_or(20).min(1000))?)))
+}
+
+fn build_id(b: &str) -> R<Option<i64>> {
+    if b == "latest" {
+        return Ok(None);
+    }
+    b.parse().map(Some).map_err(|_| bad("build is a number or `latest`"))
+}
+
+async fn build_info(State(app): State<App>, Path((p, b)): Path<(String, String)>) -> R<Json<J>> {
+    let (b, report, files) = app.store.build(&p, build_id(&b)?)?;
+    let report: J = serde_json::from_str(&report).unwrap_or(J::Null);
+    Ok(Json(json!({"build": b, "report": report, "files": files})))
+}
+
+async fn build_file(State(app): State<App>, Path((p, b, path)): Path<(String, String, String)>) -> R<Response> {
+    let data = app.store.build_file(&p, build_id(&b)?, &path)?;
+    let mut resp = data.into_response();
+    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/xml"));
+    Ok(resp)
+}
+
+async fn build_archive(State(app): State<App>, Path((p, b)): Path<(String, String)>, Query(q): Query<ArchiveQ>) -> R<Response> {
+    let format = Format::parse(q.format.as_deref().unwrap_or("zip")).ok_or_else(|| bad("format is zip or tar.gz"))?;
+    let (b, bytes) = app.store.export_build(&p, build_id(&b)?, format)?;
+    let name = format!("{p}-build{}.{}", b.id, format.extension());
+    let mut resp = bytes.into_response();
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(format.mime()));
+    h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")).unwrap());
+    Ok(resp)
+}
+
+/// `[sim] ground = <y | "none">`, `water = <y>` from swb.toml (a tiny subset of TOML).
+pub fn manifest_sim(text: &str) -> (Option<f32>, Option<f32>) {
+    let (mut ground, mut water, mut in_sim) = (Some(0.0), None, false);
+    for line in text.lines() {
+        let l = line.split('#').next().unwrap_or("").trim();
+        if l.starts_with('[') {
+            in_sim = l == "[sim]";
+            continue;
+        }
+        let Some((k, v)) = l.split_once('=') else { continue };
+        if !in_sim {
+            continue;
+        }
+        let v = v.trim().trim_matches('"');
+        let num = if v == "none" || v == "false" { None } else { v.parse::<f32>().ok() };
+        match k.trim() {
+            "ground" => ground = num,
+            "water" => water = num,
+            _ => {}
+        }
+    }
+    (ground, water)
 }

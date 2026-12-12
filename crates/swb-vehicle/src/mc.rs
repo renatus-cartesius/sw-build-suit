@@ -220,8 +220,11 @@ impl Microcontroller {
 
     /// Loads a standalone microcontroller file (`data/microprocessors/*.xml`).
     pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self> {
-        let text = std::fs::read_to_string(path.as_ref())?;
-        let doc = swb_xml::parse(&text)?;
+        Self::parse(&std::fs::read_to_string(path.as_ref())?)
+    }
+
+    pub fn parse(text: &str) -> Result<Self> {
+        let doc = swb_xml::parse(text)?;
         Self::from_element(&doc.root)
     }
 

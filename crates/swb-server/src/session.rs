@@ -14,8 +14,14 @@ use tokio::sync::broadcast;
 /// What a session simulates.
 #[derive(Debug, Clone, Deserialize)]
 pub struct SessionSpec {
-    /// Vehicle file: game XML or SWBL.
+    /// With `project`: the vehicle's output path in the build (`vehicles/quad.xml`) or its name.
+    /// Without (only from the command line): a host file, game XML or SWBL.
     pub vehicle: String,
+    #[serde(default)]
+    pub project: Option<String>,
+    /// Build id; default the newest.
+    #[serde(default)]
+    pub build: Option<i64>,
     #[serde(default)]
     pub config: Option<SimConfig>,
     /// Start paused.
@@ -64,8 +70,7 @@ pub fn load_vehicle(path: &str, cat: &Catalog) -> anyhow::Result<Vehicle> {
 }
 
 /// Starts a session thread. Fails if the vehicle cannot be loaded.
-pub fn start(id: String, spec: SessionSpec, cat: Arc<Catalog>) -> anyhow::Result<SessionHandle> {
-    let vehicle = load_vehicle(&spec.vehicle, &cat)?;
+pub fn start(id: String, spec: SessionSpec, cat: Arc<Catalog>, vehicle: Vehicle) -> anyhow::Result<SessionHandle> {
     let name = std::path::Path::new(&spec.vehicle).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let mut cfg = spec.config.clone().unwrap_or_default();
     if spec.config.is_none() {

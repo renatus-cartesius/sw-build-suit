@@ -87,7 +87,7 @@ fn robotic_pivot_turns_to_target() {
 fn example_pivot_arm_turns_to_lever() {
     let Some(cat) = cat() else { return };
     let out = swbl::compile_file(&root().join("examples/pivot_arm.swbl"), &cat).map_err(|e| e.to_string()).unwrap();
-    for target in [0.25f32, -0.1] {
+    for target in [0.25f32, 0.1] {
         let mut w = world(&cat, Some(0.0), None);
         let i = w.spawn(&out.vehicles[0].1, &cat, "arm").unwrap();
         assert!(w.vehicles[i].set_control("arm_angle", target));

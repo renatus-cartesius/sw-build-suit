@@ -51,6 +51,27 @@
   #log { font-size: 12px; white-space: pre-wrap; color: var(--warn); }
   .err { color: var(--bad); }
   .muted { color: var(--muted); }
+  h2.bar { display: flex; align-items: center; justify-content: space-between; }
+  .menu-wrap { position: relative; text-transform: none; letter-spacing: 0; }
+  .menu-wrap > button { padding: 0 8px; line-height: 18px; }
+  .menu { position: absolute; right: 0; top: 24px; z-index: 10; min-width: 210px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .menu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 6px 8px; }
+  .menu button:hover { background: var(--bg); }
+  .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
+  .danger { color: var(--bad); }
+  select { max-width: 100%; }
+  #projects, #outputs { flex: 1; min-width: 0; }
+  a { color: var(--accent); }
+  .list { font-size: 12px; max-height: 220px; overflow-y: auto; }
+  .list div { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; border-bottom: 1px solid var(--line); }
+  .list div > :first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list button { padding: 0 6px; font-size: 11px; }
+  details summary { cursor: pointer; color: var(--muted); margin: 6px 0 2px; }
+  #diags { font-size: 12px; }
+  #diags div { padding: 1px 0; }
+  .ok { color: var(--good); }
+  .warn { color: var(--warn); }
   @media (max-width: 760px) {
     #app { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
     aside { border-left: none; border-top: 1px solid var(--line); padding: 8px 16px 40px; }
@@ -70,13 +91,37 @@
     <div id="keys">WASD / arrows: seat axes · 1–6 hotkeys · Space pause · R reset · B drop box · F follow</div>
   </div>
   <aside>
-    <h2>Session</h2>
-    <div class="row"><input id="path" type="text" placeholder="vehicle .xml or .swbl path on the server"><button id="load">Load</button></div>
+    <h2 class="bar">Project
+      <span class="menu-wrap">
+        <button id="pmenu-btn" title="Project menu" aria-haspopup="true">⋯</button>
+        <div id="pmenu" class="menu" hidden>
+          <button data-act="new">New project…</button>
+          <button data-act="rename">Rename…</button>
+          <button data-act="copy">Duplicate…</button>
+          <hr>
+          <button data-act="import">Import archive (replace files)…</button>
+          <button data-act="export-zip">Download source (.zip)</button>
+          <button data-act="export-tgz">Download source (.tar.gz)</button>
+          <hr>
+          <button data-act="delete" class="danger">Delete project…</button>
+        </div>
+      </span>
+    </h2>
+    <div class="row"><select id="projects"><option value="">(no projects)</option></select></div>
+    <div id="pinfo" class="muted">—</div>
     <div class="row">
-      <label><input id="water" type="checkbox"> water</label>
-      <label><input id="ground" type="checkbox" checked> ground</label>
-      <select id="sessions"></select>
+      <button id="build">Build</button>
+      <select id="outputs" title="Vehicle to simulate"></select>
+      <button id="run">Run</button>
     </div>
+    <div id="diags"></div>
+    <details><summary>Files</summary><div id="filelist" class="list"></div></details>
+    <details id="hist"><summary>History</summary><div id="histlist" class="list"></div></details>
+    <details id="blds"><summary>Builds</summary><div id="buildlist" class="list"></div></details>
+    <input type="file" id="importfile" hidden accept=".zip,.tar.gz,.tgz">
+
+    <h2>Session</h2>
+    <div class="row"><select id="sessions"></select></div>
 
     <h2>Simulation</h2>
     <div class="row">
@@ -117,8 +162,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 addEventListener("unhandledrejection", (e) => console.error("unhandled:", e.reason));
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const api = async (method, path, body) => {
-  const r = await fetch(path, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(path, { method, headers: { "content-type": "application/json", "x-swb-source": "web" }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -236,13 +282,15 @@ const selected = new Set();
 
 async function refreshSessions() {
   const list = await api("GET", "/api/sessions");
-  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${s.id}: ${s.vehicle}</option>`).join("");
+  $("sessions").innerHTML = list.map((s) => `<option value="${s.id}">${s.id}: ${esc(s.project ? `${s.project} · ${s.vehicle} (build ${s.build})` : s.vehicle)}</option>`).join("");
+  if (!list.length) $("sessions").innerHTML = `<option value="">(none — pick a vehicle and Run)</option>`;
   if (sid) $("sessions").value = sid;
   return list;
 }
 
 async function attach(id) {
   sid = id;
+  $("sessions").value = id;
   if (ws) ws.close();
   info = await api("GET", `/api/sessions/${id}`);
   const geo = await api("GET", `/api/sessions/${id}/geometry`);
@@ -258,7 +306,7 @@ async function attach(id) {
   ws = new WebSocket(`${proto}://${location.host}/api/sessions/${id}/ws`);
   ws.onmessage = (e) => onFrame(JSON.parse(e.data));
   if (bodyGroups[0]?.[0]) lastTarget.set(0, 0, 0);
-  localStorage.setItem("swb.session", id);
+  try { localStorage.setItem("swb.session", id); } catch {}
 }
 
 function send(cmd) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(cmd)); }
@@ -389,7 +437,7 @@ function sendAxes() {
   }
 }
 addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT") return;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
   if (axisKeys[e.code]) { e.preventDefault(); if (!held.has(e.code)) { held.add(e.code); sendAxes(); } return; }
   const s = seatName();
   if (/^Digit[1-6]$/.test(e.code) && s) send({ cmd: "control", name: `${s}.hotkey_${e.code.slice(5)}`, value: 1 });
@@ -416,19 +464,139 @@ document.querySelectorAll("[data-push]").forEach((b) => b.onclick = () => {
 });
 $("filter").oninput = () => history.size && renderSignals(Object.fromEntries([...history].map(([k, h]) => [k, h.at(-1)[1]])));
 $("sessions").onchange = (e) => attach(e.target.value);
-$("load").onclick = async () => {
-  const vehicle = $("path").value.trim(); if (!vehicle) return;
-  try {
-    const config = { ground: $("ground").checked ? 0 : null, water: $("water").checked ? 0 : null };
-    const { id } = await api("POST", "/api/sessions", { vehicle, config });
-    await refreshSessions();
-    await attach(id);
-  } catch (err) { log([String(err.message || err)], true); }
+// ---------------------------------------------------------------- projects
+let project = null; // current project info
+const enc = encodeURIComponent;
+const pathUrl = (p) => p.split("/").map(enc).join("/");
+const P = () => `/api/projects/${enc(project.name)}`;
+const ago = (t) => {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(t * 1000).toLocaleDateString();
 };
+const size = (n) => n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`;
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const guard = (f) => async (...a) => { try { await f(...a); } catch (e) { log([String(e.message || e)], true); } };
+
+async function loadProjects(select) {
+  const list = await api("GET", "/api/projects");
+  $("projects").innerHTML = list.length
+    ? list.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("")
+    : `<option value="">(no projects — ⋯ › New project)</option>`;
+  const want = select ?? project?.name ?? store.get("swb.project");
+  const pick = list.find((p) => p.name === want) || list[0];
+  if (pick) { $("projects").value = pick.name; await openProject(pick.name); }
+  else { project = null; $("pinfo").textContent = "—"; ["filelist", "histlist", "buildlist", "diags"].forEach((i) => $(i).innerHTML = ""); $("outputs").innerHTML = ""; }
+}
+
+async function openProject(name) {
+  project = await api("GET", `/api/projects/${enc(name)}`);
+  store.set("swb.project", name);
+  $("pinfo").textContent = `revision ${project.head} · ${project.files} files · updated ${ago(project.updated)}`;
+  const [files, hist, builds] = await Promise.all([api("GET", `${P()}/files`), api("GET", `${P()}/history?limit=30`), api("GET", `${P()}/builds?limit=10`)]);
+  $("filelist").innerHTML = files.files.map((f) =>
+    `<div><a href="${P()}/files/${pathUrl(f.path)}" target="_blank" title="${esc(f.path)}">${esc(f.path)}</a><span class="muted">${size(f.size)}</span></div>`).join("");
+  $("histlist").innerHTML = hist.map((h, i) =>
+    `<div><span title="${esc(h.message)}">r${h.id} ${esc(h.message)}</span><span class="muted">${esc(h.source)} · ${ago(h.time)}</span>` +
+    (i ? `<button data-restore="${h.id}" title="New revision with the files of r${h.id}">Restore</button>` : `<span class="muted">head</span>`) + `</div>`).join("");
+  $("buildlist").innerHTML = builds.length ? builds.map((b) =>
+    `<div><span>build ${b.id} · r${b.revision} <span class="${b.ok ? "ok" : "err"}">${b.ok ? "ok" : "failed"}</span></span>` +
+    `<span class="muted">${ago(b.time)}</span><a href="${P()}/builds/${b.id}/archive?format=zip">zip</a><a href="${P()}/builds/${b.id}/archive?format=tar.gz">tar.gz</a></div>`).join("")
+    : `<div class="muted">No builds yet.</div>`;
+  const latest = builds[0];
+  if (latest) showBuild(await api("GET", `${P()}/builds/${latest.id}`), latest.revision !== project.head);
+  else { $("diags").innerHTML = `<div class="muted">Not built yet.</div>`; $("outputs").innerHTML = ""; }
+}
+
+function showBuild(j, stale) {
+  const r = j.report || {}, b = j.build;
+  const diags = (r.diagnostics || []).map((d) =>
+    `<div class="${d.severity === "error" ? "err" : "warn"}">${esc(d.path)}:${d.line}:${d.col}: ${esc(d.message)}</div>`).join("");
+  const head = `<div><span class="${b.ok ? "ok" : "err"}">build ${b.id} ${b.ok ? "ok" : "failed"}</span>` +
+    ` <span class="muted">r${b.revision}${r.compiled != null ? ` · ${r.compiled} compiled, ${r.cached} cached` : ""}${j.reused ? " · unchanged" : ""}</span>` +
+    (stale ? ` <span class="warn">(older than revision ${project.head})</span>` : "") +
+    ` · <a href="${P()}/builds/${b.id}/archive?format=zip">download</a></div>`;
+  $("diags").innerHTML = head + diags;
+  const arts = (r.artifacts || []);
+  const veh = arts.filter((a) => a.kind === "vehicle");
+  $("outputs").innerHTML = veh.length ? veh.map((a) => `<option value="${esc(a.path)}">${esc(a.name)}</option>`).join("") : `<option value="">(no vehicles)</option>`;
+  const mcs = arts.filter((a) => a.kind === "microcontroller");
+  if (mcs.length) $("diags").insertAdjacentHTML("beforeend", `<div class="muted">microcontrollers: ${mcs.map((m) => esc(m.name)).join(", ")}</div>`);
+}
+
+$("projects").onchange = guard((e) => openProject(e.target.value));
+$("build").onclick = guard(async () => {
+  if (!project) return;
+  $("build").disabled = true;
+  try {
+    const j = await api("POST", `${P()}/build`, {});
+    await openProject(project.name);
+    showBuild(j, false);
+  } finally { $("build").disabled = false; }
+});
+$("run").onclick = guard(async () => {
+  if (!project) return;
+  let vehicle = $("outputs").value;
+  if (!vehicle) { await $("build").onclick(); vehicle = $("outputs").value; if (!vehicle) return; }
+  const { id } = await api("POST", "/api/sessions", { project: project.name, vehicle });
+  await refreshSessions();
+  await attach(id);
+});
+$("histlist").onclick = guard(async (e) => {
+  const r = e.target.dataset?.restore; if (!r) return;
+  if (!confirm(`Restore ${project.name} to revision ${r}? This adds a new revision; nothing is lost.`)) return;
+  await api("POST", `${P()}/restore`, { revision: +r });
+  await openProject(project.name);
+});
+
+const menu = $("pmenu");
+$("pmenu-btn").onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
+addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; });
+const download = (url) => { const a = document.createElement("a"); a.href = url; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); };
+const NAME_HINT = "letters, digits, - and _";
+menu.onclick = guard(async (e) => {
+  const act = e.target.dataset?.act; if (!act) return;
+  menu.hidden = true;
+  const needs = act !== "new" && act !== "import";
+  if ((needs || act === "import") && !project) return log(["Create a project first."], true);
+  if (act === "new") {
+    const name = prompt(`New project name (${NAME_HINT}):`)?.trim(); if (!name) return;
+    await api("POST", "/api/projects", { name });
+    await loadProjects(name);
+  } else if (act === "rename") {
+    const to = prompt(`Rename ${project.name} to:`, project.name)?.trim(); if (!to || to === project.name) return;
+    await api("POST", `${P()}/rename`, { to });
+    await loadProjects(to);
+  } else if (act === "copy") {
+    const to = prompt(`Duplicate ${project.name} as:`, `${project.name}-copy`)?.trim(); if (!to) return;
+    await api("POST", `${P()}/copy`, { to });
+    await loadProjects(to);
+  } else if (act === "import") {
+    $("importfile").click();
+  } else if (act === "export-zip" || act === "export-tgz") {
+    download(`${P()}/archive?format=${act === "export-zip" ? "zip" : "tar.gz"}`);
+  } else if (act === "delete") {
+    if (prompt(`Delete ${project.name} with its whole history and builds? Type the name to confirm:`) !== project.name) return;
+    await api("DELETE", P());
+    project = null;
+    await loadProjects();
+  }
+});
+$("importfile").onchange = guard(async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f || !project) return;
+  if (!confirm(`Replace the files of ${project.name} with ${f.name}? The current files stay in history.`)) return;
+  const r = await fetch(`${P()}/archive?replace=true&message=${enc("import " + f.name)}`, { method: "POST", headers: { "x-swb-source": "web" }, body: f });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  await openProject(project.name);
+});
 
 (async () => {
+  await loadProjects().catch((e) => log([`projects: ${e.message || e}`], true));
+  if (new URLSearchParams(location.search).has("menu")) menu.hidden = false;
   const list = await refreshSessions();
-  const saved = localStorage.getItem("swb.session");
+  const saved = new URLSearchParams(location.search).get("session") || store.get("swb.session");
   const pick = list.find((s) => s.id === saved) || list[list.length - 1];
   if (pick) attach(pick.id).catch((e) => { console.error(e); log([`cannot open ${pick.id}: ${e.stack || e}`], true); });
 })().catch((e) => log([String(e.stack || e)], true));

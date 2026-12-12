@@ -54,11 +54,49 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ProjectCmd,
     },
-    /// Compile SWBL to game XML: <out>/vehicles/<name>.xml, <out>/microprocessors/<name>.xml
+    /// Compile SWBL to game XML: <out>/vehicles/<name>.xml, <out>/microprocessors/<name>.xml.
+    /// With --remote: push the project directory, build it on the server, download the outputs.
     Build {
-        file: PathBuf,
+        /// SWBL file (local), or the project directory (--remote; default .)
+        file: Option<PathBuf>,
         #[arg(short, long, default_value = "out")]
         out: PathBuf,
+        #[arg(long)]
+        remote: bool,
+        #[arg(short, long)]
+        project: Option<String>,
+        /// Build what is on the server without pushing first
+        #[arg(long)]
+        no_push: bool,
+        /// Rebuild even if the newest build is of the same revision
+        #[arg(long)]
+        force: bool,
+    },
+    /// Download a server build as a game-ready archive (vehicles/, microprocessors/)
+    Export {
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// build.zip or build.tar.gz
+        #[arg(short, long, default_value = "build.zip")]
+        out: PathBuf,
+        #[arg(short, long)]
+        project: Option<String>,
+        /// Build id (default: the newest)
+        #[arg(long)]
+        build: Option<i64>,
+    },
+    /// Start a simulation of a project's vehicle on the server and print its web UI link
+    Run {
+        /// Vehicle name or build output path (default: the first vehicle)
+        #[arg(default_value = "")]
+        vehicle: String,
+        #[arg(short = 'C', long, default_value = ".")]
+        dir: PathBuf,
+        #[arg(short, long)]
+        project: Option<String>,
+        /// Push and build first
+        #[arg(long)]
+        build: bool,
     },
     /// Turn a vehicle XML file into SWBL (microcontrollers are written next to it as XML)
     Decompile {
@@ -145,6 +183,20 @@ enum ProjectCmd {
     },
     /// Make a new revision with the files of an old one
     Restore { name: String, revision: i64 },
+    Rename { name: String, to: String },
+    /// Copy a project (at its head or a revision) into a new one
+    Copy {
+        name: String,
+        to: String,
+        #[arg(long)]
+        revision: Option<i64>,
+    },
+    /// Builds of the project, newest first
+    Builds {
+        name: String,
+        #[arg(short, long, default_value_t = 10)]
+        limit: usize,
+    },
     /// Download the project as an archive (zip or tar.gz, from the file name)
     Export {
         name: String,
@@ -274,6 +326,22 @@ fn main() -> Result<()> {
                         println!("r{:<6} {:5} {}", h["id"], h["source"].as_str().unwrap_or(""), h["message"].as_str().unwrap_or(""));
                     }
                 }
+                ProjectCmd::Rename { name, to } => {
+                    r.send_json("POST", &format!("/api/projects/{name}/rename"), &serde_json::json!({"to": to}))?;
+                    println!("renamed {name} to {to}");
+                    if remote::load_state(std::path::Path::new(".")).project == name {
+                        println!("note: this directory syncs with `{name}`; use -p {to} (or edit .swb/state.json)");
+                    }
+                }
+                ProjectCmd::Copy { name, to, revision } => {
+                    let j = r.send_json("POST", &format!("/api/projects/{name}/copy"), &serde_json::json!({"to": to, "revision": revision}))?;
+                    println!("copied {name} to {to} ({} files)", j["files"]);
+                }
+                ProjectCmd::Builds { name, limit } => {
+                    for b in r.get_json(&format!("/api/projects/{name}/builds?limit={limit}"))?.as_array().cloned().unwrap_or_default() {
+                        println!("build {:<5} r{:<6} {}", b["id"], b["revision"], if b["ok"] == true { "ok" } else { "FAILED" });
+                    }
+                }
                 ProjectCmd::Restore { name, revision } => {
                     let j = r.send_json("POST", &format!("/api/projects/{name}/restore"), &serde_json::json!({"revision": revision}))?;
                     println!("restored r{revision} as revision {}", j["revision"]["id"]);
@@ -293,7 +361,48 @@ fn main() -> Result<()> {
                 }
             }
         }
-        Cmd::Build { file, out } => {
+        Cmd::Build { file, out, remote: true, project, no_push, force } => {
+            let dir = file.unwrap_or_else(|| PathBuf::from("."));
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            let j = remote_build(&r, &dir, &name, !no_push, force)?;
+            if j["report"]["ok"] != true {
+                anyhow::bail!("build {} failed", j["build"]["id"]);
+            }
+            for f in j["files"].as_array().cloned().unwrap_or_default() {
+                let path = f["path"].as_str().unwrap_or_default();
+                swb_store::validate_path(path)?;
+                let data = r.get_bytes(&format!("/api/projects/{name}/builds/{}/files/{path}", j["build"]["id"]))?;
+                let p = out.join(path);
+                std::fs::create_dir_all(p.parent().unwrap())?;
+                std::fs::write(&p, data)?;
+                println!("  -> {}", p.display());
+            }
+        }
+        Cmd::Export { dir, out, project, build } => {
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            let f = if out.to_string_lossy().ends_with(".zip") { "zip" } else { "tar.gz" };
+            let b = build.map(|b| b.to_string()).unwrap_or_else(|| "latest".into());
+            let bytes = r.get_bytes(&format!("/api/projects/{name}/builds/{b}/archive?format={f}"))?;
+            std::fs::write(&out, &bytes)?;
+            println!("{name} build {b} -> {} ({} bytes); unpack into the game's data folder", out.display(), bytes.len());
+        }
+        Cmd::Run { vehicle, dir, project, build } => {
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            if build {
+                let j = remote_build(&r, &dir, &name, true, false)?;
+                if j["report"]["ok"] != true {
+                    anyhow::bail!("build {} failed", j["build"]["id"]);
+                }
+            }
+            let j = r.send_json("POST", "/api/sessions", &serde_json::json!({"project": name, "vehicle": vehicle}))?;
+            let id = j["id"].as_str().unwrap_or_default();
+            println!("session {id}: {}/?session={id}", cli.server.trim_end_matches('/'));
+        }
+        Cmd::Build { file, out, .. } => {
+            let Some(file) = file else { anyhow::bail!("give a .swbl file, or --remote for the project") };
             let cat = load_catalog(&cli.catalog)?;
             let o = compile(&file, &cat)?;
             for (name, v) in &o.vehicles {
@@ -434,7 +543,7 @@ fn main() -> Result<()> {
                 let mut config = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&app.cat), ..Default::default() };
                 config.water = water;
                 config.ground = if ground == "none" { None } else { Some(ground.parse()?) };
-                let id = app.create(swb_server::session::SessionSpec { vehicle: f.to_string_lossy().to_string(), config: Some(config), paused })?;
+                let id = app.create(swb_server::session::SessionSpec { vehicle: f.to_string_lossy().to_string(), project: None, build: None, config: Some(config), paused })?;
                 println!("session {id}: {}", f.display());
             }
             let addr: std::net::SocketAddr = format!("{host}:{port}").parse()?;
@@ -522,6 +631,34 @@ fn compile(file: &std::path::Path, cat: &Catalog) -> Result<swbl::Output> {
             std::process::exit(1);
         }
     }
+}
+
+/// Pushes (optionally), builds on the server and prints diagnostics like a compiler.
+fn remote_build(r: &remote::Remote, dir: &std::path::Path, name: &str, push: bool, force: bool) -> Result<serde_json::Value> {
+    if push {
+        let rep = remote::push(r, dir, name, "build from cli")?;
+        if let Some(rev) = rep.revision {
+            println!("{name}: pushed revision {rev}");
+        }
+    }
+    let j = r.send_json("POST", &format!("/api/projects/{name}/build"), &serde_json::json!({"force": force}))?;
+    let rep = &j["report"];
+    for d in rep["diagnostics"].as_array().cloned().unwrap_or_default() {
+        eprintln!("{}:{}:{}: {}: {}", d["path"].as_str().unwrap_or(""), d["line"], d["col"], d["severity"].as_str().unwrap_or(""), d["message"].as_str().unwrap_or(""));
+    }
+    let reused = if j["reused"] == true { ", reused" } else { "" };
+    println!(
+        "build {} of r{}: {} ({} compiled, {} cached{reused})",
+        j["build"]["id"],
+        j["build"]["revision"],
+        if rep["ok"] == true { "ok" } else { "FAILED" },
+        rep["compiled"],
+        rep["cached"]
+    );
+    for a in rep["artifacts"].as_array().cloned().unwrap_or_default() {
+        println!("  {} {:20} {}  (from {})", a["kind"].as_str().unwrap_or(""), a["name"].as_str().unwrap_or(""), a["path"].as_str().unwrap_or(""), a["source"].as_str().unwrap_or(""));
+    }
+    Ok(j)
 }
 
 fn safe_name(n: &str) -> String {

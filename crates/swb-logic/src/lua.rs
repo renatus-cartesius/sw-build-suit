@@ -276,3 +276,34 @@ mod tests {
         assert_eq!(d[1].text.as_deref(), Some("hi"));
     }
 }
+
+/// Compiles without running. Err: (line, message) of the first syntax error.
+pub fn check_syntax(code: &str) -> Result<(), (usize, String)> {
+    let lua = Lua::new_with(StdLib::NONE, LuaOptions::default()).map_err(|e| (1, e.to_string()))?;
+    match lua.load(code).set_name("=script").into_function() {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            let msg = match &e {
+                mlua::Error::SyntaxError { message, .. } => message.clone(),
+                e => e.to_string(),
+            };
+            // "script:12: message"
+            let mut it = msg.splitn(3, ':');
+            let (_, line, rest) = (it.next(), it.next(), it.next());
+            match (line.and_then(|l| l.trim().parse().ok()), rest) {
+                (Some(l), Some(r)) => Err((l, r.trim().to_string())),
+                _ => Err((1, msg)),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod syntax_tests {
+    #[test]
+    fn reports_line() {
+        assert!(super::check_syntax("function onTick() end").is_ok());
+        let (line, msg) = super::check_syntax("x = 1\nfunction onTick(\nend").unwrap_err();
+        assert_eq!(line, 3, "{msg}");
+    }
+}

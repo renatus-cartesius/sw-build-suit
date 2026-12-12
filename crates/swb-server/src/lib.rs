@@ -2,7 +2,9 @@
 //!
 //! REST (JSON):
 //!   GET    /api/sessions                      list
-//!   POST   /api/sessions                      {vehicle, config?, paused?} -> {id}
+//!   POST   /api/sessions                      {project, vehicle, build?, config?, paused?} -> {id}
+//!                                             (vehicle = build output path or name; config defaults
+//!                                             to the project's swb.toml [sim])
 //!   GET    /api/sessions/{id}                 info: time, vehicles, controls, warnings
 //!   DELETE /api/sessions/{id}
 //!   GET    /api/sessions/{id}/geometry        voxel geometry per body
@@ -16,6 +18,7 @@
 //! WebSocket: /api/sessions/{id}/ws streams frames (30 Hz; signals every 3rd) and accepts the same
 //! commands as JSON: {"cmd": "control", "name": "...", "value": 1}, {"cmd": "pause"}, ...
 
+pub mod build;
 pub mod projects;
 pub mod session;
 
@@ -38,6 +41,7 @@ pub const INDEX_HTML: &str = include_str!("../web/index.html");
 pub struct App {
     pub cat: Arc<Catalog>,
     pub store: Arc<swb_store::Store>,
+    pub builder: Arc<build::Builder>,
     sessions: Arc<Mutex<BTreeMap<String, Arc<SessionHandle>>>>,
     next: Arc<Mutex<u64>>,
 }
@@ -50,18 +54,42 @@ fn err(code: StatusCode, msg: impl ToString) -> (StatusCode, Json<J>) {
 
 impl App {
     pub fn new(cat: Catalog, store: swb_store::Store) -> App {
-        App { cat: Arc::new(cat), store: Arc::new(store), sessions: Default::default(), next: Arc::new(Mutex::new(1)) }
+        let builder = Arc::new(build::Builder::new(&cat));
+        App { cat: Arc::new(cat), store: Arc::new(store), builder, sessions: Default::default(), next: Arc::new(Mutex::new(1)) }
     }
 
     /// Creates a session; returns its id.
-    pub fn create(&self, spec: SessionSpec) -> anyhow::Result<String> {
+    pub fn create(&self, mut spec: SessionSpec) -> anyhow::Result<String> {
+        let vehicle = match &spec.project {
+            None => session::load_vehicle(&spec.vehicle, &self.cat)?,
+            Some(p) => {
+                let (b, _, files) = self.store.build(p, spec.build)?;
+                let want = spec.vehicle.trim();
+                let f = files
+                    .iter()
+                    .filter(|f| f.path.starts_with("vehicles/"))
+                    .find(|f| want.is_empty() || f.path == want || f.path == format!("vehicles/{}.xml", build::safe_name(want)))
+                    .ok_or_else(|| anyhow::anyhow!("build {} of {p} has no vehicle {want}", b.id))?;
+                spec.vehicle = f.path.clone();
+                spec.build = Some(b.id);
+                if spec.config.is_none() {
+                    let manifest = self.store.read(p, "swb.toml", Some(b.revision)).map(|(d, _)| String::from_utf8_lossy(&d).to_string()).unwrap_or_default();
+                    let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&self.cat), ..Default::default() };
+                    let (ground, water) = projects::manifest_sim(&manifest);
+                    cfg.ground = ground;
+                    cfg.water = water;
+                    spec.config = Some(cfg);
+                }
+                swb_vehicle::Vehicle::parse(&String::from_utf8_lossy(&self.store.blob(&f.sha256)?))?
+            }
+        };
         let id = {
             let mut n = self.next.lock().unwrap();
             let id = format!("s{}", *n);
             *n += 1;
             id
         };
-        let h = session::start(id.clone(), spec, self.cat.clone())?;
+        let h = session::start(id.clone(), spec, self.cat.clone(), vehicle)?;
         self.sessions.lock().unwrap().insert(id.clone(), Arc::new(h));
         Ok(id)
     }
@@ -94,10 +122,14 @@ impl App {
 
 async fn list(State(app): State<App>) -> Json<J> {
     let s = app.sessions.lock().unwrap();
-    Json(J::Array(s.values().map(|h| json!({"id": h.id, "vehicle": h.spec.vehicle})).collect()))
+    Json(J::Array(s.values().map(|h| json!({"id": h.id, "vehicle": h.spec.vehicle, "project": h.spec.project, "build": h.spec.build})).collect()))
 }
 
 async fn create(State(app): State<App>, Json(spec): Json<SessionSpec>) -> Res {
+    // Over the API, vehicles come from project builds only: the service never reads host paths.
+    if spec.project.is_none() {
+        return Err(err(StatusCode::BAD_REQUEST, "start sessions from a project build: {project, vehicle, build?}"));
+    }
     let app2 = app.clone();
     let r = tokio::task::spawn_blocking(move || app2.create(spec)).await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     match r {
