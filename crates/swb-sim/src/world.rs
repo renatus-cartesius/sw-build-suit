@@ -2,7 +2,8 @@
 
 use crate::vehicle::VehicleSim;
 use crate::{DT, g2p, p2g};
-use rapier3d::prelude::*;
+use crate::Vector;
+use swb_bullet::{BodyDesc, BoxShape, Inertia};
 use serde::{Deserialize, Serialize};
 use swb_catalog::Catalog;
 use swb_vehicle::Vehicle;
@@ -24,8 +25,13 @@ pub struct Params {
     pub water_drag: f32,
     /// Fraction of a submerged solid voxel's volume that displaces water.
     pub buoyancy_fill: f32,
-    /// Rotational inertia multiplier (the point-mass voxel model underestimates it).
+    /// Inertia model: "compound" = Bullet's btCompoundShape inertia (bounding box, as the game
+    /// gets by default), "exact" = summed per-voxel masses.
+    pub inertia_model: String,
+    /// Rotational inertia multiplier on top of the model.
     pub inertia_scale: f32,
+    /// Bullet solver iterations (Bullet's default is 10).
+    pub solver_iterations: i32,
     /// Steady thrust of a Large Ducted Fan at full drive, N; other emitters scale by
     /// `force_emitter_max_force` relative to it.
     pub fan_thrust_full: f32,
@@ -48,7 +54,9 @@ impl Default for Params {
             air_drag: 0.6,
             water_drag: 40.0,
             buoyancy_fill: 1.0,
-            inertia_scale: 6.0,
+            inertia_model: "compound".into(),
+            inertia_scale: 1.0,
+            solver_iterations: 10,
             fan_thrust_full: 22115.0,
             fan_tau_up: 0.5,
             fan_tau_down: 1.0,
@@ -94,7 +102,7 @@ impl Default for SimConfig {
 
 /// A loose object (a dropped box).
 pub struct Object {
-    pub body: RigidBodyHandle,
+    pub body: usize,
     pub half: [f32; 3],
     pub color: [u8; 3],
 }
@@ -110,24 +118,20 @@ pub struct Frame {
 }
 
 pub struct World {
-    pub phys: PhysicsWorld,
+    pub phys: swb_bullet::World,
     pub cfg: SimConfig,
     pub vehicles: Vec<VehicleSim>,
     pub objects: Vec<Object>,
     pub tick: u64,
-    ground_collider: Option<ColliderHandle>,
+    ground: Option<usize>,
 }
 
 impl World {
     pub fn new(cfg: SimConfig) -> World {
-        let mut phys = PhysicsWorld::new();
-        phys.gravity = Vector::new(0.0, -cfg.params.gravity, 0.0);
-        phys.integration_parameters.dt = DT;
-        let ground_collider = cfg.ground.map(|h| {
-            let ground = phys.insert_body(RigidBodyBuilder::fixed().translation(Vector::new(0.0, h - 1.0, 0.0)));
-            phys.insert_collider(ColliderBuilder::cuboid(5000.0, 1.0, 5000.0).friction(cfg.params.friction), Some(ground))
-        });
-        World { phys, cfg, vehicles: vec![], objects: vec![], tick: 0, ground_collider }
+        let mut phys = swb_bullet::World::new([0.0, -cfg.params.gravity, 0.0]);
+        phys.set_solver_iterations(cfg.params.solver_iterations);
+        let ground = cfg.ground.map(|h| phys.add_ground(h, cfg.params.friction));
+        World { phys, cfg, vehicles: vec![], objects: vec![], tick: 0, ground }
     }
 
     pub fn time(&self) -> f64 {
@@ -143,12 +147,22 @@ impl World {
 
     /// Drops a box (half extents in metres) at a game-space position.
     pub fn drop_box(&mut self, at: [f32; 3], half: [f32; 3], mass: f32, vel: [f32; 3]) -> usize {
-        let body = self.phys.insert_body(RigidBodyBuilder::dynamic().translation(g2p(at)).linvel(g2p(vel)).ccd_enabled(true));
-        let vol = 8.0 * half[0] * half[1] * half[2];
-        self.phys.insert_collider(
-            ColliderBuilder::cuboid(half[0], half[1], half[2]).density(mass / vol.max(1e-6)).friction(self.cfg.params.friction),
-            Some(body),
-        );
+        let p = g2p(at);
+        let body = self.phys.add_body(&BodyDesc {
+            boxes: &[BoxShape { center: [0.0; 3], half }],
+            mass,
+            com: [0.0; 3],
+            origin: [p.x, p.y, p.z],
+            linear_damping: 0.0,
+            angular_damping: 0.0,
+            friction: self.cfg.params.friction,
+            restitution: 0.0,
+            inertia: Inertia::Compound,
+        });
+        let v = g2p(vel);
+        if v.length() > 0.0 {
+            self.phys.impulse(body, (v * mass).to_array(), [p.x, p.y, p.z]);
+        }
         let colors = [[230, 120, 40], [60, 160, 220], [120, 200, 90], [220, 70, 110]];
         self.objects.push(Object { body, half, color: colors[self.objects.len() % colors.len()] });
         self.objects.len() - 1
@@ -158,12 +172,11 @@ impl World {
     pub fn push(&mut self, vehicle: usize, impulse: [f32; 3], at: Option<[f32; 3]>) {
         let Some(v) = self.vehicles.get(vehicle) else { return };
         let Some(&h) = v.bodies.first() else { return };
-        if let Some(b) = self.phys.bodies.get_mut(h) {
-            match at {
-                Some(p) => b.apply_impulse_at_point(g2p(impulse), g2p(p), true),
-                None => b.apply_impulse(g2p(impulse), true),
-            }
-        }
+        let at = match at {
+            Some(p) => g2p(p).to_array(),
+            None => self.phys.com_world(h),
+        };
+        self.phys.impulse(h, g2p(impulse).to_array(), at);
     }
 
     /// One 1/60 s tick: logic, forces, physics, sensors.
@@ -171,7 +184,8 @@ impl World {
         for v in &mut self.vehicles {
             v.pre_step(&mut self.phys, &self.cfg);
         }
-        self.phys.step();
+        // Bullet clears applied forces after each internal step: exactly one 1/60 s step here.
+        self.phys.step(DT, 1, DT);
         for v in &mut self.vehicles {
             v.post_step(&self.phys, &self.cfg);
         }
@@ -186,11 +200,9 @@ impl World {
     }
 
     pub fn frame(&self) -> Frame {
-        let pose = |h: RigidBodyHandle| -> ([f32; 3], [f32; 4]) {
-            let b = &self.phys.bodies[h];
-            let t = b.translation();
-            let q = *b.rotation();
-            ([t.x, t.y, t.z], [q.x, q.y, q.z, q.w])
+        let pose = |h: usize| -> ([f32; 3], [f32; 4]) {
+            let s = self.phys.state(h);
+            (s.pos, s.rot)
         };
         Frame {
             tick: self.tick,
@@ -203,10 +215,10 @@ impl World {
     /// Game-space position of a vehicle's main body origin.
     pub fn vehicle_position(&self, i: usize) -> [f32; 3] {
         let h = self.vehicles[i].bodies[0];
-        p2g(self.phys.bodies[h].translation())
+        p2g(Vector::from(self.phys.state(h).pos))
     }
 
     pub fn has_ground(&self) -> bool {
-        self.ground_collider.is_some()
+        self.ground.is_some()
     }
 }

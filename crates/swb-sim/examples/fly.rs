@@ -14,7 +14,11 @@ fn main() {
         let s = w.vehicles[i].signals();
         let p = w.vehicle_position(i);
         let pick = |pre: &str| s.iter().filter(|(k, _)| k.contains(pre)).map(|(k, v)| format!("{}={:.3}", k.split('.').last().unwrap(), v)).take(4).collect::<Vec<_>>().join(" ");
-        println!("t={:5.1} y={:7.2} x={:6.2} z={:6.2} | {} | {} | {:?}", w.time(), p[1], p[0], p[2], pick("altimeter"), pick("microprocessor_1.m"), w.vehicles[i].script_errors.first());
-        w.run(1.0); t += 1.0;
+        let q = w.frame().vehicles[i][0].1;
+        let up_y = 1.0 - 2.0 * (q[0] * q[0] + q[2] * q[2]);
+        let tilt = up_y.clamp(-1.0, 1.0).acos().to_degrees();
+        println!("t={:5.1} y={:7.2} x={:6.2} z={:6.2} tilt={:5.1} | {} | {} | {:?}", w.time(), p[1], p[0], p[2], tilt, pick("altimeter"), pick("microprocessor_1.m"), w.vehicles[i].script_errors.first());
+        let step: f64 = std::env::var("STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+        w.run(step); t += step;
     }
 }

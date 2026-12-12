@@ -3,7 +3,7 @@
 use crate::parts::{self, Behaviour, ButtonKind, Gate, JointDrive, Sensor};
 use crate::world::SimConfig;
 use crate::{DT, VOXEL, g2p, p2g};
-use rapier3d::prelude::*;
+use crate::{Mat3, Quat as Rotation, Vector};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::f32::consts::TAU;
@@ -68,7 +68,7 @@ struct PartSim {
 
 struct JointSim {
     part: usize,
-    handle: ImpulseJointHandle,
+    handle: usize,
     drive: JointDrive,
     prismatic: bool,
     axis: Vector,
@@ -83,7 +83,7 @@ struct JointSim {
 
 pub struct VehicleSim {
     pub name: String,
-    pub bodies: Vec<RigidBodyHandle>,
+    pub bodies: Vec<usize>,
     body_voxels: Vec<Vec<Vector>>,
     geometry: Geometry,
     parts: Vec<PartSim>,
@@ -130,7 +130,7 @@ fn prop_num(c: &swb_vehicle::Component, name: &str) -> Option<f32> {
 }
 
 impl VehicleSim {
-    pub fn build(v: &Vehicle, cat: &Catalog, name: &str, phys: &mut PhysicsWorld, cfg: &SimConfig) -> anyhow::Result<VehicleSim> {
+    pub fn build(v: &Vehicle, cat: &Catalog, name: &str, phys: &mut swb_bullet::World, cfg: &SimConfig) -> anyhow::Result<VehicleSim> {
         let prm = &cfg.params;
         // ---- parts, names, behaviours
         let mut parts: Vec<PartSim> = vec![];
@@ -249,45 +249,53 @@ impl VehicleSim {
         let mut bodies = vec![];
         let mut body_voxels = vec![];
         let mut geometry = Geometry { bodies: vec![] };
-        for (bi, vox) in solid.iter().enumerate() {
-            let mut mp = MassProperties::default();
-            let mut ivox = vec![];
-            let mut centers = vec![];
-            let mut colors = vec![];
+        for vox in solid.iter() {
             let mut per_part: HashMap<usize, usize> = HashMap::new();
             for (_, pi) in vox {
                 *per_part.entry(*pi).or_default() += 1;
             }
+            // Mass, centre of mass and the exact (summed) inertia diagonal.
+            let mut mass = 0.0f32;
+            let mut moment = Vector::ZERO;
+            let mut centers = vec![];
+            let mut masses = vec![];
+            let mut colors = vec![];
+            let mut cells = std::collections::HashSet::new();
             for (gv, pi) in vox {
                 let c = v.component(parts[*pi].comp);
-                let m = cat.part(&c.part).map(|p| p.mass as f32).unwrap_or(1.0) / per_part[pi] as f32;
+                let m = (cat.part(&c.part).map(|p| p.mass as f32).unwrap_or(1.0) / per_part[pi] as f32).max(1e-3);
                 let center = voxel_p(*gv);
-                let i = VOXEL * VOXEL / 6.0 * m;
-                mp = mp + MassProperties::new(center, m.max(1e-3), Vector::new(i, i, i).max(Vector::splat(1e-6)));
-                ivox.push(IVector::new(gv[0], gv[1], -gv[2]));
+                mass += m;
+                moment += center * m;
                 centers.push(center);
+                masses.push(m);
                 colors.push(hex_color(c.prop("bc")));
+                cells.insert([gv[0], gv[1], -gv[2]]);
             }
-            if mp.inv_mass > 0.0 {
-                mp.inv_principal_inertia /= prm.inertia_scale.max(1e-3);
+            let com = if mass > 0.0 { moment / mass } else { Vector::ZERO };
+            let mut inertia = Vector::ZERO;
+            for (c, m) in centers.iter().zip(&masses) {
+                let r = *c - com;
+                let own = VOXEL * VOXEL / 6.0 * m;
+                inertia += Vector::new(r.y * r.y + r.z * r.z, r.x * r.x + r.z * r.z, r.x * r.x + r.y * r.y) * *m + Vector::splat(own);
             }
-            let rb = RigidBodyBuilder::dynamic()
-                .translation(t)
-                .additional_mass_properties(mp)
-                .linear_damping(prm.linear_damping)
-                .angular_damping(prm.angular_damping)
-                .can_sleep(false);
-            let h = phys.insert_body(rb);
-            if !ivox.is_empty() {
-                phys.insert_collider(
-                    ColliderBuilder::voxels(Vector::splat(VOXEL), &ivox)
-                        .translation(Vector::splat(-VOXEL / 2.0))
-                        .density(0.0)
-                        .friction(prm.friction),
-                    Some(h),
-                );
-            }
-            let _ = bi;
+            let boxes = merge_boxes(&cells);
+            let boxes = if boxes.is_empty() { vec![swb_bullet::BoxShape { center: [0.0; 3], half: [VOXEL / 2.0; 3] }] } else { boxes };
+            let inertia_model = match prm.inertia_model.as_str() {
+                "exact" => swb_bullet::Inertia::Explicit((inertia * prm.inertia_scale).to_array()),
+                _ => swb_bullet::Inertia::Compound,
+            };
+            let h = phys.add_body(&swb_bullet::BodyDesc {
+                boxes: &boxes,
+                mass: mass.max(1e-3),
+                com: com.to_array(),
+                origin: t.to_array(),
+                linear_damping: prm.linear_damping,
+                angular_damping: prm.angular_damping,
+                friction: prm.friction,
+                restitution: 0.0,
+                inertia: inertia_model,
+            });
             bodies.push(h);
             body_voxels.push(centers.clone());
             geometry.bodies.push(BodyGeometry { voxels: centers.iter().map(|c| [c.x, c.y, c.z]).collect(), colors });
@@ -420,15 +428,14 @@ impl VehicleSim {
             let max_force = p.param("max_motor_force").unwrap_or(100.0) as f32;
             let max_speed = p.param("max_motor_speed").unwrap_or(1.0) as f32;
             let range = p.param("constraint_range_of_motion").unwrap_or(0.0) as f32;
-            let data: GenericJoint = if prismatic {
-                let mut j = PrismaticJointBuilder::new(axis).local_anchor1(anchor).local_anchor2(anchor);
+            // Bullet constraints, as the game: btHingeConstraint for pivots and hinges,
+            // btSliderConstraint for pistons.
+            let handle = if prismatic {
                 let lim = if range > 0.0 { range } else { 1.0 };
-                j = j.limits([0.0, lim]);
-                j.into()
+                phys.slider(bodies[b1], bodies[b2], anchor.to_array(), axis.to_array(), 0.0, lim)
             } else {
-                RevoluteJointBuilder::new(axis).local_anchor1(anchor).local_anchor2(anchor).into()
+                phys.hinge(bodies[b1], bodies[b2], anchor.to_array(), axis.to_array())
             };
-            let handle = phys.insert_impulse_joint(bodies[b1], bodies[b2], data);
             parts[pi].joint = Some(joints.len());
             joints.push(JointSim { part: pi, handle, drive, prismatic, axis, anchor, b1, b2, max_speed, max_force, range, target: 0.0 });
         }
@@ -557,13 +564,13 @@ impl VehicleSim {
         self.parts[part].nodes.iter().copied().filter(|&n| !self.nodes[n].input && ty.is_none_or(|t| self.nodes[n].ty == t)).collect()
     }
 
-    fn body_pose(&self, phys: &PhysicsWorld, b: usize) -> (Vector, Rotation, Vector, Vector) {
-        let rb = &phys.bodies[self.bodies[b]];
-        (rb.translation(), *rb.rotation(), rb.linvel(), rb.angvel())
+    fn body_pose(&self, phys: &swb_bullet::World, b: usize) -> (Vector, Rotation, Vector, Vector) {
+        let st = phys.state(self.bodies[b]);
+        (Vector::from(st.pos), Rotation::from_array(st.rot), Vector::from(st.linvel), Vector::from(st.angvel))
     }
 
     /// Logic tick, actuators and forces, before the physics step.
-    pub fn pre_step(&mut self, phys: &mut PhysicsWorld, cfg: &SimConfig) {
+    pub fn pre_step(&mut self, phys: &mut swb_bullet::World, cfg: &SimConfig) {
         let prm = &cfg.params;
         let mut next = self.vals.clone();
         let mut set = |next: &mut Vec<Value>, outs: &[usize], v: Value| {
@@ -727,47 +734,47 @@ impl VehicleSim {
             ps.value = (ps.value + (target - s2) / tau * DT).max(0.0);
         }
 
-        // Joint motors.
+        // Joint motors (Bullet hinge/slider motors; position targets become a velocity towards
+        // the target, as btHingeConstraint::setMotorTarget does).
         for j in &self.joints {
-            let Some(joint) = phys.impulse_joints.get_mut(j.handle, true) else { continue };
-            let axis = if j.prismatic { JointAxis::LinX } else { JointAxis::AngX };
-            let stiffness = j.max_force * 50.0;
-            let damping = j.max_force * 5.0;
-            match j.drive {
-                JointDrive::Position => {
-                    let range = if j.range > 0.0 { j.range * TAU } else { f32::INFINITY };
-                    let angle = (j.target * TAU).clamp(-range, range);
-                    joint.data.set_motor_position(axis, angle, stiffness, damping);
-                    joint.data.set_motor_max_force(axis, j.max_force * 10.0);
+            let max_speed = j.max_speed.max(0.01) * TAU;
+            let impulse = j.max_force * DT;
+            if j.prismatic {
+                let pos = phys.slider_position(j.handle);
+                match j.drive {
+                    JointDrive::Extension => {
+                        let lim = if j.range > 0.0 { j.range } else { 1.0 };
+                        let v = ((j.target.clamp(0.0, lim) - pos) / (DT * 4.0)).clamp(-j.max_speed, j.max_speed);
+                        phys.slider_motor(j.handle, true, v, j.max_force);
+                    }
+                    JointDrive::Spring => {
+                        let v = (-pos / (DT * 8.0)).clamp(-j.max_speed, j.max_speed);
+                        phys.slider_motor(j.handle, true, v, j.max_force);
+                    }
+                    _ => phys.slider_motor(j.handle, false, 0.0, 0.0),
                 }
-                JointDrive::Velocity => {
-                    joint.data.set_motor_velocity(axis, j.target * j.max_speed * TAU, 1.0);
-                    joint.data.set_motor_max_force(axis, j.max_force * 10.0);
+            } else {
+                match j.drive {
+                    JointDrive::Position => {
+                        let range = if j.range > 0.0 { j.range * TAU } else { f32::INFINITY };
+                        let target = (j.target * TAU).clamp(-range, range);
+                        let angle = phys.hinge_angle(j.handle);
+                        let v = ((target - angle) / (DT * 4.0)).clamp(-max_speed, max_speed);
+                        phys.hinge_motor(j.handle, true, v, impulse * 10.0);
+                    }
+                    JointDrive::Velocity => phys.hinge_motor(j.handle, true, j.target * max_speed, impulse * 10.0),
+                    _ => phys.hinge_motor(j.handle, false, 0.0, 0.0),
                 }
-                JointDrive::Extension => {
-                    joint.data.set_motor_position(axis, j.target.max(0.0), stiffness, damping);
-                    joint.data.set_motor_max_force(axis, j.max_force);
-                }
-                JointDrive::Spring => {
-                    joint.data.set_motor_position(axis, 0.0, j.max_force * 20.0, j.max_force * 2.0);
-                }
-                JointDrive::Free => {}
             }
         }
 
-        // Forces persist in Rapier until reset: clear, then thrust, drag and buoyancy.
-        for &h in &self.bodies {
-            let rb = &mut phys.bodies[h];
-            rb.reset_forces(true);
-            rb.reset_torques(true);
-        }
+        // Bullet clears forces after every step: thrust, drag and buoyancy are re-applied each tick.
         self.apply_environment(phys, cfg);
         self.tick += 1;
     }
 
-    fn apply_environment(&mut self, phys: &mut PhysicsWorld, cfg: &SimConfig) {
+    fn apply_environment(&mut self, phys: &mut swb_bullet::World, cfg: &SimConfig) {
         let prm = &cfg.params;
-        // Thrust is applied here (after the force reset) from the spool state computed above.
         for pi in 0..self.parts.len() {
             let ps = &self.parts[pi];
             if ps.beh != Behaviour::ForceEmitter {
@@ -777,31 +784,31 @@ impl VehicleSim {
             if thrust <= 0.0 {
                 continue;
             }
-            let rb = &phys.bodies[self.bodies[ps.body]];
-            let (t, q) = (rb.translation(), *rb.rotation());
+            let (t, q, _, _) = self.body_pose(phys, ps.body);
             let force = q * (ps.rot * Vector::Y) * thrust;
             let at = t + q * ps.origin;
-            phys.bodies[self.bodies[ps.body]].add_force_at_point(force, at, true);
+            phys.force(self.bodies[ps.body], force.to_array(), at.to_array());
         }
-        for (bi, &h) in self.bodies.iter().enumerate() {
+        for bi in 0..self.bodies.len() {
+            let h = self.bodies[bi];
             let n = self.body_voxels[bi].len();
             if n == 0 {
                 continue;
             }
-            let rb = &phys.bodies[h];
-            let (t, q, v) = (rb.translation(), *rb.rotation(), rb.linvel());
+            let (t, q, v, _) = self.body_pose(phys, bi);
+            let com = Vector::from(phys.com_world(h));
             let speed = v.length();
             let area = (n as f32).powf(2.0 / 3.0) * VOXEL * VOXEL;
-            let mut f_air = -v * speed * prm.air_drag * area;
-            if !f_air.is_finite() {
-                f_air = Vector::ZERO;
+            let f_air = -v * speed * prm.air_drag * area;
+            if f_air.is_finite() && speed > 0.0 {
+                phys.force(h, f_air.to_array(), com.to_array());
             }
-            let mut forces: Vec<(Vector, Vector)> = vec![];
             if let Some(sea) = cfg.water {
                 // Sample at most ~2000 voxels per body; scale forces accordingly.
                 let stride = (n / 2000).max(1);
                 let scale = stride as f32;
                 let vol = VOXEL * VOXEL * VOXEL * prm.buoyancy_fill;
+                let mut forces = vec![];
                 for c in self.body_voxels[bi].iter().step_by(stride) {
                     let p = t + q * *c;
                     let depth = sea - p.y;
@@ -810,21 +817,19 @@ impl VehicleSim {
                     }
                     let frac = ((depth + VOXEL / 2.0) / VOXEL).clamp(0.0, 1.0);
                     let up = Vector::Y * prm.water_density * prm.gravity * vol * frac * scale;
-                    let pv = rb.velocity_at_point(p);
+                    let pv = Vector::from(phys.velocity_at(h, p.to_array()));
                     let drag = -pv * prm.water_drag * frac * scale;
                     forces.push((up + drag, p));
                 }
-            }
-            let rb = &mut phys.bodies[h];
-            rb.add_force(f_air, true);
-            for (f, p) in forces {
-                rb.add_force_at_point(f, p, true);
+                for (f, p) in forces {
+                    phys.force(h, f.to_array(), p.to_array());
+                }
             }
         }
     }
 
     /// Sensors read the new physics state.
-    pub fn post_step(&mut self, phys: &PhysicsWorld, cfg: &SimConfig) {
+    pub fn post_step(&mut self, phys: &swb_bullet::World, cfg: &SimConfig) {
         let _ = cfg;
         let time = self.tick as f32 * DT;
         for pi in 0..self.parts.len() {
@@ -842,7 +847,7 @@ impl VehicleSim {
                     // Physics Z is mirrored: the part's game +z axis is physics -Z rotated.
                     let gz = [-gz[0], -gz[1], -gz[2]];
                     let pos = p2g(pos_p);
-                    let vel = p2g(phys.bodies[self.bodies[ps.body]].velocity_at_point(pos_p));
+                    let vel = p2g(Vector::from(phys.velocity_at(self.bodies[ps.body], pos_p.to_array())));
                     let wg = p2g(w);
                     let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
                     let outs = self.outputs(pi, None);
@@ -964,4 +969,56 @@ fn swbl_keys(nodes: &[(String, bool)]) -> Vec<String> {
         }
     }
     keys
+}
+
+/// Greedy merge of voxel cells (physics-space integer coordinates) into boxes: runs along x,
+/// grown along z, then y. Bullet compounds stay small even for large hulls.
+fn merge_boxes(cells: &std::collections::HashSet<[i32; 3]>) -> Vec<swb_bullet::BoxShape> {
+    let mut sorted: Vec<[i32; 3]> = cells.iter().copied().collect();
+    sorted.sort_by_key(|c| (c[1], c[2], c[0]));
+    let mut used = std::collections::HashSet::new();
+    let mut out = vec![];
+    for &c in &sorted {
+        if used.contains(&c) {
+            continue;
+        }
+        let free = |p: [i32; 3], used: &std::collections::HashSet<[i32; 3]>| cells.contains(&p) && !used.contains(&p);
+        let mut x1 = c[0];
+        while free([x1 + 1, c[1], c[2]], &used) {
+            x1 += 1;
+        }
+        let mut z1 = c[2];
+        'z: loop {
+            for x in c[0]..=x1 {
+                if !free([x, c[1], z1 + 1], &used) {
+                    break 'z;
+                }
+            }
+            z1 += 1;
+        }
+        let mut y1 = c[1];
+        'y: loop {
+            for x in c[0]..=x1 {
+                for z in c[2]..=z1 {
+                    if !free([x, y1 + 1, z], &used) {
+                        break 'y;
+                    }
+                }
+            }
+            y1 += 1;
+        }
+        for x in c[0]..=x1 {
+            for y in c[1]..=y1 {
+                for z in c[2]..=z1 {
+                    used.insert([x, y, z]);
+                }
+            }
+        }
+        let lo = Vector::new(c[0] as f32, c[1] as f32, c[2] as f32) * VOXEL;
+        let hi = Vector::new(x1 as f32, y1 as f32, z1 as f32) * VOXEL;
+        let center = (lo + hi) / 2.0;
+        let half = (hi - lo) / 2.0 + Vector::splat(VOXEL / 2.0);
+        out.push(swb_bullet::BoxShape { center: center.to_array(), half: half.to_array() });
+    }
+    out
 }

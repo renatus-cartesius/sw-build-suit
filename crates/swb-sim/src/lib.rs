@@ -1,5 +1,6 @@
-//! Simulation engine: vehicles as Rapier rigid bodies with joints, the game's logic, and part
-//! behaviours (controls, sensors, motors, force emitters), stepped at the game's 60 Hz.
+//! Simulation engine: vehicles as Bullet rigid bodies (the engine Stormworks uses) with joints,
+//! the game's logic, and part behaviours (controls, sensors, motors, force emitters), stepped at
+//! the game's 60 Hz.
 //!
 //! Frames: physics runs in a right-handed frame, `phys = (x, y, -z)` of the game's left-handed
 //! one (x east, y up, z north). Sensors report in game coordinates.
@@ -14,7 +15,7 @@ pub use world::{Frame, Params, SimConfig, World};
 pub const VOXEL: f32 = 0.25;
 pub const DT: f32 = 1.0 / 60.0;
 
-use rapier3d::prelude::Vector;
+pub use glam::{Mat3, Quat, Vec3 as Vector};
 
 /// Game-space vector (metres) to physics space.
 pub fn g2p(v: [f32; 3]) -> Vector {

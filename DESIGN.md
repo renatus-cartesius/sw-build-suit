@@ -16,8 +16,9 @@ exported XML (`swb build` → `out/`, `swb export` → the game's vehicle/microp
 | `swb-vehicle` | Typed vehicle and microcontroller model over `swb-xml`: bodies, components, rotations, properties, logic links, microprocessor graphs. Read/write without loss. |
 | `swbl` | The language: lexer, parser, name resolution, checks, compiler to `swb-vehicle`, and decompiler from XML to SWBL. |
 | `swb-logic` | Logic runtime: microcontroller graphs (component types in `docs/mc-components.md`), function-block expressions, Lua 5.3 (`mlua`, vendored) with the Stormworks API, deterministic 60 Hz ticks. |
-| `swb-physics` | Rigid bodies per vehicle body, joints (hinge, piston, pivots, bearings, connectors), contacts, buoyancy, aero/hydro drag from `game_constants`, part behaviours (engines, fans, props, wheels…). Built on Rapier. |
-| `swb-sim` | The world: vehicles + physics + logic + scenario inputs, stepping and recording. One engine for headless and 3D. |
+| `swb-bullet` | Bullet Physics 3.25 (the engine Stormworks links: `btDiscreteDynamicsWorld`, sequential-impulse solver, compound shapes, hinge/slider constraints), vendored and built from source, behind a C shim and a safe Rust API. |
+| `swb-sim` | The world on Bullet: one rigid body per vehicle body (merged voxel boxes, Bullet compound inertia), joints, logic, part behaviours (controls, sensors, motors, force emitters), drag, buoyancy. One engine for headless runs, the CLI and the 3D view. |
+| `swb-server` | REST + WebSocket API over simulation sessions, and the web UI (`swb serve`). |
 | `swb-test` | Scenario test runner: TOML/SWBL test files, assertions over recorded state, parallel runs, JUnit/JSON reports. |
 | `swb-viewer` | 3D simulator: the sim streams state over WebSocket to a three.js page; the page sends controls and interactions (spawn and drop objects, apply forces, pause/step). |
 | `swb-cli` | The `swb` binary: `catalog`, `build`, `decompile`, `check`, `sim`, `test`, `view`, `export`. |
@@ -50,3 +51,14 @@ published constants (`game_constants.xml`) and is calibrated against in-game tel
 - Attributes can repeat on one element (seat `value`); writers must not dedupe.
 - Microcontroller bridges: input = 2k, output = 2k+1 for k = bool 0, number 1, composite 2,
   video 3, audio 4.
+
+## Physics fidelity notes
+
+- Stormworks links Bullet (`btDiscreteDynamicsWorld`, `btSequentialImpulseConstraintSolver`,
+  `btCompoundShape`, `btHingeConstraint`, `btSliderConstraint`, `btGearConstraint`), so the
+  simulator uses Bullet itself.
+- Inertia: Bullet's compound inertia (from the bounding box) for bird1 is 4.9–5.5× the exact
+  value; the earlier log fit independently needed ~6×. The game evidently uses compound inertia.
+- With the airbase ground height (16.765 m), bird1 v2 stays in the game's 19–21 m band; still
+  open: the game sat 9 s on the ground before lifting off and flipped at ~42 s (fan model and
+  rotational damping need refitting against the logs on the new engine).

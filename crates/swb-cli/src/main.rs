@@ -65,6 +65,9 @@ enum Cmd {
         port: u16,
         #[arg(long)]
         water: Option<f32>,
+        /// Ground height (game y); `none` for no ground. O'Neill Airbase tarmac: 16.765
+        #[arg(long, default_value = "0")]
+        ground: String,
         #[arg(long)]
         paused: bool,
     },
@@ -240,12 +243,13 @@ fn main() -> Result<()> {
                 println!("  ({} HTTP requests from scripts)", w.vehicles[i].http_log.len());
             }
         }
-        Cmd::Serve { file, host, port, water, paused } => {
+        Cmd::Serve { file, host, port, water, ground, paused } => {
             let cat = load_catalog(&cli.catalog)?;
             let app = swb_server::App::new(cat);
             if let Some(f) = file {
                 let mut config = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&app.cat), ..Default::default() };
                 config.water = water;
+                config.ground = if ground == "none" { None } else { Some(ground.parse()?) };
                 let id = app.create(swb_server::session::SessionSpec { vehicle: f.to_string_lossy().to_string(), config: Some(config), paused })?;
                 println!("session {id}: {}", f.display());
             }

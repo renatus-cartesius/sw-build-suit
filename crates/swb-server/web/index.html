@@ -126,14 +126,13 @@ const api = async (method, path, body) => {
 
 // ---------------------------------------------------------------- scene
 const view = $("view");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+// Cheap rendering: no antialiasing, no shadows, no fog, 1:1 pixels, Lambert materials.
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+renderer.setPixelRatio(1);
 view.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 scene.background = new THREE.Color(dark ? 0x1b2129 : 0xcfdbe6);
-scene.fog = new THREE.Fog(scene.background, 120, 600);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 3000);
 camera.position.set(12, 9, 14);
 const orbit = new OrbitControls(camera, renderer.domElement);
@@ -141,9 +140,6 @@ orbit.enableDamping = true;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(30, 60, 20);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 });
 scene.add(sun, sun.target);
 
 let ground = null, water = null, grid = null;
@@ -151,15 +147,15 @@ function environment(g, w) {
   for (const o of [ground, water, grid]) if (o) scene.remove(o);
   ground = water = grid = null;
   if (g !== null && g !== undefined) {
-    ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshStandardMaterial({ color: dark ? 0x2c3239 : 0x9aa5ad }));
-    ground.rotation.x = -Math.PI / 2; ground.position.y = g; ground.receiveShadow = true;
+    ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ color: dark ? 0x2c3239 : 0x9aa5ad }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = g;
     grid = new THREE.GridHelper(400, 400, 0x5a6470, 0x48515b);
     grid.position.y = g + 0.01; grid.material.transparent = true; grid.material.opacity = 0.35;
     scene.add(ground, grid);
   }
   if (w !== null && w !== undefined) {
     water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000),
-      new THREE.MeshStandardMaterial({ color: 0x1f5f8b, transparent: true, opacity: 0.55, roughness: 0.2 }));
+      new THREE.MeshLambertMaterial({ color: 0x1f5f8b, transparent: true, opacity: 0.55 }));
     water.rotation.x = -Math.PI / 2; water.position.y = w;
     scene.add(water);
   }
@@ -176,7 +172,7 @@ function buildVehicles(geo) {
     for (const b of veh.bodies) {
       const g = new THREE.Group();
       if (b.voxels.length) {
-        const mat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.05 });
+        const mat = new THREE.MeshLambertMaterial();
         const mesh = new THREE.InstancedMesh(box, mat, b.voxels.length);
         const m = new THREE.Matrix4(), c = new THREE.Color();
         b.voxels.forEach((p, i) => {
@@ -185,7 +181,6 @@ function buildVehicles(geo) {
           const [r, gg, bb] = b.colors[i];
           mesh.setColorAt(i, c.setRGB(r / 255, gg / 255, bb / 255, THREE.SRGBColorSpace));
         });
-        mesh.castShadow = mesh.receiveShadow = true;
         g.add(mesh);
       }
       scene.add(g);
@@ -199,8 +194,7 @@ function syncObjects(objs) {
   while (objectMeshes.length < objs.length) {
     const o = objs[objectMeshes.length];
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.half[0] * 2, o.half[1] * 2, o.half[2] * 2),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(o.color[0] / 255, o.color[1] / 255, o.color[2] / 255) }));
-    mesh.castShadow = mesh.receiveShadow = true;
+      new THREE.MeshLambertMaterial({ color: new THREE.Color(o.color[0] / 255, o.color[1] / 255, o.color[2] / 255) }));
     scene.add(mesh);
     objectMeshes.push(mesh);
   }

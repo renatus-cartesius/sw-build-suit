@@ -20,6 +20,7 @@ swbl = { path = "crates/swbl" }
 swb-logic = { path = "crates/swb-logic" }
 swb-sim = { path = "crates/swb-sim" }
 swb-server = { path = "crates/swb-server" }
+swb-bullet = { path = "crates/swb-bullet" }
 
 [profile.release]
 debug = 1
