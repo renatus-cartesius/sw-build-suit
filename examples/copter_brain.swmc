@@ -1,0 +1,24 @@
+// SWBL draft: a microcontroller. Ports, properties, a Lua script, and gates written as expressions.
+
+microcontroller "Copter Brain" (5 x 2) {
+    in composite phys    at (1, 0)
+    in number    alt     at (2, 0)
+    in number    set_alt at (3, 0)
+    for i in 1..4 {
+        out number m[i] at (4 - i, 1)       // m1 at (3,1) … m4 at (0,1)
+    }
+
+    property number kd_att = 3.0
+    property number kd_alt = 0.25
+
+    // The physics sensor composite is the base signal (channels 1-14);
+    // the other inputs are written onto channels 18 and 19.
+    script = lua file "../copter_v3.lua" {
+        input phys
+        input set_alt -> 18
+        input alt     -> 19
+    }
+
+    // Gates as expressions: each becomes one function block, laid out automatically.
+    for i in 1..4 { m[i] = clamp(script.out[i] * 0.14, 0, 1) }
+}

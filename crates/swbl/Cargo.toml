@@ -1,0 +1,11 @@
+[package]
+name = "swbl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+swb-catalog.workspace = true
+swb-vehicle.workspace = true
+swb-xml.workspace = true
+anyhow.workspace = true

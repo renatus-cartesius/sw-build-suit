@@ -1,0 +1,41 @@
+// A quadcopter like bird1, in SWBL: about 40 lines instead of 239 hand-placed parts.
+//
+// Coordinates are voxels (1 voxel = 0.25 m), x east, y up, z north, as in the editor.
+// Orientation: `facing` = where the part's front (+z) points, `up` = where its top (+y) points.
+
+import "copter_brain.swmc" as brain_chip
+
+vehicle "quad_demo" {
+    paint default = #C2C3C7
+
+    // Frame: a plus-shaped beam of blocks.
+    fill block from (-11, 0, 0) to (11, 0, 0)
+    fill block from (0, 0, -11) to (0, 0, -1)
+    fill block from (0, 0, 1) to (0, 0, 11)
+
+    bat   = battery_large at (0, 3, 0)
+    seat  = seat at (0, 2, 5) facing +z
+    lever = button_throttle_lever at (2, 1, 5) {
+        min_lever_value = 0
+        max_lever_value = 300
+        starting_lever_value = 30
+        custom_name = "Target altitude"
+    }
+    sens  = physics_sensor at (0, 1, -4)
+    alt   = altimeter at (1, 1, -4)
+
+    // One arm per direction. The fan faces the centre, so its RPS node (on the rim)
+    // touches the motor's RPS node: power connects by touching, not by wires.
+    for (i, dir) in [(1, +x), (2, +z), (3, -x), (4, -z)] {
+        fan[i]   = fan_large    at dir * 18 + (0, 1, 0) facing -dir paint #454545
+        motor[i] = motor_medium at dir * 13 + (0, 1, 0) up -dir facing +y
+        wire motor[i].rps -> fan[i].rps
+        wire bat.electric -> motor[i].electric
+    }
+
+    brain = microcontroller brain_chip at (-2, 1, -7)
+    wire sens.composite -> brain.phys
+    wire alt.altitude   -> brain.alt
+    wire lever.throttle -> brain.set_alt
+    for i in 1..4 { wire brain.m[i] -> motor[i].throttle }
+}
