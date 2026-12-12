@@ -1491,6 +1491,7 @@ dependencies = [
  "serde",
  "serde_json",
  "swb-catalog",
+ "swb-logic",
  "swb-sim",
  "swb-store",
  "swb-vehicle",
