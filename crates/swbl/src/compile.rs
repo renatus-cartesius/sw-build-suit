@@ -453,6 +453,15 @@ impl<'a> VehicleCompiler<'a> {
 
     fn part(&mut self, id: &str, span: Span) -> PResult<()> {
         match self.cat.part(id) {
+            Some(p) if p.deprecated() => {
+                let msg = format!("`{id}` ({}) is deprecated in the game: it is no longer in the editor and may stop working", p.title);
+                if !self.warnings.iter().any(|w| w.msg == msg) {
+                    let mut d = Diag::new(&self.src, span, msg);
+                    d.warning = true;
+                    self.warnings.push(d);
+                }
+                Ok(())
+            }
             Some(_) => Ok(()),
             None if self.allow_unknown => {
                 let mut d = Diag::new(&self.src, span, format!("unknown part `{id}` placed as a 1-voxel part without nodes"));

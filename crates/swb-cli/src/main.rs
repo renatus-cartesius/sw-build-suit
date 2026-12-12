@@ -594,13 +594,13 @@ fn main() -> Result<()> {
             CatalogCmd::Search { query } => {
                 let c = load_catalog(&cli.catalog)?;
                 for p in c.search(&query) {
-                    println!("{:32} {}", p.id, p.title);
+                    println!("{:32} {}{}", p.id, p.title, if p.deprecated() { "  (deprecated)" } else { "" });
                 }
             }
             CatalogCmd::Show { id } => {
                 let c = load_catalog(&cli.catalog)?;
                 let p = c.part(&id).ok_or_else(|| anyhow::anyhow!("no part `{id}`"))?;
-                println!("{} — {}\n  {}", p.id, p.title, p.short_description);
+                println!("{} — {}{}\n  {}", p.id, p.title, if p.deprecated() { " (deprecated: not in the editor)" } else { "" }, p.short_description);
                 println!("  mass {}  voxels {}  bounds {:?}..{:?}", p.mass, p.voxels.len(), p.voxel_min, p.voxel_max);
                 if let Some(ch) = &p.child {
                     println!("  child part {} at {:?}", ch.part, ch.voxel_location);

@@ -186,8 +186,9 @@ fn compile_src(
                 let env = eval::Env::new();
                 let w = eval::num(&src, &env, width)?;
                 let l = eval::num(&src, &env, length)?;
-                if !(1.0..=8.0).contains(&w) || !(1.0..=8.0).contains(&l) {
-                    return Err(Diag::new(&src, width.span, "microcontroller size is 1..8 x 1..8"));
+                if !(1.0..=6.0).contains(&w) || !(1.0..=6.0).contains(&l) {
+                    // The game cuts a larger chip down to 6 x 6 and loses the ports beyond it.
+                    return Err(Diag::new(&src, width.span, "microcontroller size is 1..6 x 1..6 (the game cuts larger chips to 6 x 6)"));
                 }
                 let mc = mcc::McCompiler::new(src.clone(), dir, t, name, w as i32, l as i32).compile(body)?;
                 let key = alias.map(|a| a.to_string()).unwrap_or_else(|| compile::node_key(name));

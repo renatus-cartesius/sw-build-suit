@@ -158,6 +158,17 @@ fn comps_el(name: &str, cs: &[McComp]) -> Element {
     e
 }
 
+/// `<cN …>` copies of the components' objects, numbered in order.
+fn states_el(name: &str, cs: &[McComp]) -> Element {
+    let mut e = Element::new(name);
+    for (i, c) in cs.iter().enumerate() {
+        let mut o = c.object.clone();
+        o.name = format!("c{i}");
+        e.push(o);
+    }
+    e
+}
+
 impl Microcontroller {
     pub fn new(name: &str, width: i32, length: i32) -> Self {
         let mut data = Element::new("data");
@@ -272,9 +283,18 @@ impl Microcontroller {
         e
     }
 
-    /// Standalone file text.
+    /// Standalone file text, as the game saves `data/microprocessors/*.xml`: root
+    /// `<microprocessor>`, and the group followed by copies of every component's object
+    /// (`<component_states>`, `<component_bridge_states>`, `<group_states>`).
     pub fn to_xml(&self) -> String {
-        swb_xml::Document::new(self.to_element()).to_string()
+        let mut e = self.to_element();
+        e.name = "microprocessor".into();
+        if let Some(g) = e.child_mut("group") {
+            g.push(states_el("component_states", &self.components));
+            g.push(states_el("component_bridge_states", &self.bridges));
+            g.push(Element::new("group_states"));
+        }
+        swb_xml::Document::new(e).to_string()
     }
 
     pub fn component(&self, id: i64) -> Option<&McComp> {

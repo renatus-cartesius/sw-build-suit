@@ -1,8 +1,9 @@
 # Drivetrain facts (pipes, gearboxes, wheels)
 
-Found while building a 4WD car; see `swb inspect --pipes` and `crates/swbl/examples/pipestat.rs`.
+What is known, and how sure. The first 4WD car built with the suite (`jeep`) failed in game; the
+lessons from it are at the end.
 
-## Pipes carry power and fluid
+## Pipes carry power and fluid (sure)
 
 `trans_*` parts (Pipe Straight, Angle, T, Cross, Omni, and the enclosed variants) have no logic
 nodes. Their surfaces have `trans_type = 1`; part nodes on surfaces are typed by the part:
@@ -12,9 +13,26 @@ network should not join both kinds. Power and fluid travel by touching surfaces,
 links (the game ignores power/fluid links; a few files still contain them).
 
 The SWBL compiler accepts `wire a.rps -> b.rps` when the two nodes touch or share a pipe
-network, and warns otherwise.
+network, and warns otherwise. `swb inspect --pipes` lists every network and its ends.
 
-## Gear ratio indices
+**Treat an unconnected end as a real fault.** The jeep's gearboxes 3–5 were reported unconnected
+and were: in game those gears did nothing.
+
+## Deprecated parts (sure)
+
+Bit `0x20000000` of a definition's `flags` marks parts the game no longer offers in the editor:
+`torque_gearbox`, `torque_gearbox_2`, `turbine`, `gate_torque_add`, `gate_torque_multimeter`,
+old radars and receivers, the rotors, winches, `water_hose`, `fluid_filter`, and a few more
+(`swb catalog search` marks them). The compiler warns when one is used. Build new drivetrains
+from the modular engine parts (`modular_engine_*`: crankshaft, cylinders, flywheel, clutch,
+gearbox, starter), as the game's current `preset_tractor` and `preset_engines` do. The old
+fixed engines (`aircraft_engine` = Medium Engine…) are not flagged but have little torque at low
+RPS: the jeep stalled whenever a gear was engaged.
+
+Look at the current presets (`game-data/.../preset_vehicles_advanced/`), not mission vehicles,
+for reference layouts: many mission vehicles predate the modular engines.
+
+## Gear ratio indices (likely)
 
 `torque_gearbox_2` and `torque_clutch` store `gear_ratio_1` / `gear_ratio_2` as an index into
 the game's list (read from the order the executable builds its two dropdowns):
@@ -23,20 +41,41 @@ the game's list (read from the order the executable builds its two dropdowns):
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ratio | 1:-1 | 1:1 | 6:5 | 3:2 | 9:5 | 2:1 | 5:2 | 3:1 |
 
-A new gearbox has 7 / 1 (3:1 and 1:1); the tutorial tractor uses 9:5 / 1:-1 for reverse.
+Which way a ratio reduces, and which ratio the gear switch selects, is not verified in game.
 
-## Where the catalog geometry is not the game's
+## Wheels (open)
 
-Across the game's own vehicles, pipe-to-pipe joints follow the catalog surfaces (column-major
-rotation; row-major is far worse). Some part nodes do not:
+- Advanced wheels (`wheel_advanced_*`, `wheel_tank_*`, behaviour class 41) list only a few
+  solid voxels (the mount); their other voxels (flag 2) do not mark the tyre's space: parts of
+  the game's own vehicles sit in them.
+- The tyre mesh (`component_wheel_5_m.mesh`) is a disc of radius 0.6 m around the mesh's y axis.
+- The game's `preset_tractor` mounts both wheels of an axle with the same (identity) rotation at
+  x = ±1, under the body. The jeep used one rotation (`facing -y up -x`) on both sides at x = ±4,
+  and the wheels at x = +4 did not appear in game.
+- Until wheel placement is verified (with meshes in the 3D view and an in-game probe), copy the
+  rotation and the mount (what the wheel hangs under) from the current `preset_tractor` exactly,
+  and check each side in game.
 
-- Advanced wheels take power on the sides of their hub: in the tutorial tractor both wheels of
-  an axle have the same rotation and are fed from a pipe between them, so one of them is fed
-  on the side opposite to its catalog face.
-- Gearboxes chained in the tractor sit 3 voxels apart with an empty voxel between them, and
-  gearbox A shares a voxel with the engine's output; their real footprint differs from the
-  editor voxels in the definition.
+## Coordinates (likely)
 
-So `swb inspect --pipes` reports such ends as unconnected even in working vehicles. Safe way to
-build a drivetrain: reuse the relative placement of a working game vehicle and change it only
-by translation and by adding straight pipes (as `jeep` does with the tractor's layout).
+Seated facing +z with +y up, +x is the driver's **left** (the jeep's "missing left wheels" were
+the ones at x = +4).
+
+## Microcontrollers (sure)
+
+A microcontroller is at most 6 x 6. The game cuts a larger one down to 6 x 6, and ports beyond it
+become inactive (the jeep's 7 x 4 chip lost `start` and `starter`). The compiler rejects larger
+chips. Standalone chip files (`data/microprocessors/*.xml`) have the root `<microprocessor>` and
+copies of every component after the group (`component_states`, `component_bridge_states`,
+`group_states`); the build writes them that way.
+
+## Lessons from the jeep
+
+1. Don't explain away checker warnings as "catalog geometry differs from the game": every one
+   the jeep had was a real fault (unconnected gearboxes, wheels in the body). `allow overlaps` is
+   for copying a game vehicle's known overlaps, not for silencing new ones.
+2. Use current parts and a current preset as the reference.
+3. Old engines need a fair throttle while cranking (0.08 was not enough to start the Medium
+   Engine); give the starter a throttle of its own.
+4. Simulate what the simulator can (logic, Lua, signals), and list exactly what must be checked in
+   game, since engines and wheels are not simulated yet.

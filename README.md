@@ -136,7 +136,9 @@ Coordinates are voxels (0.25 m), x east, y up, z north. Parts are catalog ids (`
 are short names); `facing`/`up` orient them; `{ ... }` sets editor properties; `on pivot { ... }`
 places parts on a multi-body part's moving side; nodes are named after their labels
 (`seat.axis_1`, `altimeter.altitude`). The compiler checks overlaps, node names, wire types and
-directions, and reports errors with the source line. Full examples: [examples/](examples/).
+directions, power and fluid paths through pipes, and microcontroller size (at most 6 x 6, as in
+the game); it warns about parts the game has deprecated, and reports errors with the source line.
+Drivetrain notes (pipes, deprecated parts, wheels): [docs/drivetrain.md](docs/drivetrain.md). Full examples: [examples/](examples/).
 
 Every vehicle the game ships decompiles to SWBL and compiles back to the same parts, properties,
 bodies and links (`crates/swbl/tests/roundtrip.rs`).

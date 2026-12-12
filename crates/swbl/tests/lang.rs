@@ -195,3 +195,23 @@ fn microcontroller_ports_and_expressions() {
     let e = err(r#"microcontroller "m" (2 x 1) { out number b at (0, 0) }"#);
     assert!(e.contains("never assigned"), "{e}");
 }
+
+#[test]
+fn chips_are_at_most_6_by_6() {
+    need_catalog!();
+    assert!(err(r#"microcontroller "m" (7 x 4) { in number a at (6, 0) }"#).contains("1..6 x 1..6"));
+    let o = compile(r#"microcontroller "m" (6 x 6) { in number a at (5, 5) }"#).unwrap();
+    // Standalone files are written the way the game saves them.
+    let xml = o.microcontrollers[0].1.to_xml();
+    assert!(xml.contains("<microprocessor ") && xml.contains("<component_bridge_states>"), "{xml}");
+    let back = swb_vehicle::Microcontroller::parse(&xml).unwrap();
+    assert_eq!(back.nodes.len(), 1);
+}
+
+#[test]
+fn deprecated_parts_warn_once() {
+    need_catalog!();
+    let o = compile(r#"vehicle "t" { torque_gearbox_2 at (0, 0, 0)  torque_gearbox_2 at (3, 0, 0)  block at (6, 0, 0) }"#).unwrap();
+    let w: Vec<String> = o.warnings.iter().map(|w| w.to_string()).filter(|w| w.contains("deprecated")).collect();
+    assert_eq!(w.len(), 1, "{w:?}");
+}

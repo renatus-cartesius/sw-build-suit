@@ -193,7 +193,14 @@ pub struct PropSpec {
     pub seen: u32,
 }
 
+/// `flags` bit of parts the game marks as deprecated: hidden from the editor's inventory, kept
+/// only so old vehicles still load (old gearboxes, radars, rotors, turbines, winches…).
+pub const FLAG_DEPRECATED: i64 = 0x2000_0000;
+
 impl Part {
+    pub fn deprecated(&self) -> bool {
+        self.flags & FLAG_DEPRECATED != 0
+    }
     pub fn param(&self, name: &str) -> Option<f64> {
         self.attrs.get(name).and_then(|v| v.parse().ok())
     }

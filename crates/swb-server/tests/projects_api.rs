@@ -158,7 +158,7 @@ async fn check_build_cache_export_run() {
 
     let (s, _, b) = call(&a, Request::get("/api/projects/b/builds/latest/files/microprocessors/Brain.xml").body(Body::empty()).unwrap()).await;
     assert_eq!(s, StatusCode::OK);
-    assert!(String::from_utf8_lossy(&b).contains("microprocessor_definition"));
+    assert!(String::from_utf8_lossy(&b).contains("<microprocessor "));
     let (s, h, b) = call(&a, Request::get("/api/projects/b/builds/latest/archive?format=tar.gz").body(Body::empty()).unwrap()).await;
     assert_eq!(s, StatusCode::OK);
     assert!(h.get(header::CONTENT_DISPOSITION).unwrap().to_str().unwrap().contains("b-build"));
