@@ -28,7 +28,13 @@ swb build --remote examples/jeep  # game XML in out/; or download the build arch
 | 4 | handbrake (on at spawn) |
 | 5 | lights |
 
-Before driving, fill the fuel tank with diesel and the cooling loop with water at the workbench.
+**Fuel**: the Fluid Port named "Fuel" on the left flank, just behind the front wheel, is the
+filler: connect a fuel station's hose there (or fill at the workbench). It joins the tank and
+the engine's fuel manifold in one pipe network. Fill the cooling loop with water at the
+workbench.
+
+**Tools**: equipment racks in the cargo bed hold a fire extinguisher, first aid kit,
+flashlight, rope and welding torch; they are powered from the battery, so electric tools charge.
 
 ## Controller
 
