@@ -115,6 +115,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+addEventListener("unhandledrejection", (e) => console.error("unhandled:", e.reason));
 const $ = (id) => document.getElementById(id);
 const api = async (method, path, body) => {
   const r = await fetch(path, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -435,8 +436,8 @@ $("load").onclick = async () => {
   const list = await refreshSessions();
   const saved = localStorage.getItem("swb.session");
   const pick = list.find((s) => s.id === saved) || list[list.length - 1];
-  if (pick) attach(pick.id);
-})();
+  if (pick) attach(pick.id).catch((e) => { console.error(e); log([`cannot open ${pick.id}: ${e.stack || e}`], true); });
+})().catch((e) => log([String(e.stack || e)], true));
 </script>
 </body>
 </html>
