@@ -1,0 +1,11 @@
+[package]
+name = "swb-catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+swb-xml.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
