@@ -145,6 +145,10 @@ pub(crate) struct Wheel {
     pub out: Vector,
     pub radius: f32,
     pub travel: f32,
+    /// Suspension stiffness and damping relative to the part's defaults (`stiffness_factor`
+    /// 0.17, `damping_factor` 0.01 for the suspension wheels).
+    pub stiffness: f32,
+    pub damping: f32,
     pub steers: bool,
     /// Mirrored wheel (`t="2"`, the game's right-hand wheels): turns right for +1 steering, a
     /// plain one left (as in game).
@@ -352,6 +356,14 @@ impl Drivetrain {
                     out: axle,
                     radius,
                     travel,
+                    stiffness: {
+                        let d = p.props.get("stiffness_factor").and_then(|s| s.default.as_deref()).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.17);
+                        c.prop("stiffness_factor").and_then(|s| s.parse::<f32>().ok()).map(|x| (x / d).max(0.1)).unwrap_or(1.0)
+                    },
+                    damping: {
+                        let d = p.props.get("damping_factor").and_then(|s| s.default.as_deref()).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.01);
+                        c.prop("damping_factor").and_then(|s| s.parse::<f32>().ok()).map(|x| ((x + 0.1) / (d + 0.1)).max(0.1)).unwrap_or(1.0)
+                    },
                     steers: true,
                     mirror: c.c_attrs.iter().any(|(k, v)| k == "t" && v == "2"),
                     omega: 0.0,
@@ -510,8 +522,8 @@ impl Drivetrain {
             w.contact = true;
             let mass = phys.mass(bodies[w.body]);
             let share = mass / 4.0;
-            let k_s = share * 10.0 / (prm.sag * w.travel).max(0.01);
-            let c_s = 2.0 * prm.damping_ratio * (k_s * share).sqrt();
+            let k_s = share * 10.0 / (prm.sag * w.travel).max(0.01) * w.stiffness;
+            let c_s = 2.0 * prm.damping_ratio * (k_s * share).sqrt() * w.damping;
             let bottom = if comp > w.travel { (comp - w.travel) * k_s * 3.0 } else { 0.0 };
             let n = (k_s * comp + c_s * rate + bottom).max(0.0);
             w.load = n;

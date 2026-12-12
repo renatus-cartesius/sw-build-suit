@@ -221,10 +221,10 @@ vehicle "Jeep" {
     // Wheels: not rotated; front ones steer.
     // Facing +z, +x is the right. Right-hand wheels are mirrored (`c_t = 2`, as the game's editor
     // saves them): their steering input works the other way round.
-    wheel_fl = wheel_advanced_5_sus at (-4, -4, 8) paint #454545 { wheel_size = 2  tire_type = 0 }
-    wheel_fr = wheel_advanced_5_sus at (4, -4, 8) paint #454545 { wheel_size = 2  tire_type = 0  c_t = 2 }
-    wheel_rl = wheel_advanced_5_sus at (-4, -4, -10) paint #454545 { wheel_size = 2  tire_type = 0 }
-    wheel_rr = wheel_advanced_5_sus at (4, -4, -10) paint #454545 { wheel_size = 2  tire_type = 0  c_t = 2 }
+    wheel_fl = wheel_advanced_5_sus at (-4, -4, 8) paint #454545 { wheel_size = 2  tire_type = 0  stiffness_factor = 0.3 }
+    wheel_fr = wheel_advanced_5_sus at (4, -4, 8) paint #454545 { wheel_size = 2  tire_type = 0  stiffness_factor = 0.3  c_t = 2 }
+    wheel_rl = wheel_advanced_5_sus at (-4, -4, -10) paint #454545 { wheel_size = 2  tire_type = 0  stiffness_factor = 0.3 }
+    wheel_rr = wheel_advanced_5_sus at (4, -4, -10) paint #454545 { wheel_size = 2  tire_type = 0  stiffness_factor = 0.3  c_t = 2 }
 
     // ------------------------------------------------------------------ controls
     wire seat.axis_1   -> ctl.steer

@@ -66,7 +66,7 @@ function onTick()
     local out = speed / (6.2832 * prop("Wheel radius", 0.58)) * RATIO[gear]
     local e, d = rps - (launch + (launch - idle) * pedal), (rps - last_rps) * 60
     last_rps = rps
-    if brake > 0 or shifting > 0 or gear == 0 or not running then
+    if brake > 0 or shifting > 0 or gear == 0 or not running or (pedal < 0.05 and out < launch) then
         ci = math.max(0, ci - 0.1)
         clutch = math.min(clutch, ci)
     elseif rps - out < 1 and out > idle then

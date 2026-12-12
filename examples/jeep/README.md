@@ -9,7 +9,7 @@ warnings; nine scenario tests pass in the simulator (`swb test`).
 | `src/jeep.swbl` | vehicle: body, cabin, engine, gearboxes, shaft, wheels, wiring |
 | `mc/drivetrain.swmc` | controller microcontroller (6 x 5): ports and tunable properties |
 | `lua/drivetrain.lua` | controller logic (under the game's 4096-character limit) |
-| `tests/*.toml` | scenario tests: start, idle, rev limit, gears, brakes, reverse, steering, lights, smooth clutch, instruments |
+| `tests/*.toml` | scenario tests: start, idle, rev limit, gears, brakes, reverse, steering, lights, smooth clutch, instruments, coasting without the pedal |
 
 ```sh
 swb test examples/jeep            # run the tests locally (-v: every value, --trace: time series)
@@ -46,7 +46,9 @@ flashlight, rope and welding torch; they are powered from the battery, so electr
   (up to 1.6 × that with the pedal floored; the throttle is held back so the engine does not
   race), and the P term lets go at once when the engine sags. Once the road speed (linear speed
   sensor) turns the gearbox at engine speed it ramps fully closed at "Clutch rate" per second.
-  It opens while braking, shifting (1/3 s) and in neutral, and at once below 90 % of idle.
+  It opens while braking, shifting (1/3 s), in neutral, with the pedal released at low speed
+  (gearbox slower than "Launch RPS": the jeep does not drive on by itself), and at once below
+  90 % of idle. Released at speed it stays closed (engine braking) until the speed drops.
   Tune with "Clutch P/I/D" if it grabs or slips too long in game.
 - **Throttle** opens over 0.5 s at most; the idle governor only integrates while the engine runs
   (no overshoot after starting).
@@ -101,7 +103,8 @@ Chip properties (the microcontroller's settings in game):
 - **Wheels**: written without a rotation (`r`), as the game saves upright wheels; the
   right-hand ones (+x) are mirrored (`c_t = 2`, the game's `t="2"`), and a mirrored wheel's
   steering works the other way round, hence two steering signals. `wheel_size = 2` as in the
-  in-game fix; the front ones steer.
+  in-game fix; suspension `stiffness_factor = 0.3` (the game's default is 0.17); the front ones
+  steer.
 - **Engine blocks without a rotation**: the copied engine's left cylinders, lower-left
   manifolds and the exhaust elbow have no `r` in `preset_engines` (`rot default` in the source);
   an explicit identity rotation turns them inside out in game.

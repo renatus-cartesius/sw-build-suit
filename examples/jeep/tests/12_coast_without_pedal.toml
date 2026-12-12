@@ -1,0 +1,22 @@
+name = "Releasing the pedal at low speed opens the clutch"
+description = "Without the pedal the jeep does not drive on by itself at low speed; the engine keeps idling."
+
+[[step]]
+press = ["driver.hotkey_3"]
+run = 4
+[[step]]
+press = ["driver.hotkey_4"]
+run = 0.5
+[[step]]
+note = "pull away gently in 1st"
+press = ["driver.hotkey_1"]
+set = { "driver.axis_2" = 0.4 }
+run = 3
+expect = ["vehicle.kmh > 3"]
+
+[[step]]
+note = "pedal released"
+set = { "driver.axis_2" = 0 }
+run = 8
+expect = ["jeep_drivetrain.clutch == 0", "jeep_drivetrain.running == 1", "vehicle.kmh < 6"]
+always = ["engine_1.rps > 3.5"]
