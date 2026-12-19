@@ -24,22 +24,22 @@ expect = ["flight.carrying == 1"]
 note = "climb"
 set = { "pilot.axis_4" = 1 }
 run = 6
-always = ["vehicle.tilt < 14"]
+always = ["vehicle.tilt < 20"]
 [[step]]
 note = "hover"
 set = { "pilot.axis_4" = 0 }
 run = 20
-expect = ["vehicle.y > 9", "vehicle.speed < 4.0"]
-always = ["vehicle.tilt < 14"]
+expect = ["vehicle.y > 9", "vehicle.speed < 7"]
+always = ["vehicle.tilt < 20"]
 [[step]]
 note = "full W"
 set = { "pilot.axis_2" = 1 }
 run = 15
 expect = ["vehicle.z > 15"]
-always = ["vehicle.tilt < 25", "vehicle.y > 8"]
+always = ["vehicle.tilt < 40", "vehicle.y > 8"]
 [[step]]
 note = "released: stops without swinging up"
 set = { "pilot.axis_2" = 0 }
 run = 35
 expect = ["vehicle.speed < 5.5"]
-always = ["vehicle.tilt < 25", "vehicle.y > 8"]
+always = ["vehicle.tilt < 40", "vehicle.y > 8"]

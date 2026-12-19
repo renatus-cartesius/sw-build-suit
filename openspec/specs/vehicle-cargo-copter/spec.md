@@ -30,15 +30,14 @@ climb rate and the left/right arrows the turn rate.
 - **WHEN** D is held in a hover
 - **THEN** it flies to the right (test 06)
 
-### Requirement: Thrust vectoring
-Each motor and propeller SHALL sit on an electric Velocity Pivot whose axis runs along x, so the
-propeller tilts fore and aft with its thrust line through the pivot axis. The mixer SHALL close
-each pivot's angle loop on its Current Rotation (speed = "Vector gain" × error wrapped to ±0.5 turn, within ±1; gear ratio 4, gain 10: a quarter of the first loop gain, after the ninth log showed the propellers swinging) and
-hold the target at 0 when landed. Robotic Pivots (Power) SHALL NOT be used: without an RPS shaft
-they hang limp (eighth flight log: the rear propellers stalled, the copter flipped nose up). The mixer SHALL make "Vector
-share" of the forward tilt target by a common propeller tilt and turn the copter by opposite
-tilts left and right ("Yaw vector"), within "Max vector"; pitch and roll moments come from
-differential collective.
+### Requirement: Fixed propellers and yaw fans
+The four propellers and their motors SHALL be on the main body, with no joint: the copter moves
+forward and sideways by tilting the whole frame, pitch and roll moments from differential
+collective. Two builds with the propellers on pivots (Robotic Pivots, then Velocity Pivots for
+thrust vectoring) lifted only at the front in game and flipped nose up (eighth and eleventh
+flight logs). Four Small Ducted Fans on Small Electric Motors at the nose and tail, blowing
+sideways, SHALL turn it: the right-turn pair (nose right, tail left) at "Yaw fan bias" + u, the
+left-turn pair at bias − u, u = yaw command × "Yaw fan gain" × "Yaw fan sign"; all off when landed.
 
 The loops SHALL work in thrust units (1 ≈ 24 kN per propeller) and the mixer SHALL map them to
 collectives by "Collective scale" (0.35: the game's propellers give about 70 kN at full
@@ -46,7 +45,12 @@ collective), so one number calibrates the copter.
 
 #### Scenario: Forward flight
 - **WHEN** W is held in flight
-- **THEN** the propellers tilt forward and the copter flies at cruise speed (test 04)
+- **THEN** the frame tilts nose down and the copter flies at cruise speed (test 04)
+
+#### Scenario: Turn
+- **WHEN** the right arrow is held in a hover
+- **THEN** the yaw fans turn it right and, released, it settles on the new heading without a yaw
+  pendulum (tests 07, 18, 19)
 
 ### Requirement: Ground drive on the wheels
 The four wheels SHALL be fixed (no joints). Landed, the copter SHALL drive like a car: a Small

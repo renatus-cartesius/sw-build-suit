@@ -1,9 +1,9 @@
-// Propeller mixer and fast tilt loop: the flight chip's lift, tilt targets and yaw command, the
-// sensor chip's tilt and rates and the vector pivots' angles in; four propeller collectives,
-// four thrust-vector servo targets and the propeller motors' throttle out. The logic (PD on
-// tilt, lead filter, mix, vectoring) is in lua/mixer.lua.
+// Propeller mixer and fast tilt loop: the flight chip's lift, tilt targets and yaw command and
+// the sensor chip's tilt and rates in; four propeller collectives, the propeller motors' throttle
+// and the two yaw fan pairs' throttles out. The logic (PD on tilt, lead filter, mix) is in
+// lua/mixer.lua.
 
-microcontroller "Mixer" (6 x 5) {
+microcontroller "Mixer" (6 x 3) {
     in number lift      at (0, 0)
     in number tilt_a    at (1, 0)
     in number tilt_b    at (2, 0)
@@ -13,44 +13,30 @@ microcontroller "Mixer" (6 x 5) {
     in number b         at (0, 1)
     in number da        at (1, 1)
     in number db        at (2, 1)
-    in number r_lf      at (3, 1)
-    in number r_rf      at (4, 1)
-    in number r_lr      at (5, 1)
-    in number r_rr      at (0, 2)
 
-    out number c_lf  at (0, 4)
-    out number c_rf  at (1, 4)
-    out number c_lr  at (2, 4)
-    out number c_rr  at (3, 4)
-    out number v_lf  at (4, 4)
-    out number v_rf  at (5, 4)
-    out number v_lr  at (0, 3)
-    out number v_rr  at (1, 3)
-    out number motor at (2, 3)
-    out number vec_l at (3, 3)
-    out number vec_r at (4, 3)
+    out number c_lf  at (0, 2)
+    out number c_rf  at (1, 2)
+    out number c_lr  at (2, 2)
+    out number c_rr  at (3, 2)
+    out number motor at (4, 2)
+    out number yaw_r at (5, 2)
+    out number yaw_l at (5, 1)
 
     // Tunable in game: tilt loop gains (collective per rad of tilt error, per rad/s of tilt rate,
     // per rad s of accumulated error).
     property number "Tilt P" = 0.1
     property number "Tilt D" = 0.2
+    property number "Tilt I" = 0.05
     // How far ahead of the blade-pitch lag the roll and pitch commands are pushed (s; 0 = off),
     // and the lead filter's time constant (s).
-    property number "Tilt I" = 0.05
     property number "Lead" = 0.3
     property number "Lead filter" = 0.1
-    // Thrust vectoring: the share of the forward tilt target made by tilting the propellers
-    // instead of the frame (0-0.9), servo angle per unit yaw command (rad), the angle limit
-    // (rad), and the servo sign (flip to -1 if the propellers tilt the wrong way in game).
-    property number "Vector share" = 0.5
-    property number "Yaw vector" = 0.5
-    property number "Max vector" = 0.4
-    property number "Vector sign" = 1
-    // Collective per rad of common propeller tilt, against the pitch moment its push makes
-    // (the thrust line runs above the centre of mass).
-    property number "Vector trim" = 0
-    // Vector pivots' angle loop: pivot speed per turn of angle error.
-    property number "Vector gain" = 10
+    // Yaw fans: motor throttle per unit of yaw command; -1 sign swaps the pairs if the copter
+    // turns the wrong way in game.
+    property number "Yaw fan gain" = 1
+    // Both yaw fan pairs' throttle in flight with no yaw command.
+    property number "Yaw fan bias" = 0.5
+    property number "Yaw fan sign" = 1
     // Propeller motor throttle while flying (thrust is set by the collectives).
     property number "Motor throttle" = 1
     // Collective per unit of the loops' thrust command (1 = about 24 kN per propeller): the
@@ -61,7 +47,6 @@ microcontroller "Mixer" (6 x 5) {
     script = lua file "../lua/mixer.lua" {
         input lift -> 1   input tilt_a -> 2   input tilt_b -> 3   input yaw -> 4
         input a -> 5   input b -> 6   input da -> 7   input db -> 8
-        input r_lf -> 9   input r_rf -> 10   input r_lr -> 11   input r_rr -> 12
         input landed -> 1
     }
 
@@ -69,11 +54,7 @@ microcontroller "Mixer" (6 x 5) {
     c_rf = script.out[2]
     c_lr = script.out[3]
     c_rr = script.out[4]
-    v_lf = script.out[5]
-    v_rf = script.out[6]
-    v_lr = script.out[7]
-    v_rr = script.out[8]
-    motor = script.out[9]
-    vec_l = script.out[10]
-    vec_r = script.out[11]
+    motor = script.out[5]
+    yaw_r = script.out[6]
+    yaw_l = script.out[7]
 }

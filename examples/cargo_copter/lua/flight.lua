@@ -74,10 +74,10 @@ function onTick()
     if math.abs(ad) > 0.05 then
       rt, Yt = ad * tr, nil
     else
-      Yt = Yt or Y + dY * 1.2
+      Yt = Yt or Y + dY * 1.6
       rt = clamp(wrap(Yt - Y) * P("Heading gain", 0.3), -tr, tr)
     end
-    u = (rt - dY) * P("Yaw gain", 0.7)
+    u = (rt - dY) * P("Yaw gain", 0.5)
   end
 
   -- To the mixer chip (which closes the fast tilt loop): lift share, tilt targets, yaw command.

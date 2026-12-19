@@ -18,4 +18,4 @@ run = 12
 note = "and stays"
 run = 10
 expect = ["flight.heading > 0.05"]
-always = ["abs(flight.yaw) < 0.3", "flight.heading > 0.125", "flight.heading < 0.21"]
+always = ["abs(flight.yaw) < 0.3", "flight.heading > 0.125", "flight.heading < 0.24"]

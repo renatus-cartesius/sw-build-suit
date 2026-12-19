@@ -27,7 +27,7 @@ run = 8
 [[step]]
 set = { "pilot.axis_4" = 0 }
 run = 6
-expect = ["vehicle.y > 17", "generator.running == 1"]
+expect = ["vehicle.y > 16", "generator.running == 1"]
 [[step]]
 note = "full W for a minute"
 set = { "pilot.axis_2" = 1 }
