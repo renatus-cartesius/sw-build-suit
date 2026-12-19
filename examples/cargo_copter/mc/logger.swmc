@@ -1,5 +1,6 @@
 // Flight logger: sends the physics sensor, the flight chip's commands, the propeller collectives
-// and the yaw fan pairs' throttles to `swb telemetry` on the game PC (port 8765), one CSV row every
+// the thrust-vector targets, the four vector pivots' measured angles (Current Rotation,
+// turns; on the sensor's unused x/z position channels and 31-32) to `swb telemetry` on the game PC (port 8765), one CSV row every
 // 0.1 s. Nothing flies on it; it only records, so the game's real response can be fitted.
 
 microcontroller "Logger" (6 x 3) {
@@ -12,16 +13,21 @@ microcontroller "Logger" (6 x 3) {
     in number    c_rf  at (0, 1)
     in number    c_lr  at (1, 1)
     in number    c_rr  at (2, 1)
-    in number    yaw_r at (3, 1)
-    in number    yaw_l at (4, 1)
+    in number    vec_l at (3, 1)
+    in number    vec_r at (4, 1)
     in number    charge at (5, 1)
     in bool      valid at (0, 2)
+    in number    r_lf  at (1, 2)
+    in number    r_rf  at (2, 2)
+    in number    r_lr  at (3, 2)
+    in number    r_rr  at (4, 2)
 
     script = lua file "../lua/logger.lua" {
         input phys
         input lift -> 20   input pitch -> 21   input roll -> 22   input yaw -> 23
         input c_lf -> 24   input c_rf -> 25   input c_lr -> 26   input c_rr -> 27
-        input yaw_r -> 28  input yaw_l -> 29  input charge -> 30
+        input vec_l -> 28  input vec_r -> 29  input charge -> 30
+        input r_lf -> 1   input r_rf -> 3   input r_lr -> 31   input r_rr -> 32
         input valid -> 1
     }
 }

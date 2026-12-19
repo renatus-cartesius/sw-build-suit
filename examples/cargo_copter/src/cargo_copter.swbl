@@ -5,21 +5,23 @@
 //
 // Lift: four Aircraft Propellers at the corners (x = +-16, z = +-13), each on its own Medium
 // Electric Motor (RPS node touching the propeller's) that runs at a fixed throttle; thrust is
-// set by each propeller's collective. Everything that pushes is on the main body: it flies like a
-// quadcopter, tilting the frame, and four Small Ducted Fans at the nose and tail turn it. (The
-// earlier builds tilted the propellers on pivots; in game only the front ones lifted.) Power: the
-// jeep's modular 1x1 diesel engine (from `preset_engines`) only turns a Large Generator through
-// the engine clutch and charges a large battery, which feeds every motor; nothing mechanical
-// links the engine to the propellers. Fuel: a large and a medium tank, filled at the workbench.
+// set by each propeller's collective. Thrust vectoring: every motor and propeller sit on a
+// Robotic Pivot whose axis runs along x, so the propeller tilts fore and aft: a common tilt
+// pushes the copter forward without pitching the frame, opposite tilts on the left and right
+// turn it (no yaw fans). Power: the jeep's modular 1x1 diesel engine (from `preset_engines`)
+// only turns a Large Generator through the engine clutch and charges a large battery, which
+// feeds every motor; nothing mechanical links the engine to the propellers. Fuel: a large and a
+// medium tank, filled at the workbench.
 //
 // No gyro: the flight chip stabilises the copter itself from a physics sensor (angles, position,
 // body speeds): PID loops on tilt, vertical speed, height, speed and heading; the mixer chip
-// turns its commands into collectives and yaw fan throttles.
+// turns its commands into collectives and servo angles.
 //
-// Cargo: two skids, 5 m apart, straddle a container (2.75 m wide). Four fixed wheels outside the
-// skids hold them about 0.7 m up; on them it drives like a car (a small motor per wheel, both
-// axles steer, propellers off). Key 3 lowers four Mag-Alls on Velocity Pivot arms onto the roof
-// of a container under it.
+// Cargo: two skids, 5 m apart, straddle a container (2.75 m wide); land over it and four Mag-Alls
+// under the deck sit on its roof, 2.75 m above the skids. Landing gear: four wheels on Robotic
+// Hinges outside the skids hold the skids 0.75 m up; on them it drives like a car (a small motor
+// per wheel, both axles steer, propellers off). Key 3 runs the propellers below hover thrust to
+// take the weight off the legs, they fold and the copter settles on its skids or on a container.
 
 import "../mc/flight.swmc" as flight
 import "../mc/mixer.swmc" as mixer
@@ -86,39 +88,39 @@ vehicle "Cargo Copter" {
     }
 
     // ------------------------------------------------------------------ propellers
-    // Each corner: a Medium Electric Motor (up -y: its RPS node on top) on a deck extension, under
-    // an Aircraft Propeller, all on the main body. The first builds had them on pivots (separate
-    // bodies) for thrust vectoring: in game only the front ones lifted, and no game vehicle puts a
-    // propeller on a sub-body.
-    fill block from (-13, 14, 12) to (-17, 14, 14)
-    m_lf = motor_medium at (-16, 16, 13) up -y paint #555555
-    prop_lf = aircraft_propeller at (-16, 18, 13) paint #454545
-    fill block from (13, 14, 12) to (17, 14, 14)
-    m_rf = motor_medium at (16, 16, 13) up -y paint #555555
-    prop_rf = aircraft_propeller at (16, 18, 13) paint #454545
-    fill block from (-13, 14, -14) to (-17, 14, -12)
-    m_lr = motor_medium at (-16, 16, -13) up -y paint #555555
-    prop_lr = aircraft_propeller at (-16, 18, -13) paint #454545
-    fill block from (13, 14, -14) to (17, 14, -12)
-    m_rr = motor_medium at (16, 16, -13) up -y paint #555555
-    prop_rr = aircraft_propeller at (16, 18, -13) paint #454545
-
-    // ------------------------------------------------------------------ yaw fans
-    // Small Ducted Fans blowing sideways at the nose and the tail, each on a Small Electric Motor:
-    // nose right + tail left turn the copter right, nose left + tail right turn it left.
-    fill block from (-2, 14, 21) to (2, 14, 25)
-    fill block from (-2, 14, -29) to (2, 14, -21)
-    fan_nr = fan_small at (2, 17, 23) up +x paint #555555
-    fan_nl = fan_small at (-2, 17, 23) up -x paint #555555
-    fan_tr = fan_small at (2, 17, -27) up +x paint #555555
-    fan_tl = fan_small at (-2, 17, -27) up -x paint #555555
-    // Each fan's RPS node is on its +z edge: the motors sit in front of the fans.
-    fill block from (-2, 14, 26) to (2, 16, 26)
-    fill block from (-2, 15, -24) to (2, 16, -24)
-    fm_nr = motor_small at (2, 17, 26) facing +y up +z paint #555555
-    fm_nl = motor_small at (-2, 17, 26) facing +y up +z paint #555555
-    fm_tr = motor_small at (2, 17, -24) facing +y up +z paint #555555
-    fm_tl = motor_small at (-2, 17, -24) facing +y up +z paint #555555
+    // Each corner: a mount on the deck, an electric Velocity Pivot (gear ratio 4) facing outwards (axis along
+    // x; the mixer closes the angle loop on its Current Rotation), and on the pivot a Medium
+    // Electric Motor (up -y: its RPS node on top) under an Aircraft Propeller. Not a Robotic Pivot
+    // (Power): those take their force from an RPS shaft and hang limp without one.
+    // The thrust line passes through the pivot axis, so vectoring makes no pitch moment.
+    fill block from (-11, 14, 12) to (-12, 14, 14)
+    fill block from (-12, 15, 12) to (-12, 17, 14)
+    vec_lf = multibody_velocity_pivot_a at (-13, 16, 13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LF" }
+    on vec_lf {
+        m_lf = motor_medium at (-16, 16, 13) up -y paint #555555
+        prop_lf = aircraft_propeller at (-16, 18, 13) paint #454545
+    }
+    fill block from (11, 14, 12) to (12, 14, 14)
+    fill block from (12, 15, 12) to (12, 17, 14)
+    vec_rf = multibody_velocity_pivot_a at (13, 16, 13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RF" }
+    on vec_rf {
+        m_rf = motor_medium at (16, 16, 13) up -y paint #555555
+        prop_rf = aircraft_propeller at (16, 18, 13) paint #454545
+    }
+    fill block from (-11, 14, -14) to (-12, 14, -12)
+    fill block from (-12, 15, -14) to (-12, 17, -12)
+    vec_lr = multibody_velocity_pivot_a at (-13, 16, -13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LR" }
+    on vec_lr {
+        m_lr = motor_medium at (-16, 16, -13) up -y paint #555555
+        prop_lr = aircraft_propeller at (-16, 18, -13) paint #454545
+    }
+    fill block from (11, 14, -14) to (12, 14, -12)
+    fill block from (12, 15, -14) to (12, 17, -12)
+    vec_rr = multibody_velocity_pivot_a at (13, 16, -13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RR" }
+    on vec_rr {
+        m_rr = motor_medium at (16, 16, -13) up -y paint #555555
+        prop_rr = aircraft_propeller at (16, 18, -13) paint #454545
+    }
 
     // ------------------------------------------------------------------ wheels
     // Fixed 5x5 suspension wheels on brackets outside the skids' end struts hold the skids about
@@ -310,10 +312,14 @@ vehicle "Cargo Copter" {
     wire mix.c_rf   -> log.c_rf
     wire mix.c_lr   -> log.c_lr
     wire mix.c_rr   -> log.c_rr
-    wire mix.yaw_r  -> log.yaw_r
-    wire mix.yaw_l  -> log.yaw_l
+    wire mix.vec_l  -> log.vec_l
+    wire mix.vec_r  -> log.vec_r
     wire bat.charge -> log.charge
     wire cond.valid -> log.valid
+    wire vec_lf.current_rotation -> log.r_lf
+    wire vec_rf.current_rotation -> log.r_rf
+    wire vec_lr.current_rotation -> log.r_lr
+    wire vec_rr.current_rotation -> log.r_rr
     wire build_rev.constant_number -> display_rev.value_to_display
     wire build_num.constant_number -> display_num.value_to_display
     wire fly.lift   -> mix.lift
@@ -325,19 +331,18 @@ vehicle "Cargo Copter" {
     wire mix.c_rf -> prop_rf.collective
     wire mix.c_lr -> prop_lr.collective
     wire mix.c_rr -> prop_rr.collective
+    wire mix.v_lf -> vec_lf.rotational_speed
+    wire vec_lf.current_rotation -> mix.r_lf
+    wire mix.v_rf -> vec_rf.rotational_speed
+    wire vec_rf.current_rotation -> mix.r_rf
+    wire mix.v_lr -> vec_lr.rotational_speed
+    wire vec_lr.current_rotation -> mix.r_lr
+    wire mix.v_rr -> vec_rr.rotational_speed
+    wire vec_rr.current_rotation -> mix.r_rr
     wire mix.motor -> m_lf.throttle
     wire mix.motor -> m_rf.throttle
     wire mix.motor -> m_lr.throttle
     wire mix.motor -> m_rr.throttle
-    // Yaw fans: the right-turn pair (nose right, tail left) and the left-turn pair.
-    wire mix.yaw_r -> fm_nr.throttle
-    wire mix.yaw_r -> fm_tl.throttle
-    wire mix.yaw_l -> fm_nl.throttle
-    wire mix.yaw_l -> fm_tr.throttle
-    wire bat.electric_store -> fm_nr.electric
-    wire bat.electric_store -> fm_nl.electric
-    wire bat.electric_store -> fm_tr.electric
-    wire bat.electric_store -> fm_tl.electric
     wire seat.hotkey_3 -> gear.key
     wire fly.landed    -> gear.landed
     wire seat.axis_2   -> gear.ws
@@ -391,16 +396,20 @@ vehicle "Cargo Copter" {
     wire bat.electric_store -> starter_side.electric
     wire bat.electric_store -> radiator.electric
     wire bat.electric_store -> m_lf.electric
+    wire bat.electric_store -> vec_lf.electric
     wire bat.electric_store -> arm_lf.electric
     wire bat.electric_store -> wm_lf.electric
     wire bat.electric_store -> wm_rf.electric
     wire bat.electric_store -> wm_lr.electric
     wire bat.electric_store -> wm_rr.electric
     wire bat.electric_store -> m_rf.electric
+    wire bat.electric_store -> vec_rf.electric
     wire bat.electric_store -> arm_rf.electric
     wire bat.electric_store -> m_lr.electric
+    wire bat.electric_store -> vec_lr.electric
     wire bat.electric_store -> arm_lr.electric
     wire bat.electric_store -> m_rr.electric
+    wire bat.electric_store -> vec_rr.electric
     wire bat.electric_store -> arm_rr.electric
     wire bat.electric_store -> mag_lf.electric
     wire bat.electric_store -> mag_rf.electric

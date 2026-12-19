@@ -2,9 +2,9 @@
 
 A diesel-electric heavy-lift multicopter that carries one of the game's shipping containers
 (`preset_vehicles_advanced/container.xml`: 11 x 11 x 29 voxels, 2.75 x 2.75 x 7.25 m, 1392 kg)
-under its belly. Four Aircraft Propellers on electric motors, fixed to the frame, lift it; it
-flies like any quadcopter, tilting the whole frame to move, and four small ducted fans at the
-nose and tail turn it. The diesel engine is only a generator: it charges the battery the motors run
+under its belly. Four Aircraft Propellers on electric motors lift it; each sits on an electric
+servo (Velocity Pivot, the angle loop closed by the mixer chip) that tilts it fore and aft, so the copter pushes forward and turns by **thrust
+vectoring**. The diesel engine is only a generator: it charges the battery the motors run
 from, so the range is set by the fuel tanks, and nothing mechanical links it to the propellers.
 On the ground it is a car: four fixed wheels, each driven by its own electric motor, both axles
 steering, the propellers off. It drives astride a container, and key 3 lowers four magnets on
@@ -21,10 +21,10 @@ collective of about 0.08), their response is not measured** (see "Check in game"
 
 | file | |
 | --- | --- |
-| `src/cargo_copter.swbl` | vehicle: frame, skids, propellers, yaw fans, wheels, magnet arms, engine and generator, fuel, magnets, wiring |
+| `src/cargo_copter.swbl` | vehicle: frame, skids, propellers on vector servos, wheels, magnet arms, engine and generator, fuel, magnets, wiring |
 | `mc/sensor.swmc`, `lua/sensor.lua` | sensor chip (6 x 4): the physics sensor with its dropouts filtered out → tilt, rates, height, vertical and body speeds |
 | `mc/flight.swmc`, `lua/flight.lua` | flight chip (6 x 6): the slow loops (height, speed, heading) → lift, tilt targets and the yaw command |
-| `mc/mixer.swmc`, `lua/mixer.lua` | mixer chip (6 x 3): the fast tilt loop (PID + lead filter) and the mix → four collectives, the motors' throttle, the two yaw fan pairs' throttles |
+| `mc/mixer.swmc`, `lua/mixer.lua` | mixer chip (6 x 5): the fast tilt loop (PID + lead filter) and the mix → four collectives, four vector servo speeds (angle loops on their Current Rotation), the motors' throttle |
 | `mc/gear.swmc`, `lua/gear.lua` | gear chip (5 x 4): ground drive (wheel motors, steering, brakes) and the magnet arms (key 3; angle loops on their Current Rotation) |
 | `mc/logger.swmc`, `lua/logger.lua` | logger chip (6 x 3): sends telemetry to `swb telemetry` on the game PC (see below) |
 | `mc/generator.swmc`, `lua/generator.lua` | generator chip (4 x 3): starter, speed governor, clutch |
@@ -78,24 +78,23 @@ Front is +z, +x is the pilot's right; 1 voxel = 0.25 m. Mass about 2.9 t empty (
   Medium Electric Motor (placed `up -y`, so its RPS node is on top and touches the propeller's
   power node). The motors run at a fixed throttle ("Motor throttle"); each propeller's thrust is
   set by its collective (0-1).
-  Motors and propellers sit on deck extensions, on the main body: no joint (eleventh flight log).
-- **Yaw fans**: four Small Ducted Fans blowing sideways, two at the nose (z = 5.75 m) and two at
-  the tail (z = −6.75 m), each driven by a Small Electric Motor in front of it. Nose-right with
-  tail-left turns the copter right, the other pair left. Both pairs idle at "Yaw fan bias" in
-  flight, so their pushes cancel and either pair answers at once.
+- **Thrust vectoring**: each motor and propeller sit on an electric Velocity Pivot (gear ratio 4)
+  facing outwards from a mount on the deck, so the pivot axis runs along x and the propeller tilts fore and aft.
+  The thrust line passes through the pivot axis: tilting makes no moment about it. A common tilt
+  pushes the copter forward, opposite tilts left and right turn it (there are no yaw fans).
 - **Wheels**: four 5x5 suspension wheels, fixed, each on a bracket outside a skid's end strut,
   with a Small Electric Motor on the wheel's inner axle end. They hold the skids about 0.7 m off
   the ground. The right wheels are mirrored (`c_t = 2`).
 - **Why no robotic joints**: the first propeller build put the propellers on Robotic Pivots
   (Power) and the wheels on Robotic Hinges. Those joints take their force from an RPS shaft (the
-  port crane found this); on electricity alone they hang limp (eighth flight log). The next builds
-  put the propellers on electric Velocity Pivots for thrust vectoring; still only the front ones
-  lifted (eleventh flight log). The only joints left are the magnet arms' Velocity Pivots, whose
-  angle loops are closed in a chip on their Current Rotation output, as the port crane does.
+  port crane found this); on electricity alone they hang limp. In game the hinges never moved and
+  the vector pivots flopped: only the front propellers lifted and the copter flipped nose up
+  (eighth flight log). Every joint is now an electric Velocity Pivot whose angle loop is closed in
+  a chip on its Current Rotation output, as the port crane does.
 - **Power**: the jeep's modular 1x1 diesel engine (the game's `preset_engines` engine:
   20 cylinders, starters, cooling loop, air and fuel). It only drives a Large Generator through
   the engine clutch. Generator and alternator charge a large battery, which feeds every motor,
-  fan, arm, the magnets and the sensor.
+  servo, arm, the magnets and the sensor.
 - **Fuel**: a large tank and a medium one on one fuel line. There is no fluid port (an open
   port leaks fuel): fill them at the workbench.
 - **Cargo**: four Mag-Alls, 2 m apart across and 6 m apart along the deck, inside a container's
@@ -138,19 +137,24 @@ can read zero when the vehicle is upside down.
   is a tick, and with the fans' lag the loop has little to spare (a loop running through three
   chips was measurably less stable than one through two).
 - **Heading**: the left/right arrows set a turn rate; released, it holds the heading it will have coasted to
-  (current + 1.6 s of turn rate). The yaw command is ("Yaw gain" × rate error). Compass heading
+  (current + 1.2 s of turn rate). The yaw command is ("Yaw gain" × rate error). Compass heading
   is left-positive but the game's yaw-rate channel is right-positive, so "Yaw sign" and "Yaw rate
   sign" convert them independently.
 
 **Mixer chip** (`lua/mixer.lua`): PID on the tilt error ("Tilt P" 0.1, "Tilt D" 0.2, "Tilt
 I" 0.05: the integral holds an off-centre load, such as a container hung askew, and the
 propellers' torque), with the P and D part through a lead filter (1 + 0.3 s·s) / (1 + 0.1 s·s)
-("Lead", "Lead filter") against the blade-pitch lag. Each collective is "Collective scale" ×
-(lift + pitch × its side along the copter (±1) + roll × its side across (±0.8)), with a floor of
-0.01 so every propeller answers the tilt loop. Thrust is linear in blade pitch, so nothing is
-squared. The yaw command u = yaw × "Yaw fan gain" × "Yaw fan sign" sets the yaw fans: the
-right-turn pair runs at "Yaw fan bias" + u, the left-turn pair at bias − u (0-1). Landed,
-everything is off.
+("Lead", "Lead filter") against the blade-pitch lag. A share of the forward tilt target ("Vector
+share" 0.5) is made by tilting the propellers instead of the frame: the frame aims for the rest,
+the propellers tilt by share × target. The yaw command tilts the left propellers forward and the
+right ones back ("Yaw vector" rad per unit, all tilts within "Max vector" 0.4 rad). Each
+collective is lift + pitch × its side along the copter (±1) + roll × its side across (±0.8),
+with a floor of 0.03 so every propeller answers the tilt loop. Thrust is linear in blade pitch,
+so nothing is squared. "Vector sign" flips the servos if they tilt the wrong way in game;
+"Vector trim" (collective per rad of common tilt) can cancel the pitch moment of the tilted
+push, whose line runs above the centre of mass (0 in the simulator: the integral does it). The
+servo angles become Velocity Pivot speeds: "Vector gain" × (target − Current Rotation, wrapped
+to ±0.5 turn), within ±1; landed, the target is 0.
 
 **Gear chip** (`lua/gear.lua`): landed it drives: the wheel motors get W/S × "Drive throttle", the
 front wheels A/D × "Steer" and the rear ones the opposite, and the brakes hold it when W/S are
@@ -176,10 +180,13 @@ Chip properties (the microcontrollers' settings in game):
 | Drag tilt | 0.001 | tilt (rad) per (m/s)² of speed |
 | Tilt P / Tilt D / Tilt I | 0.1 / 0.2 / 0.05 | (mixer chip) collective per rad of tilt error / per rad/s of tilt rate / per rad·s of accumulated error |
 | Heading gain | 0.3 | turn rate (rad/s) per rad of heading error, when the left/right arrows are released |
-| Yaw gain | 0.5 | yaw command per rad/s of turn rate error |
+| Yaw gain | 0.7 | yaw command per rad/s of turn rate error |
 | Lead / Lead filter | 0.3 / 0.1 | (mixer chip) s: the blade-pitch lag compensation on roll and pitch |
-| Yaw fan gain / Yaw fan bias | 1 / 0.5 | (mixer chip) yaw fan throttle per unit of yaw command / both pairs' throttle with no yaw command |
-| Yaw fan sign | 1 | (mixer chip) −1 if the arrows turn it the wrong way in game |
+| Vector share | 0.5 | (mixer chip) share of the forward tilt target made by tilting the propellers (0-0.9) |
+| Yaw vector / Max vector | 0.5 / 0.4 | (mixer chip) propeller tilt (rad) per unit of yaw command / limit of every tilt |
+| Vector sign | 1 | (mixer chip) −1 if the propellers tilt backwards for W in game |
+| Vector trim | 0 | (mixer chip) collective per rad of common tilt against its pitch moment |
+| Vector gain | 10 | (mixer chip) vector pivot speed per turn of angle error; lower it if the propellers shake, raise it if they lag |
 | Motor throttle | 1 | (mixer chip) the propeller motors' throttle while flying |
 | Collective scale | 0.35 | (mixer chip) collective per unit of lift: the game's propellers give about 70 kN at full collective. If it settles in a hover with `lift` well away from "Hover lift", multiply this by lift / Hover lift |
 | Arm up / Arm gain | 0.25 / 12 | (gear chip) magnet arms' raised angle (turns; flip the sign if they swing inwards) / pivot speed per turn of angle error |
@@ -252,8 +259,8 @@ the PC only (`telemetry\flight_log_cargo.csv`). `swb serve` on the game PC works
 answers `/log_cargo?d=...` itself.
 
 Take off, hover 20 s and touch the controls a little. The columns are the raw sensor's angles, speeds and rates, the battery charge, whether the conditioned sensor is valid,
-the flight chip's commands, the four collectives and the two yaw fan pairs' throttles (`yaw_r`,
-`yaw_l`), every 0.1 s: enough to see which axis swings first, at
+the flight chip's commands, the four collectives, the left and right propeller tilt targets and
+the four vector pivots' measured angles (`r_lf` … `r_rr`, turns), every 0.1 s: enough to see which axis swings first, at
 what period, and whether the sensor's signs are as assumed. Take the logger chip out (and its
 wires) for a final build.
 
@@ -262,12 +269,12 @@ wires) for a final build.
 The simulator models the propellers as force emitters: thrust = `prop_thrust_full` × (shaft
 spool)² × blade pitch, the shaft spool following the motor throttle (lag and dead time fitted for
 the fan build's motors), the blade pitch following the collective with `prop_delay` and
-`prop_tau`, and the yaw fans as fans on their motors' throttle. It models the magnet arms as Bullet hinge motors driven at the
+`prop_tau`. It models the vector servos and magnet arms as Bullet hinge motors driven at the
 Velocity Pivots' speed with their rated force, the wheels and their motors, the rigid frame with Bullet's compound inertia scaled
 to match, air drag, wind, the Mag-Alls, and the engine (starter, governor, clutch). It does not
 model **electricity** (the battery never runs down), fuel use, the motors' power draw, the
 propellers' drag torque on the motors, or the **propellers' reaction torque** on the frame (in
-game all four spin the same way: the yaw loop and its fans must hold that torque).
+game all four spin the same way: the yaw loop and its vectoring must hold that torque).
 
 ## What the second flight log showed
 
@@ -348,21 +355,21 @@ independent signs pass it. This is another game-versus-simulator fix, not a fan-
   "Drive throttle" to −1; if one side's wheels fight the other, a mirrored wheel turns the other
   way in game: say so, its motor needs the opposite throttle. If it is too slow, the Small
   Electric Motors are weak for 3 t: Medium ones fit in their place.
-- **At spawn** no propeller and no fan may turn: everything is off until the up arrow. If a
-  propeller still spins on the ground, say which one.
+- **Vector servos at spawn**: all four propellers must stand straight up and spin (key 1 is not
+  needed for that, only the battery). If one leans or wobbles, its Velocity Pivot's loop is
+  wrong: if it runs away to its stop, the pivot turns the other way in game; say so.
 - **Magnet arms**: at spawn they must swing up and outwards. If they swing inwards, set "Arm up"
   to −0.25 (gear chip). Key 3 must bring them straight down; over a container the magnets
   should touch its roof (the `mag_*` connected lights).
 - **Hover lift**: take off gently from the skids. If it leaps up or is slow to lift, set
   "Collective scale" (mixer chip) to 0.35 × the `lift` it settles at / "Hover lift".
-- **Takeoff**: the up arrow must lift it level. If the nose or one side rises at once and keeps
-  rising, stop (down arrow) and send the log.
+- **Vectoring sign**: in a hover press W: the propellers must tilt forward and it must fly
+  forward. If it pitches up and goes backwards, set "Vector sign" to −1 (mixer chip).
 - **Stability**: hover at 10–20 m. If it swings, lower "Tilt P" (0.1 → 0.07) first, then "Tilt
   D" (0.2 → 0.15). Fly the logger (`swb telemetry`) so the real blade-pitch response can be
   fitted and the simulator calibrated.
-- **Yaw**: the right arrow must turn it right. If it turns left, set "Yaw fan sign" to −1 (mixer
-  chip). If it turns by itself when hovering, the propellers' torque exceeds the fans: raise
-  "Yaw fan gain" (1 → 1.5).
+- **Yaw**: if it turns by itself when hovering, the propellers' torque exceeds the yaw loop:
+  raise "Yaw vector" (0.5 → 0.8). If it turns the wrong way for the left/right arrows, check "Yaw sign".
 - **Motors**: if the propellers' RPS sags at high collective, the Medium Electric Motors are too
   weak for them: fit Large ones (each 300 kg heavier) or lower the collectives' range.
 - **Power**: hover with a container and watch the battery charge with the generator running.
@@ -429,23 +436,3 @@ chip got the same change.
 Why the rear propellers looked still: the mixer had cut their collectives to the 0.01 floor while
 the nose rose. Why the front ones turned before the up arrow is not in the log (the propellers'
 speed is not logged): the motors' throttle and every collective were 0 until then.
-
-## What the eleventh flight log showed
-
-It spawned a few metres up, dropped onto its wheels, and on the up arrow flipped nose up again
-(a ground spawn in the previous session flipped too, so the drop was not the cause). The mixer did
-the right thing: front collectives at the 0.01 floor, rear ones at about 0.32, yet the nose-up
-acceleration kept growing. The thrust came from the front propellers and almost none from the
-rear, as the pilot saw: the front ones turned from spawn with every motor and collective at 0, the
-rear ones only under load. The build was symmetric front to rear in geometry, wiring and logic. No
-game vehicle puts an Aircraft Propeller on a sub-body; ours sat on Velocity Pivots, and the cause
-is most likely how the game handles a propeller on a pivot's body. The propellers and their motors
-now sit on the frame, the copter tilts the whole frame to fly forward and sideways like an
-ordinary quadcopter, and four small ducted fans at the nose and tail turn it. A workshop cargo
-helicopter (two rotors on the frame, cyclic pitch through the game's Gyro) also has no thrust
-part on a joint.
-
-In the simulator the rigid frame swings more under a container and in the worst-case test than
-the vectoring build did (tilt up to 3.6° in the heavy hover, 36° in the worst case's stop), so
-those thresholds are looser; the yaw fans needed "Yaw gain" 0.5 and a 1.6 s heading lead to
-settle a turn without a pendulum.

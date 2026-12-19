@@ -35,7 +35,7 @@ microcontroller "Flight" (6 x 6) {
     property number "Max speed" = 15
     property number "Side speed" = 5
     property number "Turn rate" = 0.4
-    property number "Accel" = 1
+    property number "Accel" = 1.5
     property number "Max tilt" = 0.26
     property number "Stop lead" = 1.5
     property number "Height gain" = 0.3
@@ -47,7 +47,7 @@ microcontroller "Flight" (6 x 6) {
     property number "Drag tilt" = 0.001
     property number "Speed I" = 0.003
     property number "Heading gain" = 0.3
-    property number "Yaw gain" = 0.5
+    property number "Yaw gain" = 0.7
     property number "Yaw sign" = -1
     property number "Yaw rate sign" = 1
 

@@ -41,4 +41,4 @@ run = 3
 [[step]]
 set = { "pilot.axis_2" = 1 }
 run = 8
-expect = ["vehicle.z > 2", "vehicle.forward_speed > 0.8", "container.y < 1.5", "mag_lf.connected == 0", "flight.carrying == 0"]
+expect = ["vehicle.z > 6", "container.y < 1.5", "mag_lf.connected == 0", "flight.carrying == 0"]

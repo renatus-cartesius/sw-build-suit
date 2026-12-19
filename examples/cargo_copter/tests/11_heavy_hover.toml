@@ -25,4 +25,4 @@ run = 10
 note = "steady hover"
 run = 20
 expect = ["abs(flight.vspeed) < 0.15", "vehicle.speed < 0.6"]
-always = ["vehicle.tilt < 4.5", "container.tilt < 4.5", "flight.lift < 0.5"]
+always = ["vehicle.tilt < 2", "container.tilt < 3", "flight.lift < 0.5"]

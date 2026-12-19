@@ -138,12 +138,6 @@ about 0.08 (shared-motor build) and lifted off at 0.15 while its motors still sp
 Source: cargo copter flight logs of 2026-12-16 and 2026-12-19 (`examples/cargo_copter/README.md`,
 "What the seventh flight log showed").
 
-Aircraft Propellers SHALL be mounted on the main body. No game vehicle puts one on a sub-body;
-the cargo copter's propellers on Velocity Pivots gave thrust only at the front, with the front
-ones turning from spawn at zero throttle and collective, in a build symmetric front to rear
-(eleventh flight log, 2026-12-19). A workshop cargo helicopter likewise keeps its rotors on the
-frame and steers by cyclic pitch.
-
 #### Scenario: Collective on the ground
 - **WHEN** a controller runs the propellers on the ground with its attitude loop off
 - **THEN** the collective stays well below the hover value, or the copter lifts off uncontrolled
@@ -158,10 +152,6 @@ must move or hold under load on electric power alone SHALL be an electric one:
 `multibody_velocity_pivot_a` (Rotational Speed in, Current Rotation out, force 1000 × gear
 ratio), `multibody_compact_pivot_robotic_a` (force 200) or `linear_compact_base` (Slider Speed,
 10 kN), with any angle loop closed in a chip on the Current Rotation, as the port crane does.
-
-#### Scenario: Thrust on a joint
-- **WHEN** a design would tilt a propeller or rotor on a pivot
-- **THEN** it keeps the thrust part on the main body and tilts the frame (or uses a rotor's cyclic) instead
 
 #### Scenario: Servo on electric power
 - **WHEN** a part must turn to an angle and hold it with only a battery
