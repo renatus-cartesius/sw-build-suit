@@ -1262,9 +1262,16 @@ impl VehicleSim {
                             c.set_num(7, dot(vel, gx));
                             c.set_num(8, dot(vel, gy));
                             c.set_num(9, dot(vel, gz));
-                            for (k, x) in rates.iter().enumerate() {
-                                c.set_num(10 + k, *x);
-                            }
+                            // Channels 10 and 12 are not body rates: the game rotates them with the
+                            // heading (ninth and tenth flight logs: nose-up tilt rate =
+                            // -(cos h * ch10 + sin h * ch12), h the compass, r = 0.985). Built
+                            // here from the body's tilt rates (nose-up p, right-side-up q, the
+                            // derivatives of channels 15 and 16) by that rotation.
+                            let (p, q) = (-rates[0], rates[2]);
+                            let (sh, ch) = yaw.sin_cos();
+                            c.set_num(10, -ch * p + sh * q);
+                            c.set_num(11, rates[1]);
+                            c.set_num(12, -sh * p - ch * q);
                             c.set_num(13, (vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]).sqrt());
                             c.set_num(14, w.length() / TAU);
                             // The game also exposes direct local-axis tilt and compass outputs.

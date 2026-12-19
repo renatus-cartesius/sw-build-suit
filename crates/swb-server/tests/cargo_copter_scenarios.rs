@@ -56,7 +56,7 @@ fn cargo_copter_scenarios_pass() {
         let p = e.unwrap().path();
         tests.push((format!("tests/{}", p.file_name().unwrap().to_string_lossy()), std::fs::read_to_string(&p).unwrap()));
     }
-    assert!(tests.len() >= 27);
+    assert!(tests.len() >= 28);
     let manifest = std::fs::read_to_string(dir.join("swb.toml")).unwrap();
     let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&cat), ..Default::default() };
     swb_server::projects::apply_manifest(&mut cfg, &manifest).unwrap();

@@ -3,7 +3,7 @@
 -- electrics run low: roll and pitch are dead-reckoned from the rates meanwhile, the height from
 -- the speeds.
 local TAU, DT = 6.2832, 1 / 60
-local ea, eb, h, bad = nil, nil, 0, 0
+local ea, eb, h, bad, pa, pb, wa, wb = nil, nil, 0, 0, nil, nil, 0, 0
 
 function onTick()
   local g = input.getNumber
@@ -14,7 +14,13 @@ function onTick()
   local y, hd = g(2), g(17) * TAU
   local am, bm = -g(15) * TAU, g(16) * TAU
   local vx, vyb, vz = g(7), g(8), g(9)
-  local wa, wy, wb = g(10) * TAU, g(11) * TAU, g(12) * TAU
+  -- Tilt rates from the tilt channels themselves: the game's rate channels 10 and 12 turn with
+  -- the heading (tenth flight log). A jump (dropout) keeps the last rate.
+  local wy = g(11) * TAU
+  pa, pb = pa or am, pb or bm
+  local da, db = (am - pa) / DT, (bm - pb) / DT
+  if math.abs(da) < 8 and math.abs(db) < 8 then wa, wb = da, db end
+  pa, pb = am, bm
   -- World vertical component of the sensor's up axis. Unlike tilt, this also detects an inverted
   -- vehicle on the ground (both direct tilt channels can read zero while it is upside down).
   local A, B = g(4), g(6)

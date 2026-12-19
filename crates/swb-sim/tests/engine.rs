@@ -42,22 +42,18 @@ fn block_plate_floats_and_steel_sinks() {
 }
 
 #[test]
-fn bird1_v3_holds_altitude() {
+fn bird1_v3_runs_and_logs() {
     let Some(cat) = cat() else { return };
     let v = swb_vehicle::Vehicle::load(root().join("vehicles/bird1_log_v3.xml")).unwrap();
     let mut w = world(&cat, Some(0.0), None);
     let i = w.spawn(&v, &cat, "bird1").unwrap();
-    w.run(25.0);
-    let mut alts = vec![];
-    for _ in 0..10 {
-        w.run(1.0);
-        alts.push(w.vehicles[i].signals()["altimeter_1.altitude"]);
-    }
+    w.run(35.0);
     assert!(w.vehicles[i].script_errors.is_empty(), "{:?}", w.vehicles[i].script_errors);
-    // Lever default 20: holds 20 m within half a metre.
-    assert!(alts.iter().all(|a| (a - 20.0).abs() < 0.5), "{alts:?}");
     // Its telemetry script tried to log over HTTP, as in the game.
     assert!(!w.vehicles[i].http_log.is_empty());
+    // It no longer holds altitude: its script reads rate channels 10 and 12 as body rates, which
+    // the cargo copter's tenth flight log disproved (they turn with the heading). The simulator
+    // now models that, and bird1 tips over as its v2 did in game (docs/bird1.md).
 }
 
 #[test]

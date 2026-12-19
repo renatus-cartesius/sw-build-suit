@@ -125,8 +125,11 @@ quirks) and the requirements per capability: `openspec/specs/` (start with
   and gusty wind (`wind_speed = 12, wind_gust = 0.6`). Use the physics sensor's direct local-tilt
   channels 15/16 (turns) and compass 17, not a small-angle conversion of Euler channels 4–6: the
   game changes Euler branches near gimbal lock, and a linear conversion produced a false −6.25 rad
-  roll at 85°. Use body-rate channels 10–12 for damping: compass heading is left-positive but yaw
-  rate is right-positive, so convert their signs independently. Project body velocities onto the
+  roll at 85°. Rate channels 10 and 12 are **not body rates**: they turn with the heading (nose-up
+  tilt rate = −(cos h·ch10 + sin h·ch12), h = compass × 2π; roll fits no single formula). Take
+  tilt rates from the per-tick change of channels 15/16 instead, and test flying facing backwards
+  (cargo copter test 28), or the damping flips sign at some headings. Compass
+  heading is left-positive but yaw rate (ch11) is right-positive: convert their signs independently. Project body velocities onto the
   exact up axis for vertical speed. Scale roll and pitch commands by each axis' authority/inertia. Thrust ≈
   sqrt(throttle): mix thrust shares and square them.
 - **Aircraft** (`examples/bizjet`, experimental): the simulator models wings and control

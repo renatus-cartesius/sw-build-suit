@@ -8,18 +8,22 @@ local function P(n, d)
 end
 local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 
+q, p, pa, pb = 0, 0, 0, 0
 thr, state, timer, tgt, bk, parked, ek, bk_prev, pitch, bank, ie, ia = 0, 0, 0, 0, 0, true, false, false, nil, 0, 0, 0
 
 function onTick()
   local g = input.getNumber
   local ad, ws, lr, ud = g(20), g(21), g(22), g(23)
-  local q, p = -g(10) * TAU, -g(12) * TAU
   -- The sensor drops out at times (height 0, angles at +-pi, rates still right): follow the
   -- rates while the angles jump, and take the angles again when they agree.
   -- Direct local tilt channels avoid the Euler angles' +-pi branch jumps. Tilt Z is nose-up
   -- positive, tilt X right-side-up positive, in turns; this controller banks right-side-down +.
   local am, bm = g(15) * TAU, -g(16) * TAU
-  if pitch == nil then pitch, bank = am, bm end
+  if pitch == nil then pitch, bank, pa, pb = am, bm, am, bm end
+  -- Rates from the tilt channels: the game's rate channels 10 and 12 turn with the heading.
+  local da, db = (am - pa) / DT, (bm - pb) / DT
+  if math.abs(da) < 8 and math.abs(db) < 8 then q, p = da, db end
+  pa, pb = am, bm
   pitch, bank = pitch + q * DT, bank + p * DT
   if math.abs(am - pitch) < 0.3 and math.abs(bm - bank) < 0.3 then pitch, bank = am, bm end
   local yawr = g(11) * TAU  -- yaw rate is right-positive; compass heading is left-positive

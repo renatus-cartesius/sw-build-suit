@@ -9,7 +9,7 @@ from, so the range is set by the fuel tanks, and nothing mechanical links it to 
 On the ground it is a car: four fixed wheels, each driven by its own electric motor, both axles
 steering, the propellers off. It drives astride a container, and key 3 lowers four magnets on
 swinging arms onto the container's roof. **No gyro**: three chips
-stabilise it from a physics sensor. It builds without warnings, and 27 scenario tests pass in the
+stabilise it from a physics sensor. It builds without warnings, and 28 scenario tests pass in the
 simulator (`swb test`); nine of them fly with gusty wind, a slower blade pitch, more dead time or
 more inertia than the model, because the game's numbers differ.
 
@@ -109,7 +109,7 @@ Front is +z, +x is the pilot's right; 1 voxel = 0.25 m. Mass about 2.9 t empty (
 (nose-up positive) and 16 (right-side-up positive), converted from turns to radians, and the
 compass on channel 17. Unlike a conversion from the Euler angles on channels 4–6, these do not
 jump when the game chooses another valid Euler branch near a gimbal lock. The chip dead-reckons
-tilt from the rate channels if the direct angles disagree with their prediction, and takes height
+tilt from the last tilt rates if the direct angles disagree with their prediction, and takes height
 from the body velocities projected onto the sensor's exact up axis, pulled towards the reported
 height while that reads sensibly (above 1 m). Its `valid` output drops while it is dead-reckoning.
 The Euler angles are still used to reject takeoff while inverted, because both direct tilt outputs
@@ -117,8 +117,9 @@ can read zero when the vehicle is upside down.
 
 **Flight chip** (`lua/flight.lua`), from the sensor chip:
 
-- **Angular rates** are the sensor's rate channels (turns/s, checked against the log: roll
-  channel 10, heading 11, pitch 12, ×2π, same sign as the angles).
+- **Tilt rates** are the per-tick change of the direct tilt channels 15/16 (a jump, as in a
+  dropout, keeps the last rate). The game's rate channels 10 and 12 turn with the heading (tenth
+  flight log) and are not used. The yaw rate is channel 11 (turns/s, ×2π).
 - **Takeoff guard**: it will not take off tilted more than 0.5 rad (lying upside down after a
   crash, or a bad sensor): the fans stay off. Respawn it. If the sensor stays invalid for 5 s
   in flight, it ignores the pilot and descends gently.
@@ -224,6 +225,7 @@ Flight chip outputs echoed for instruments and tests: `vspeed`, `heading` (turns
 | `24_hover_turned` | hover at 75° while the Euler output jumps through its ±π branch: direct tilt stays valid |
 | `25_gear` | the magnet arms rise at spawn (left and right outwards), key 3 lowers them straight down and raises them again |
 | `26_taxi` | on the wheels W drives it forward on the wheel motors with the propellers off, the brakes stop it, W and D turn it right |
+| `28_hover_reversed` | turned half a turn it hovers and flies as at the start heading (the tenth log's flip: the old rate reading fails it) |
 | `27_straddle_container` | parked on the wheels astride a container (magnets clear of its roof), key 3 lowers the magnets onto it; it lifts the container, sets it down, lets go and drives away |
 
 The robustness tests (13–17, 19, 22, 23) change the simulator's parameters (`sim = { ... }` in the test).
@@ -413,3 +415,24 @@ likewise ("Arm gain" 12). Errors wrap to ±0.5 turn in case Current Rotation wra
 records the four pivots' angles. In the simulator the propellers also swung after a turn: the
 yaw rate loop (through the vectoring) was lightly damped, a 4 s yaw pendulum. "Yaw gain" 1 → 0.7
 damps it (the yaw command left after the turn: 0.17 → 0.07).
+
+## What the tenth flight log showed
+
+The vector servos held exactly 0 on the ground while it drove (the logged `r_*` angles): the
+gentler loops work. Then it took off parked facing about 165° and pitched nose up 85° within 2 s
+while the mixer raised the front collectives and cut the rear ones to the floor: it was pushing
+the nose further up. The tilt rate channels gave it away. In the previous session (facing about
+north) the nose-up tilt rate was −ch10; in this one +ch10. A fit over both, r = 0.985: nose-up
+tilt rate = −(cos h·ch10 + sin h·ch12), h the compass. The game's channels 10 and 12 turn with
+the heading; the controller had read them as body rates, so facing backwards its tilt damping
+pushed instead of damping (and earlier flips at other headings had the same cause in part). The
+simulator had body rates, so no test could see it. The roll channel fits no single rotation as
+cleanly (r ≈ 0.66; some headings the other sign), so the sensor chip no longer uses channels 10
+and 12: it differentiates the direct tilt channels, the very angles it controls. The simulator
+now turns channels 10 and 12 with the heading (pitch as fitted, roll by the orthogonal rotation),
+and test 28 hovers and flies facing backwards; with the old sensor chip it flips. The bizjet's
+chip got the same change.
+
+Why the rear propellers looked still: the mixer had cut their collectives to the 0.01 floor while
+the nose rose. Why the front ones turned before the up arrow is not in the log (the propellers'
+speed is not logged): the motors' throttle and every collective were 0 until then.

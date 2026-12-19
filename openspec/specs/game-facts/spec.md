@@ -32,12 +32,24 @@ roll just after takeoff).
 - **THEN** the controller's tilt stays continuous and the sensor stays valid (test 24 injects it)
 
 ### Requirement: Angular rate channels
-Channels 10-12 SHALL be read as body angular rates in **turns per second** (×2π for rad/s):
-ch10 about the pitch axis, ch11 yaw, ch12 roll. The yaw-rate channel is right-positive while the
+Channels 10-12 are angular rates in **turns per second** (×2π for rad/s). Channels 10 and 12
+SHALL NOT be read as body pitch and roll rates: they turn with the heading. With h the compass
+(channel 17, ×2π), the rate of the direct nose-up tilt (channel 15) is −(cos h·ch10 + sin h·ch12)
+(tenth flight log, r = 0.985, slope 1.00, across headings 0 and 165°) and the rate of the
+right-side-up tilt (channel 16) is taken as sin h·ch10 − cos h·ch12 (the orthogonal rotation;
+the log's roll motion was small, r ≈ 0.66). Read as body rates, the tilt loop's damping changed
+sign facing backwards and the cargo copter flipped nose up at takeoff. The roll relation did not
+hold at every heading, so controllers SHALL take tilt rates from the per-tick change of channels
+15 and 16 (as the cargo copter and bizjet do), not from channels 10 and 12. Channel 11 is the yaw
+rate. The yaw-rate channel is right-positive while the
 compass heading is left-positive, so their signs SHALL be converted independently ("Yaw sign"
 and "Yaw rate sign").
 Source: `docs/bird1.md` (units), sixth flight log (shared sign made a left spin command more left
 yaw until the copter rolled over).
+
+#### Scenario: Taking off facing backwards
+- **WHEN** the copter takes off or hovers facing about 180° from north
+- **THEN** its tilt damping still damps (test 28; the old body-rate reading flips it)
 
 #### Scenario: Holding a heading
 - **WHEN** the copter yaws left
