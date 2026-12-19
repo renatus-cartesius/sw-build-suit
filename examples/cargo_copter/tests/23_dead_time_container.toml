@@ -1,0 +1,42 @@
+name = "The same with a container and a dead time of 0.25 s"
+description = "The propellers' collective has not been measured in game yet; this keeps margin for 2.5 times the modelled 0.1 s dead time with a container."
+sim = { prop_delay = 0.25 }
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1392
+
+[[step]]
+note = "fold the wheels: the skids settle astride the container"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.down == 0"]
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 6
+always = ["vehicle.tilt < 14"]
+[[step]]
+note = "hover"
+set = { "pilot.axis_4" = 0 }
+run = 20
+expect = ["vehicle.y > 6", "vehicle.speed < 3"]
+always = ["vehicle.tilt < 14"]
+[[step]]
+note = "forward, then stop"
+set = { "pilot.axis_2" = 1 }
+run = 15
+expect = ["vehicle.z > 15"]
+always = ["vehicle.tilt < 26", "vehicle.y > 4"]
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 25
+expect = ["vehicle.speed < 5"]
+always = ["vehicle.tilt < 26", "vehicle.y > 4"]

@@ -1,0 +1,26 @@
+name = "Full throttle: accelerates down the runway, rotates with the stick back, takes off and climbs at a held pitch"
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 20
+[[step]]
+note = "full throttle"
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 14
+expect = ["vehicle.speed > 30", "vehicle.y < 4", "abs(vehicle.x) < 15"]
+always = ["vehicle.tilt < 4"]
+[[step]]
+note = "rotate"
+set = { "pilot.axis_2" = -1 }
+run = 0.8
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 25
+expect = ["vehicle.y > 30", "flight.pitch > 0.05", "flight.pitch < 0.3", "vehicle.speed > 55"]
+always = ["vehicle.tilt < 25", "abs(vehicle.x) < 30"]

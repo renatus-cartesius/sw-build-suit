@@ -296,6 +296,24 @@ impl Store {
 
     /// Records a build of `revision` with its output files; prunes old builds.
     pub fn save_build(&self, name: &str, revision: i64, ok: bool, toolchain: &str, report: &str, files: &[(String, Vec<u8>)]) -> Result<Build> {
+        self.save_build_with(name, revision, ok, toolchain, report, files, |_, files| Ok(files.to_vec()))
+    }
+
+    /// Records a build, letting `stamp` transform its artifacts with the new id before anything
+    /// becomes visible to another reader. Used for revision/build labels on vehicle parts.
+    pub fn save_build_with<F>(
+        &self,
+        name: &str,
+        revision: i64,
+        ok: bool,
+        toolchain: &str,
+        report: &str,
+        files: &[(String, Vec<u8>)],
+        stamp: F,
+    ) -> Result<Build>
+    where
+        F: FnOnce(i64, &[(String, Vec<u8>)]) -> Result<Vec<(String, Vec<u8>)>>,
+    {
         let mut db = self.db.lock().unwrap();
         let (pid, _) = Self::project_id(&db, name)?;
         Self::check_revision(&db, pid, revision)?;
@@ -306,7 +324,8 @@ impl Store {
             params![pid, revision, time, ok, toolchain, report],
         )?;
         let id = tx.last_insert_rowid();
-        for (path, data) in files {
+        let files = stamp(id, files)?;
+        for (path, data) in &files {
             let sha = sha256(data);
             tx.execute("INSERT OR IGNORE INTO blobs (sha256, size, data) VALUES (?1, ?2, ?3)", params![sha, data.len() as i64, data])?;
             tx.execute("INSERT INTO build_files (build, path, sha256) VALUES (?1, ?2, ?3)", params![id, path, sha])?;

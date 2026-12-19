@@ -1,0 +1,15 @@
+name = "Stands still with the brakes on and holds the arm in its build pose"
+
+[[step]]
+run = 6
+expect = [
+    "crane.brake == 1", "crane.arm_mode == 0",
+    "vehicle.speed < 0.05", "vehicle.tilt < 1",
+    "mag_lf.y > 4.3", "mag_rr.y > 4.3", "mag_lf.y < 4.9", "mag_rr.y < 4.9",
+]
+always = ["vehicle.tilt < 3"]
+
+[[step]]
+note = "nothing creeps"
+run = 10
+expect = ["vehicle.z > -0.45", "vehicle.z < -0.15", "abs(vehicle.x) < 0.1", "vehicle.speed < 0.05"]

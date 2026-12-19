@@ -1,0 +1,22 @@
+name = "After a turn the heading settles, with the blade pitch 2.5 times slower than modelled"
+description = "Robustness: the game's blade-pitch response is not calibrated."
+sim = { prop_tau = 0.5 }
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 5
+[[step]]
+note = "D for 3 s"
+set = { "pilot.axis_4" = 0, "pilot.axis_1" = 1 }
+run = 3
+expect = ["flight.heading > 0.05"]
+[[step]]
+note = "released: settles"
+set = { "pilot.axis_1" = 0 }
+run = 12
+[[step]]
+note = "and stays"
+run = 10
+expect = ["flight.heading > 0.05"]
+always = ["abs(flight.yaw) < 0.3", "flight.heading > 0.09", "flight.heading < 0.22"]

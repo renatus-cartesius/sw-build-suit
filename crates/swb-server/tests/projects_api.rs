@@ -181,11 +181,34 @@ async fn check_build_cache_export_run() {
         return;
     }
     call(&a, put_req("brains", "swb.toml", "name = \"brains\"\n\n[sim]\nground = 5\n")).await;
-    call(&a, put_req("brains", "plate.swbl", "vehicle \"plate\" {\n  fill block from (-1, 0, -1) to (1, 0, 1)\n}\n")).await;
+    call(
+        &a,
+        put_req(
+            "brains",
+            "plate.swbl",
+            "vehicle \"plate\" {\n  fill block from (-1, 0, -1) to (1, 0, 1)\n  gate_float_constant at (0, 1, 0) { custom_name = \"SWB Revision\" }\n  gate_float_constant at (1, 1, 0) { custom_name = \"SWB Build\" }\n}\n",
+        ),
+    )
+    .await;
     let (_, _, b) = call(&a, jreq("POST", "/api/projects/brains/build", json!({}))).await;
     let j = json(&b);
     assert_eq!(j["report"]["ok"], true, "{j}");
     assert_eq!(j["report"]["cached"], 2, "{j}");
+    let first_build = j["build"]["id"].as_i64().unwrap();
+    let revision = j["build"]["revision"].as_i64().unwrap();
+    let (_, _, xml) = call(&a, Request::get("/api/projects/brains/builds/latest/files/vehicles/plate.xml").body(Body::empty()).unwrap()).await;
+    let stamped = swb_vehicle::Vehicle::parse(&String::from_utf8_lossy(&xml)).unwrap();
+    let values: Vec<String> = stamped
+        .components()
+        .filter(|(_, c)| c.prop("custom_name").is_some_and(|n| n.starts_with("SWB ")))
+        .map(|(_, c)| c.prop_element("property_output_float_val").unwrap().attr("text").unwrap().to_string())
+        .collect();
+    assert_eq!(values, [revision.to_string(), first_build.to_string()]);
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/brains/build", json!({"force": true}))).await;
+    let second_build = json(&b)["build"]["id"].as_i64().unwrap();
+    assert!(second_build > first_build);
+    let (_, _, xml) = call(&a, Request::get("/api/projects/brains/builds/latest/files/vehicles/plate.xml").body(Body::empty()).unwrap()).await;
+    assert!(String::from_utf8_lossy(&xml).contains(&format!("property_output_float_val text=\"{second_build}\"")));
     let (s, _, b) = call(&a, jreq("POST", "/api/sessions", json!({"project": "brains", "vehicle": "plate"}))).await;
     assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
     let id = json(&b)["id"].as_str().unwrap().to_string();

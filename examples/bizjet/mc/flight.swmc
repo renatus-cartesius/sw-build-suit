@@ -1,0 +1,70 @@
+// Bizjet flight computer: the pilot's seat, the physics sensor and the engine's RPS in;
+// control surfaces, engine start and throttle, nose-wheel steering and brakes out. Fly-by-wire:
+// W/S set a pitch attitude, A/D a bank angle, the arrows left/right the rudder; up/down arrows
+// the throttle. The logic is in lua/flight.lua.
+
+microcontroller "Flight" (6 x 6) {
+    in composite phys    at (0, 0)
+    in number    ad      at (1, 0)
+    in number    ws      at (2, 0)
+    in number    lr      at (3, 0)
+    in number    ud      at (4, 0)
+    in bool      eng_key at (5, 0)
+    in bool      brk_key at (0, 1)
+    in number    rps     at (1, 1)
+    in number    speed   at (2, 1)
+
+    out number aileron_r at (0, 5)
+    out number aileron_l at (1, 5)
+    out number elevator  at (2, 5)
+    out number rudder    at (3, 5)
+    out number throttle  at (4, 5)
+    out number motor     at (5, 5)
+    out number steer     at (0, 4)
+    out bool   brake     at (1, 4)
+    out bool   starter   at (2, 4)
+    out number pitch     at (3, 4)
+    out number bank      at (4, 4)
+    out number lever     at (5, 4)
+    out bool   running   at (0, 3)
+
+    // Tunable in game: gains of the pitch and bank loops (command per rad of error, per rad/s of
+    // rate), the pitch and bank the stick asks for at full deflection (rad), the signs of each
+    // control surface (1 or -1: -1 if the game turns a surface the other way), the engine
+    // speed at which starting ends, and the nose wheel's steering at full pedal.
+    property number "Pitch P" = 1.5
+    property number "Pitch D" = 1.2
+    property number "Pitch I" = 0.4
+    property number "Bank P" = 1.2
+    property number "Bank I" = 0.1
+    property number "Bank D" = 0.8
+    property number "Yaw damper" = 1.0
+    property number "Max pitch" = 0.35
+    property number "Max bank" = 0.6
+    property number "Elevator sign" = 1
+    property number "Aileron sign" = 1
+    property number "Rudder sign" = 1
+    property number "Start RPS" = 6
+    property number "Steer gain" = 0.5
+
+    script = lua file "../lua/flight.lua" {
+        input phys
+        input ad -> 20   input ws -> 21   input lr -> 22   input ud -> 23
+        input rps -> 24  input speed -> 25
+        input eng_key -> 1   input brk_key -> 2
+    }
+
+    aileron_r = script.out[1]
+    aileron_l = script.out[2]
+    elevator = script.out[3]
+    rudder = script.out[4]
+    throttle = script.out[5]
+    motor = script.out[6]
+    steer = script.out[7]
+    brake = script.bool[3]
+    pitch = script.out[8]
+    bank = script.out[9]
+    lever = script.out[10]
+    starter = script.bool[1]
+    running = script.bool[2]
+}

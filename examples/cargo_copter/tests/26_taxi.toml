@@ -1,0 +1,21 @@
+name = "On the wheels W taxis forward by tilting the propellers, A/D turn it; released, the brakes hold it"
+
+[[step]]
+run = 2
+[[step]]
+note = "W: rolls forward, stays on the ground"
+set = { "pilot.axis_2" = 1 }
+run = 8
+expect = ["vehicle.z > 10", "vehicle.forward_speed > 3", "gear.taxi == 1", "flight.landed == 1"]
+always = ["vehicle.y < 1.2", "vehicle.tilt < 3", "abs(vehicle.x) < 1.5"]
+[[step]]
+note = "released: brakes"
+set = { "pilot.axis_2" = 0 }
+run = 5
+expect = ["vehicle.speed < 0.3", "gear.brake == 1", "mixer.c_lf == 0"]
+[[step]]
+note = "D: turns right on the spot"
+set = { "pilot.axis_1" = 1 }
+run = 6
+expect = ["flight.heading > 0.02"]
+always = ["vehicle.y < 1.2"]

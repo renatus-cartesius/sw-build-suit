@@ -12,11 +12,18 @@
 //! run = 3.0                   # seconds
 //! expect = ["engine_1.rps > 3", "engine_1.rps < 10"]      # at the end of the step
 //! always = ["vehicle.speed < 1"]                          # on every tick of the step
+//!
+//! [[object]]                  # loose boxes placed before the first step
+//! name = "container"
+//! at = [0, 1.4, 9]            # centre, game metres (x right, y up, z forward)
+//! size = [2.75, 2.75, 7.25]   # full extents, metres
+//! mass = 1392
 //! ```
 //!
 //! Signals are the simulator's: `part.node` outputs (part names come from `custom_name`, the
 //! chip's name, or `<part id>_<n>`), `engine_N.rps/torque/firing`, `<wheel>.rps/load/contact`,
-//! `vehicle.x/y/z/speed/forward_speed/kmh`. A condition is `signal op value` with op one of
+//! `vehicle.x/y/z/speed/forward_speed/kmh/tilt`, and `<object>.x/y/z/speed/tilt` for placed objects
+//! (`tilt` in degrees from level). A condition is `signal op value` with op one of
 //! `> < >= <= == !=`, and value a number or another signal; `abs(signal)` is allowed on the left.
 
 use crate::{SimConfig, World};
@@ -37,6 +44,40 @@ pub struct Test {
     pub press_time: f64,
     #[serde(default)]
     pub step: Vec<Step>,
+    #[serde(default)]
+    pub object: Vec<ObjectSpec>,
+    /// Simulation parameters for this test, by `Params` field name (`wind_speed = 8`).
+    #[serde(default)]
+    pub sim: BTreeMap<String, f32>,
+}
+
+/// A loose box placed in the world before the test starts.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectSpec {
+    pub name: String,
+    /// Centre, game coordinates in metres.
+    pub at: [f32; 3],
+    /// Full extents in metres (x, y, z).
+    pub size: [f32; 3],
+    pub mass: f32,
+}
+
+/// The vehicle's signals plus `<object>.x/y/z/speed/tilt` for named objects.
+fn signals(w: &World, objects: &[(String, usize)]) -> BTreeMap<String, f32> {
+    let mut s = w.vehicles[0].signals();
+    for (name, i) in objects {
+        let p = w.object_position(*i);
+        let st = w.phys.state(w.objects[*i].body);
+        let v = crate::Vector::from(st.linvel);
+        let up = crate::Quat::from_array(st.rot) * crate::Vector::Y;
+        s.insert(format!("{name}.x"), p[0]);
+        s.insert(format!("{name}.y"), p[1]);
+        s.insert(format!("{name}.z"), p[2]);
+        s.insert(format!("{name}.speed"), v.length());
+        s.insert(format!("{name}.tilt"), up.y.clamp(-1.0, 1.0).acos().to_degrees());
+    }
+    s
 }
 
 fn default_press() -> f64 {
@@ -160,11 +201,26 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
         rep.ok = false;
         rep.failures.push(Failure { step, time, condition: condition.to_string(), message });
     };
+    let total: f64 = t.step.iter().map(|s| s.run.max(0.0)).sum();
+    if total / crate::DT as f64 > crate::MAX_TICKS as f64 {
+        fail(&mut rep, 0, 0.0, "", format!("the steps run {total:.0} s; a test may run at most {} s", crate::MAX_TICKS / 60));
+        return rep;
+    }
+    let mut cfg = cfg;
+    if let Err(e) = cfg.params.set_numbers(&t.sim) {
+        fail(&mut rep, 0, 0.0, "", format!("sim: {e}"));
+        return rep;
+    }
     let mut w = World::new(cfg);
     if let Err(e) = w.spawn(v, cat, vehicle_name) {
         fail(&mut rep, 0, 0.0, "", format!("cannot simulate: {e}"));
         return rep;
     }
+    let objects: Vec<(String, usize)> = t
+        .object
+        .iter()
+        .map(|o| (o.name.clone(), w.drop_box(o.at, [o.size[0] / 2.0, o.size[1] / 2.0, o.size[2] / 2.0], o.mass, [0.0; 3])))
+        .collect();
     // Parse every condition up front.
     let mut steps = vec![];
     for (si, s) in t.step.iter().enumerate() {
@@ -185,7 +241,7 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
         .collect();
     let sample = |w: &World, rep: &mut TestReport| {
         if w.tick % 6 == 0 {
-            let s = w.vehicles[0].signals();
+            let s = signals(w, &objects);
             for n in &traced {
                 if let Some(x) = s.get(n) {
                     rep.trace.entry(n.clone()).or_default().push((w.time(), *x));
@@ -214,7 +270,7 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
             w.step();
             sample(&w, &mut rep);
             if !steps[si].1.is_empty() {
-                let sig = w.vehicles[0].signals();
+                let sig = signals(&w, &objects);
                 for (ci, c) in steps[si].1.iter().enumerate() {
                     if always_failed[ci] {
                         continue;
@@ -233,7 +289,7 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
                 }
             }
         }
-        let sig = w.vehicles[0].signals();
+        let sig = signals(&w, &objects);
         for c in &steps[si].0 {
             match check(c, &sig) {
                 Ok((ok, a)) => {

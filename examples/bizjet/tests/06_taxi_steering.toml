@@ -1,0 +1,14 @@
+name = "On the ground the right arrow steers the nose wheel to the right"
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 20
+[[step]]
+note = "idle thrust rolls it forward slowly; steer right"
+set = { "pilot.axis_3" = 1 }
+run = 25
+expect = ["vehicle.x > 1", "vehicle.speed > 1"]
+always = ["vehicle.tilt < 5"]

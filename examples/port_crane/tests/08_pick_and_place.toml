@@ -1,0 +1,69 @@
+name = "Picks a container on the right, swings it over the rear and sets it down on the left"
+
+[[object]]
+name = "container"
+at = [4.25, 1.375, -0.35]
+size = [2.75, 2.75, 7.25]
+mass = 1392
+
+[[step]]
+press = ["operator.hotkey_1"]
+run = 0.5
+[[step]]
+note = "slew right"
+set = { "operator.axis_1" = 1 }
+run = 3.57
+[[step]]
+note = "lower onto the roof"
+set = { "operator.axis_1" = 0, "operator.axis_4" = -1 }
+run = 3.4
+[[step]]
+set = { "operator.axis_4" = 0 }
+run = 1
+expect = ["crane.holding == 0", "container.y < 1.4"]
+[[step]]
+note = "magnets on"
+press = ["operator.hotkey_2"]
+run = 1
+expect = ["crane.magnet == 1", "crane.holding == 1", "mag_lf.connected == 1", "mag_rf.connected == 1", "mag_lr.connected == 1", "mag_rr.connected == 1"]
+[[step]]
+note = "lift over the deck"
+set = { "operator.axis_4" = 1 }
+run = 6
+expect = ["container.y > 4.2", "container.tilt < 12", "vehicle.tilt < 3"]
+always = ["wheel_advanced_9_sus_1.contact == 1", "wheel_advanced_9_sus_3.contact == 1"]
+[[step]]
+note = "half a turn over the rear"
+set = { "operator.axis_4" = 0, "operator.axis_1" = 1 }
+run = 7.14
+always = ["vehicle.tilt < 4", "container.y > 3.5", "crane.holding == 1"]
+[[step]]
+set = { "operator.axis_1" = 0 }
+run = 4
+expect = ["container.x < -3.5", "abs(container.z) < 1.5", "container.y > 4.2", "multibody_turret_large_a_1.current_rotation > 0.24", "container.tilt < 6"]
+[[step]]
+note = "reach out 0.5 m, clear of the wheels"
+set = { "operator.axis_2" = 1 }
+run = 0.6
+[[step]]
+note = "set it down and release"
+set = { "operator.axis_2" = 0 }
+run = 0.5
+[[step]]
+set = { "operator.axis_4" = -1 }
+run = 6.4
+[[step]]
+set = { "operator.axis_4" = 0 }
+press = ["operator.hotkey_2"]
+run = 1
+[[step]]
+set = { "operator.axis_4" = 1 }
+run = 2
+[[step]]
+set = { "operator.axis_4" = 0 }
+run = 2
+expect = [
+    "crane.magnet == 0", "crane.holding == 0",
+    "container.x < -3.5", "container.y > 1.3", "container.y < 1.45", "container.tilt < 2", "container.speed < 0.05",
+    "abs(vehicle.x) < 0.3", "abs(vehicle.z) < 0.7",
+]

@@ -57,6 +57,18 @@ Which way a ratio reduces, and which ratio the gear switch selects, is not verif
   sit in them. The tyre mesh (`component_wheel_5_m.mesh`) is a disc of radius 0.6 m.
 - Still to check in game: where the tyre sits relative to the mount voxel.
 
+## Electric motors (likely)
+
+- `motor_small/medium/large` have one power node at local (0, -1 or -2, 0) facing local -y,
+  plus Electric and Throttle. `preset_tractor` mounts `motor_small` `up -y` with its shaft face
+  touching a pipe T between two wheels (diesel-electric: a generator feeds the motors).
+- `max_motor_speed` is 10 rps for all three; `max_motor_force` 400 / 2000 / 10000. A 3:1 modular
+  gearbox (`gear_ratio_1/2 = 7`, motor on RPS B) suits 1 m wheels (`examples/port_crane`).
+- In the simulator a motor drives its shaft towards throttle × max speed with a torque of
+  `max_motor_force` × `electric_motor_torque_scale` (0.5), scaled by |throttle| (at least 0.25),
+  and only 2 % of it at throttle 0 (it coasts). Not calibrated against the game.
+- A stopped vehicle needs its brakes: a motor at throttle 0 hardly holds it.
+
 ## Coordinates (sure)
 
 The game's frame is left-handed: x east, y up, z north. Seated facing +z, **+x is the driver's

@@ -65,6 +65,8 @@ pub struct DriveParams {
     pub damping_ratio: f32,
     /// Rolling resistance coefficient.
     pub rolling: f32,
+    /// Scale factor on catalog `max_motor_force` for electric motors driving shafts, N·m.
+    pub electric_motor_torque_scale: f32,
     /// Impulse solver iterations per tick.
     pub iterations: usize,
 }
@@ -91,6 +93,7 @@ impl Default for DriveParams {
             sag: 0.35,
             damping_ratio: 0.5,
             rolling: 0.015,
+            electric_motor_torque_scale: 0.5,
             iterations: 10,
         }
     }
@@ -156,6 +159,8 @@ pub(crate) struct Wheel {
     /// Own spin (rad/s) when not on a shaft.
     pub omega: f32,
     pub compression: f32,
+    /// Compression has been measured once (no damper kick from the spawn's compression).
+    pub primed: bool,
     pub contact: bool,
     pub steer: f32,
     pub load: f32,
@@ -167,8 +172,20 @@ pub(crate) struct Wheel {
     pub width: f32,
 }
 
+/// An electric motor driving a power shaft (`motor_small`, `motor_medium`, `motor_large`).
+pub(crate) struct ElectricMotor {
+    pub name: String,
+    pub part: usize,
+    pub shaft: usize,
+    pub max_rps: f32,
+    pub max_torque: f32,
+    pub rps: f32,
+    pub torque: f32,
+}
+
 pub struct Drivetrain {
     pub(crate) engines: Vec<Engine>,
+    pub(crate) electric_motors: Vec<ElectricMotor>,
     gearboxes: Vec<Gearbox>,
     clutches: Vec<ShaftClutch>,
     pub(crate) wheels: Vec<Wheel>,
@@ -179,7 +196,7 @@ pub struct Drivetrain {
 
 impl Drivetrain {
     pub fn is_empty(&self) -> bool {
-        self.engines.is_empty() && self.wheels.is_empty()
+        self.engines.is_empty() && self.electric_motors.is_empty() && self.wheels.is_empty()
     }
 
     /// `parts[i]` = (component, body index, part name).
@@ -312,6 +329,7 @@ impl Drivetrain {
             engines.push(e);
         }
 
+        let mut electric_motors = vec![];
         let mut gearboxes = vec![];
         let mut clutches = vec![];
         let mut wheels = vec![];
@@ -321,7 +339,21 @@ impl Drivetrain {
                 let i = c.prop(k).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(d);
                 RATIOS.get(i).copied().unwrap_or((1.0, 1.0))
             };
-            if c.part == "modular_engine_gearbox_1x1" || c.part.starts_with("torque_gearbox") || c.part.starts_with("modular_engine_gearbox") {
+            if c.part.starts_with("motor_") {
+                if let (Some(p), Some(&shaft)) = (cat.part(&c.part), end_shafts(*comp, None).first()) {
+                    let max_rps = p.param("max_motor_speed").unwrap_or(10.0) as f32;
+                    let max_torque = p.param("max_motor_force").unwrap_or(400.0) as f32 * prm.electric_motor_torque_scale;
+                    electric_motors.push(ElectricMotor {
+                        name: name.clone(),
+                        part: pi,
+                        shaft,
+                        max_rps,
+                        max_torque,
+                        rps: 0.0,
+                        torque: 0.0,
+                    });
+                }
+            } else if c.part == "modular_engine_gearbox_1x1" || c.part.starts_with("torque_gearbox") || c.part.starts_with("modular_engine_gearbox") {
                 let (a, b) = (end_shafts(*comp, Some("RPS A")), end_shafts(*comp, Some("RPS B")));
                 if let (Some(&a), Some(&b)) = (a.first(), b.first()) {
                     if a != b {
@@ -368,6 +400,7 @@ impl Drivetrain {
                     mirror: c.c_attrs.iter().any(|(k, v)| k == "t" && v == "2"),
                     omega: 0.0,
                     compression: 0.0,
+                    primed: false,
                     contact: false,
                     steer: 0.0,
                     load: 0.0,
@@ -379,7 +412,7 @@ impl Drivetrain {
             }
         }
         let n = shaft_j.len();
-        Drivetrain { engines, gearboxes, clutches, wheels, shaft_j, shaft_w: vec![0.0; n] }
+        Drivetrain { engines, electric_motors, gearboxes, clutches, wheels, shaft_j, shaft_w: vec![0.0; n] }
     }
 
     /// Groups of shafts joined by gearboxes: per shaft (group, factor k) with ω_shaft = k·ω_group.
@@ -488,7 +521,11 @@ impl Drivetrain {
             p_lat: f32,
         }
         let mut contacts: Vec<Option<Contact>> = vec![];
-        let mut on_ground: HashMap<usize, usize> = HashMap::new();
+        // The wheels carry the whole vehicle, not just the body they sit on: a wheel on a
+        // folding leg (a light sub-body on a hinge) still holds up the frame. Suspension rates and
+        // tyre impulses use the vehicle's mass shared over its grounded wheels.
+        let vehicle_mass: f32 = bodies.iter().map(|&b| phys.mass(b)).sum();
+        let mut grounded = 0usize;
         let mut poses = HashMap::new();
         for w in &self.wheels {
             poses.entry(w.body).or_insert_with(|| {
@@ -516,11 +553,12 @@ impl Drivetrain {
                 contacts.push(None);
                 continue;
             }
-            *on_ground.entry(w.body).or_default() += 1;
-            let rate = (comp - w.compression) / DT;
+            grounded += 1;
+            let rate = if w.primed { (comp - w.compression) / DT } else { 0.0 };
+            w.primed = true;
             w.compression = comp;
             w.contact = true;
-            let mass = phys.mass(bodies[w.body]);
+            let mass = vehicle_mass;
             let share = mass / 4.0;
             let k_s = share * 10.0 / (prm.sag * w.travel).max(0.01) * w.stiffness;
             let c_s = 2.0 * prm.damping_ratio * (k_s * share).sqrt() * w.damping;
@@ -543,9 +581,9 @@ impl Drivetrain {
             let vel = Vector::from(phys.velocity_at(bodies[w.body], at.to_array()));
             contacts.push(Some(Contact { at, fwd, lat, v_long: vel.dot(fwd), v_lat: vel.dot(lat), mass, n_dt: n * DT, p_long: 0.0, p_lat: 0.0 }));
         }
-        for (wi, c) in contacts.iter_mut().enumerate() {
+        for c in contacts.iter_mut() {
             if let Some(c) = c {
-                c.mass /= on_ground[&self.wheels[wi].body].max(1) as f32;
+                c.mass /= grounded.max(1) as f32;
             }
         }
 
@@ -561,10 +599,28 @@ impl Drivetrain {
         let pressures: Vec<f32> = self.engines.iter().map(|e| e.clutch.map(|(p, _)| inp.num(p, "clutch_pressure").clamp(0.0, 1.0)).unwrap_or(0.0)).collect();
         let sc_press: Vec<f32> = self.clutches.iter().map(|c| inp.num(c.part, "clutch_pressure").clamp(0.0, 1.0)).collect();
         let mut acc_clutch = vec![0.0f32; self.engines.len()];
+        let mut acc_em = vec![0.0f32; self.electric_motors.len()];
         let mut acc_sc = vec![0.0f32; self.clutches.len()];
         let mut acc_brake = vec![0.0f32; self.wheels.len()];
+        let em_throttles: Vec<f32> = self.electric_motors.iter().map(|em| inp.num(em.part, "throttle").clamp(-1.0, 1.0)).collect();
         // Wheel speed and its inverse inertia, through its shaft's group or its own.
         for _ in 0..prm.iterations {
+            for (mi, em) in self.electric_motors.iter().enumerate() {
+                let g = group[em.shaft];
+                let ks = k[em.shaft];
+                if gj[g] <= 0.0 {
+                    continue;
+                }
+                let th = em_throttles[mi];
+                let target_w = th * em.max_rps * TAU;
+                let rel = target_w - ks * gw[g];
+                let m = gj[g] / (ks * ks);
+                let max = if th.abs() < 1e-4 { 0.02 } else { th.abs().max(0.25) } * em.max_torque * DT;
+                let old = acc_em[mi];
+                acc_em[mi] = (old + rel * m).clamp(-max, max);
+                let p = acc_em[mi] - old;
+                gw[g] += p * ks / gj[g];
+            }
             for (ei, e) in self.engines.iter_mut().enumerate() {
                 let Some((_, s)) = e.clutch else { continue };
                 let (g, ks) = (group[s], k[s]);
@@ -617,12 +673,23 @@ impl Drivetrain {
                 };
                 // Longitudinal: tyre surface speed against ground speed.
                 let rel = omega * r - (c.v_long + c.p_long / c.mass);
-                let m = 1.0 / (1.0 / c.mass + r * r * inv_j);
                 let max = prm.tyre_mu * c.n_dt;
                 let old = c.p_long;
-                c.p_long = (old + rel * m).clamp(-max, max);
-                let dp = c.p_long - old;
-                apply(-dp * r, &mut self.wheels[wi], &mut gw);
+                if brakes[wi] > 0.0 && omega.abs() < 0.05 {
+                    // A stopped, braked wheel is locked: the tyre holds the body with its full
+                    // mass and the brake takes the reaction, within its torque. (Through the
+                    // light wheel the impulses would hardly converge and the body would creep.)
+                    c.p_long = (old + rel * c.mass).clamp(-max, max);
+                    let dp = c.p_long - old;
+                    let ob = acc_brake[wi];
+                    acc_brake[wi] = (ob + dp * r).clamp(-brakes[wi], brakes[wi]);
+                    apply(-dp * r + (acc_brake[wi] - ob), &mut self.wheels[wi], &mut gw);
+                } else {
+                    let m = 1.0 / (1.0 / c.mass + r * r * inv_j);
+                    c.p_long = (old + rel * m).clamp(-max, max);
+                    let dp = c.p_long - old;
+                    apply(-dp * r, &mut self.wheels[wi], &mut gw);
+                }
                 // Lateral: within what longitudinal grip leaves.
                 let lmax = (max * max - c.p_long * c.p_long).max(0.0).sqrt();
                 let rel = c.v_lat + c.p_lat / c.mass;
@@ -640,6 +707,10 @@ impl Drivetrain {
         // Write group speeds back to shafts.
         for s in 0..self.shaft_w.len() {
             self.shaft_w[s] = k[s] * gw[group[s]];
+        }
+        for (mi, em) in self.electric_motors.iter_mut().enumerate() {
+            em.rps = self.shaft_w[em.shaft] / TAU;
+            em.torque = acc_em[mi] / DT;
         }
         for wi in 0..self.wheels.len() {
             let w = self.wheel_omega(wi);

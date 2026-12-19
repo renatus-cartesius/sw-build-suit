@@ -1,0 +1,27 @@
+name = "Calm with the blade pitch answering 2.5 times slower than modelled"
+description = "Robustness: the game's blade-pitch response, inertia and wind are not calibrated; the controller must stay calm when they differ."
+sim = { prop_tau = 0.5 }
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 6
+always = ["vehicle.tilt < 12"]
+[[step]]
+note = "hover"
+set = { "pilot.axis_4" = 0 }
+run = 20
+expect = ["vehicle.y > 12", "vehicle.speed < 4.0"]
+always = ["vehicle.tilt < 12"]
+[[step]]
+note = "full W"
+set = { "pilot.axis_2" = 1 }
+run = 15
+expect = ["vehicle.z > 15"]
+always = ["vehicle.tilt < 22", "vehicle.y > 8"]
+[[step]]
+note = "released: stops without swinging up"
+set = { "pilot.axis_2" = 0 }
+run = 25
+expect = ["vehicle.speed < 4.5"]
+always = ["vehicle.tilt < 22", "vehicle.y > 8"]

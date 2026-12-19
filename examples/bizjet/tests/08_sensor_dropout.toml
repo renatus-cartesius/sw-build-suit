@@ -1,0 +1,24 @@
+name = "Sensor dropouts in flight (height 0, angles at +-pi) do not upset the airplane"
+description = "The game's physics sensor was seen to report such rows when the electrics ran low; the flight chip follows the rates while the angles jump."
+sim = { sensor_glitch_period = 20, sensor_glitch_len = 8, sensor_glitch_start = 50 }
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 20
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 18
+[[step]]
+set = { "pilot.axis_2" = -1 }
+run = 0.8
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 40
+expect = ["vehicle.y > 40"]
+always = ["vehicle.tilt < 30", "abs(flight.bank) < 0.3"]

@@ -1,6 +1,7 @@
 # Build output
 /target/
 /out/
+/debug/
 
 # Game files (copyrighted; never commit). Extract them locally into game-data/.
 /game-data/
@@ -29,3 +30,10 @@ __pycache__/
 # Project database (swb serve --db)
 workspace.db*
 .env
+
+# swb project sync state
+.swb/
+
+# Local assistant state and scratch folders
+.agent/
+.tmp_*/

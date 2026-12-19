@@ -1,0 +1,194 @@
+// Port Crane: an all-electric wheeled manipulator that moves the game's shipping container
+// (11 x 11 x 29 voxels, 1392 kg) around a port with a robotic arm and a magnetic spreader.
+//
+// Layout: front is +z, up is +y, +x is the driver's right; 1 voxel = 0.25 m.
+//
+// Chassis: a 13 x 35 deck on four 9x9 suspension wheels. Rear-wheel drive: one Medium Electric
+// Motor through two 3:1 modular 1x1 gearboxes (9:1) to a pipe T between the rear wheels, as
+// `preset_tractor` feeds its motor axles. Batteries only: no engine, no fuel.
+//
+// Arm (each joint a separate body): a Large Turret Ring slews the upper works; on it a mast,
+// the shoulder (four velocity pivots on one axis), a 3.5 m boom (built pointing up), the elbow
+// (four velocity pivots), a 4 m stick (built pointing forward), the wrist (a pitch pivot that
+// keeps the spreader level and a yaw pivot under it) and a heavy spreader (weight blocks) with
+// four Mag-Alls facing down. The joints are electric Velocity Pivots: the controller turns each
+// at a speed proportional to its angle error (its own Current Rotation against the target), so
+// it holds a pose. Paired pivots face each other, so they get opposite speeds. (Robotic Pivots
+// (Power) went limp in game: they take their force from an RPS shaft, which they had none of.)
+
+import "../mc/crane.swmc" as crane
+
+vehicle "Port Crane" {
+    paint default = #F2B705
+
+    // ------------------------------------------------------------------ chassis
+    fill block from (-6, 0, -17) to (6, 0, 17)
+    // Bumpers (dark).
+    fill block from (-6, -1, 17) to (6, -1, 17) paint #333333
+    fill block from (-6, -1, -17) to (6, -1, -17) paint #333333
+
+    // Main battery under the deck, between the axle drives.
+    bat = battery_large at (0, -3, 0) paint #333333 { custom_name = "Main battery" }
+
+    // ------------------------------------------------------------------ rear axle drive
+    // Medium motor (shaft towards -z) -> two gearboxes in a row (RPS B in, slow RPS A out; 3:1
+    // each) -> pipe -> T between the rear wheels. The front wheels roll free.
+    motor = motor_medium at (0, -3, -7) facing +y paint #555555
+    box_1 = modular_engine_gearbox_1x1 at (0, -3, -9) facing +y paint #FFCC31 {
+        gear_ratio_1 = 7   // 3:1
+        gear_ratio_2 = 7
+    }
+    box_2 = modular_engine_gearbox_1x1 at (0, -3, -10) facing +y paint #FFCC31 {
+        gear_ratio_1 = 7
+        gear_ratio_2 = 7
+    }
+    trans_straight at (0, -3, -11) facing +x paint #454545
+    trans_t at (0, -3, -12) facing -y up +x paint #454545
+    fill trans_straight from (-7, -3, -12) to (-1, -3, -12) paint #454545
+    fill trans_straight from (1, -3, -12) to (7, -3, -12) paint #454545
+
+    // Ballast under the deck, ahead of and behind the battery (keeps the wheels down with a
+    // container at full reach; the two large motors of the first build did this).
+    fill weight from (-4, -2, 3) to (4, -1, 5) paint #333333
+    fill weight from (-4, -2, -5) to (4, -1, -3) paint #333333
+
+    // Wheels: not rotated (axle along x); right-hand ones mirrored; front ones steer, rear ones
+    // driven.
+    wheel_fl = wheel_advanced_9_sus at (-8, -3, 12) paint #333333 { stiffness_factor = 1  damping_factor = 0.4 }
+    wheel_fr = wheel_advanced_9_sus at (8, -3, 12) paint #333333 { stiffness_factor = 1  damping_factor = 0.4  c_t = 2 }
+    wheel_rl = wheel_advanced_9_sus at (-8, -3, -12) paint #333333 { stiffness_factor = 1  damping_factor = 0.4 }
+    wheel_rr = wheel_advanced_9_sus at (8, -3, -12) paint #333333 { stiffness_factor = 1  damping_factor = 0.4  c_t = 2 }
+
+    // ------------------------------------------------------------------ cab (front left)
+    seat = seat at (-3, 2, 14) {
+        custom_name = "Operator"
+        hotkey_0_label = "Arm / drive"
+        hotkey_1_label = "Magnet"
+        hotkey_2_label = "Park arm"
+    }
+    fill block from (-6, 1, 17) to (0, 1, 17) paint #333333
+    fill block from (-6, 1, 12) to (-6, 6, 12) paint #333333
+    fill block from (0, 1, 12) to (0, 6, 12) paint #333333
+    fill block from (-6, 7, 12) to (0, 7, 17) paint #333333
+    fill block from (-6, 2, 17) to (-6, 6, 17) paint #333333
+    fill block from (0, 2, 17) to (0, 6, 17) paint #333333
+    ctl = microcontroller crane at (1, 1, 11)
+
+    // ------------------------------------------------------------------ turret
+    turret = multibody_turret_large_a at (0, 1, -4) paint #333333
+    on turret {
+        fill block from (-6, 3, -7) to (6, 3, 4)
+        // Counterweight: a second large battery behind the mast (also powers the arm).
+        bat_arm = battery_large at (0, 6, -5) paint #333333 { custom_name = "Arm battery" }
+        // Mast up to the shoulder.
+        fill block from (-1, 4, -1) to (1, 9, 1) paint #333333
+        shoulder_r = multibody_velocity_pivot_a at (2, 8, 0) up +x paint #555555 { gear_ratio = 8  custom_name = "Shoulder R" }
+        shoulder_l = multibody_velocity_pivot_a at (-2, 8, 0) up -x paint #555555 { gear_ratio = 8  custom_name = "Shoulder L" }
+        // Outer brackets with two more shoulder pivots on the same axis, pointing inwards.
+        fill block from (6, 4, -1) to (6, 9, 1) paint #333333
+        fill block from (-6, 4, -1) to (-6, 9, 1) paint #333333
+        shoulder_ro = multibody_velocity_pivot_a at (5, 8, 0) up -x paint #555555 { gear_ratio = 8  custom_name = "Shoulder RO" }
+        shoulder_lo = multibody_velocity_pivot_a at (-5, 8, 0) up +x paint #555555 { gear_ratio = 8  custom_name = "Shoulder LO" }
+    }
+
+    // ------------------------------------------------------------------ boom (built vertical)
+    on shoulder_r, shoulder_l, shoulder_ro, shoulder_lo {
+        fill block from (3, 9, 0) to (4, 23, 0)
+        fill block from (-4, 9, 0) to (-3, 23, 0)
+        fill block from (-2, 11, 0) to (2, 20, 0)
+        elbow_r = multibody_velocity_pivot_a at (2, 22, 0) up -x paint #555555 { gear_ratio = 8  custom_name = "Elbow R" }
+        elbow_l = multibody_velocity_pivot_a at (-2, 22, 0) up +x paint #555555 { gear_ratio = 8  custom_name = "Elbow L" }
+        // Two more elbow pivots on the outside of the boom, on the same axis.
+        elbow_ro = multibody_velocity_pivot_a at (5, 22, 0) up +x paint #555555 { gear_ratio = 8  custom_name = "Elbow RO" }
+        elbow_lo = multibody_velocity_pivot_a at (-5, 22, 0) up -x paint #555555 { gear_ratio = 8  custom_name = "Elbow LO" }
+    }
+
+    // ------------------------------------------------------------------ stick (built forward)
+    on elbow_r, elbow_l, elbow_ro, elbow_lo {
+        block at (0, 22, 0)
+        fill block from (-1, 22, 1) to (1, 22, 16)
+        // Side arms from the outer elbow pivots, joined to the stick.
+        fill block from (6, 22, 1) to (6, 22, 4)
+        fill block from (-6, 22, 1) to (-6, 22, 4)
+        fill block from (2, 22, 4) to (5, 22, 4)
+        fill block from (-5, 22, 4) to (-2, 22, 4)
+        wrist = multibody_velocity_pivot_a at (2, 22, 16) up +x paint #555555 { gear_ratio = 8  custom_name = "Wrist" }
+    }
+
+    // ------------------------------------------------------------------ wrist and spreader
+    on wrist {
+        fill weight from (3, 17, 16) to (3, 21, 16) paint #F2B705
+        fill weight from (-1, 16, 15) to (3, 16, 17) paint #F2B705
+        yaw = multibody_velocity_pivot_a at (0, 15, 16) up -y paint #555555 { gear_ratio = 5  custom_name = "Spreader yaw" }
+    }
+    on yaw {
+        // 21 x 9 frame, long side across the stick (along the container when the arm points
+        // sideways).
+        fill weight from (-9, 13, 16) to (9, 13, 16) paint #333333
+        fill weight from (-10, 13, 12) to (-10, 13, 20) paint #333333
+        fill weight from (10, 13, 12) to (10, 13, 20) paint #333333
+        mag_lf = magall at (-10, 12, 20) up -y paint #555555 { custom_name = "Mag LF" }
+        mag_rf = magall at (10, 12, 20) up -y paint #555555 { custom_name = "Mag RF" }
+        mag_lr = magall at (-10, 12, 12) up -y paint #555555 { custom_name = "Mag LR" }
+        mag_rr = magall at (10, 12, 12) up -y paint #555555 { custom_name = "Mag RR" }
+    }
+
+    // ------------------------------------------------------------------ controls
+    wire seat.axis_1   -> ctl.ad
+    wire seat.axis_2   -> ctl.ws
+    wire seat.axis_3   -> ctl.lr
+    wire seat.axis_4   -> ctl.ud
+    wire seat.hotkey_1 -> ctl.mode_key
+    wire seat.hotkey_2 -> ctl.mag_key
+    wire seat.hotkey_3 -> ctl.park_key
+    wire turret.current_rotation -> ctl.slew_now
+    wire shoulder_r.current_rotation -> ctl.sh_now
+    wire elbow_r.current_rotation -> ctl.el_now
+    wire wrist.current_rotation -> ctl.wr_now
+    wire yaw.current_rotation -> ctl.yaw_now
+    wire mag_lf.connected -> ctl.locked
+
+    wire ctl.throttle -> motor.throttle
+    wire ctl.steer_l  -> wheel_fl.steering
+    wire ctl.steer_r  -> wheel_fr.steering
+    wire ctl.brake    -> wheel_fl.brake
+    wire ctl.brake    -> wheel_fr.brake
+    wire ctl.brake    -> wheel_rl.brake
+    wire ctl.brake    -> wheel_rr.brake
+    wire ctl.slew     -> turret.rotational_speed
+    wire ctl.sh_r     -> shoulder_r.rotational_speed
+    wire ctl.sh_l     -> shoulder_l.rotational_speed
+    wire ctl.sh_r     -> shoulder_lo.rotational_speed
+    wire ctl.sh_l     -> shoulder_ro.rotational_speed
+    wire ctl.el_r     -> elbow_r.rotational_speed
+    wire ctl.el_l     -> elbow_l.rotational_speed
+    wire ctl.el_r     -> elbow_lo.rotational_speed
+    wire ctl.el_l     -> elbow_ro.rotational_speed
+    wire ctl.wrist    -> wrist.rotational_speed
+    wire ctl.yaw      -> yaw.rotational_speed
+    wire ctl.magnet   -> mag_lf.magnet_toggle
+    wire ctl.magnet   -> mag_rf.magnet_toggle
+    wire ctl.magnet   -> mag_lr.magnet_toggle
+    wire ctl.magnet   -> mag_rr.magnet_toggle
+
+    // ------------------------------------------------------------------ electrics
+    wire bat.electric_store -> bat_arm.electric_store
+    wire bat.electric_store -> motor.electric
+    wire bat.electric_store -> box_1.electric
+    wire bat.electric_store -> box_2.electric
+    wire bat_arm.electric_store -> turret.electric
+    wire bat_arm.electric_store -> shoulder_r.electric
+    wire bat_arm.electric_store -> shoulder_l.electric
+    wire bat_arm.electric_store -> shoulder_ro.electric
+    wire bat_arm.electric_store -> shoulder_lo.electric
+    wire bat_arm.electric_store -> elbow_r.electric
+    wire bat_arm.electric_store -> elbow_l.electric
+    wire bat_arm.electric_store -> elbow_ro.electric
+    wire bat_arm.electric_store -> elbow_lo.electric
+    wire bat_arm.electric_store -> wrist.electric
+    wire bat_arm.electric_store -> yaw.electric
+    wire bat_arm.electric_store -> mag_lf.electric
+    wire bat_arm.electric_store -> mag_rf.electric
+    wire bat_arm.electric_store -> mag_lr.electric
+    wire bat_arm.electric_store -> mag_rr.electric
+}

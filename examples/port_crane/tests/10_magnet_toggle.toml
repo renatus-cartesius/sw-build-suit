@@ -1,0 +1,10 @@
+name = "Hotkey 2 toggles the magnets; with nothing below they hold nothing"
+
+[[step]]
+press = ["operator.hotkey_2"]
+run = 1
+expect = ["crane.magnet == 1", "crane.holding == 0", "mag_lf.connected == 0"]
+[[step]]
+press = ["operator.hotkey_2"]
+run = 1
+expect = ["crane.magnet == 0"]

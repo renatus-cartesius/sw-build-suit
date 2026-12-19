@@ -1,0 +1,12 @@
+name = "A steers left"
+
+[[step]]
+run = 2
+[[step]]
+set = { "operator.axis_2" = 1 }
+run = 4
+[[step]]
+set = { "operator.axis_1" = -1 }
+run = 4
+expect = ["vehicle.x < -6", "crane.steer_r < -0.9", "crane.steer_l > 0.9"]
+always = ["vehicle.tilt < 6"]

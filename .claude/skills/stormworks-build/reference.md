@@ -14,6 +14,18 @@ vehicle "Jeep" {
     for x in -3..3 { window_2x1 at (x, 4, 1) }            // ranges and lists: [1, 2], [(1, +x)]
     let w = 4
 
+    // A solid from cross-sections: a fuselage, a hull, a nacelle. Each `at` is a station along
+    // the axis; shapes `ellipse(w, h, offset)`, `rect(w, h, offset)` or `superellipse(w, h,
+    // offset, n)` (w and h are half sizes to the outermost voxel centre, offset moves the section
+    // along the second axis); the numbers interpolate between stations. `hollow 1` leaves a
+    // one-voxel skin; `skip` cuts doors and windows.
+    loft along z hollow 1 paint #F2F2F5 {
+        at -30 ellipse(1, 1, 2)
+        at -10 superellipse(6, 5, 0, 3)
+        at 20  ellipse(2, 2, -1)
+        skip from (4, 0, -6) to (7, 2, -4)
+    }
+
     seat = seat_racing at (-2, 0, -2) { custom_name = "Driver"  hotkey_0_label = "Shift up" }
     wheel_fl = wheel_advanced_5_sus at (w, -4, 8) paint #454545 { wheel_size = 2 }
     box_a = modular_engine_gearbox_1x1 at (0, -2, 2) facing +y { gear_ratio_1 = 3  gear_ratio_2 = 1 }

@@ -1,8 +1,8 @@
 //! The world: physics, environment, vehicles and loose objects.
 
 use crate::vehicle::VehicleSim;
-use crate::{DT, g2p, p2g};
-use crate::Vector;
+use crate::{DT, Quat as Rotation, VOXEL, Vector, g2p, p2g};
+use std::collections::HashMap;
 use swb_bullet::{BodyDesc, BoxShape, Inertia};
 use serde::{Deserialize, Serialize};
 use swb_catalog::Catalog;
@@ -28,7 +28,7 @@ pub struct Params {
     /// Inertia model: "compound" = Bullet's btCompoundShape inertia (bounding box, as the game
     /// gets by default), "exact" = summed per-voxel masses.
     pub inertia_model: String,
-    /// Rotational inertia multiplier on top of the model.
+    /// Rotational inertia multiplier on top of the model (compound or exact).
     pub inertia_scale: f32,
     /// Bullet solver iterations (Bullet's default is 10).
     pub solver_iterations: i32,
@@ -37,9 +37,48 @@ pub struct Params {
     pub fan_thrust_full: f32,
     pub fan_tau_up: f32,
     pub fan_tau_down: f32,
+    /// Dead time (s) between a motor command and the fan starting to respond (chips, motor).
+    pub fan_delay: f32,
     pub fan_exponent: f32,
+    /// Aircraft propellers (force emitters with a Collective input): thrust at full shaft speed
+    /// and collective 1, N (thrust = full x spool^2 x collective; not calibrated against the
+    /// game yet), the collective's response time constant (s) and its dead time (s).
+    pub prop_thrust_full: f32,
+    pub prop_tau: f32,
+    pub prop_delay: f32,
     /// Shaft RPS of an electric motor at throttle 1, when the part gives no `max_motor_speed`.
     pub motor_max_rps: f32,
+    /// Wind: mean speed (m/s), the compass heading it blows towards (degrees, 0 = north = +z,
+    /// 90 = east = +x), and gusts as a fraction of the mean speed (a fixed mix of slow and fast
+    /// swells, so runs repeat). Wind pushes vehicle bodies through air drag on their speed
+    /// relative to the air, at the centre of their voxels (not their centre of mass), so it
+    /// also tips them.
+    pub wind_speed: f32,
+    pub wind_heading: f32,
+    pub wind_gust: f32,
+    /// Physics sensor dropouts, as seen in the game when its power runs low: for
+    /// `sensor_glitch_len` seconds every `sensor_glitch_period` seconds (first one at
+    /// `sensor_glitch_start`) the composite reports height 0 and roll and pitch at +-pi (the
+    /// rates stay right). 0 = never.
+    pub sensor_glitch_period: f32,
+    pub sensor_glitch_len: f32,
+    pub sensor_glitch_start: f32,
+    /// What batteries report on their Charge output (the electric network is not simulated).
+    pub battery_charge: f32,
+    /// Jet engines: thrust of one exhaust at full spool at sea level (N), spool-up and
+    /// spool-down time constants (s).
+    pub jet_thrust_full: f32,
+    pub jet_spool_up: f32,
+    pub jet_spool_down: f32,
+    /// Control surface deflection (rad) at an input of 1, and the air density's fall with
+    /// height (scale height in m, 0 = constant density).
+    pub control_surface_deflection: f32,
+    pub air_scale_height: f32,
+    /// m^2 per unit of a surface part's `rudder_surface_area`.
+    pub surface_area_unit: f32,
+    /// Camber lift of the main wing sections: the normal force coefficient at zero angle of
+    /// attack (the aerofoil's lift; the game's value is not known).
+    pub wing_camber: f32,
     /// Engines, shafts, gearboxes, clutches, wheels.
     pub drive: crate::DriveParams,
 }
@@ -62,14 +101,57 @@ impl Default for Params {
             fan_thrust_full: 22115.0,
             fan_tau_up: 0.5,
             fan_tau_down: 1.0,
+            fan_delay: 0.0,
             fan_exponent: 0.5,
+            prop_thrust_full: 24000.0,
+            prop_tau: 0.2,
+            prop_delay: 0.1,
             motor_max_rps: 10.0,
+            wind_speed: 0.0,
+            wind_heading: 90.0,
+            wind_gust: 0.0,
+            sensor_glitch_period: 0.0,
+            sensor_glitch_len: 0.0,
+            sensor_glitch_start: 15.0,
+            battery_charge: 1.0,
+            jet_thrust_full: 30000.0,
+            jet_spool_up: 3.0,
+            jet_spool_down: 2.0,
+            control_surface_deflection: 0.5,
+            air_scale_height: 0.0,
+            surface_area_unit: 0.1,
+            wing_camber: 0.25,
             drive: crate::DriveParams::default(),
         }
     }
 }
 
 impl Params {
+    /// Overrides number parameters by field name (`fan_delay`, `wind_speed`, ...); an unknown
+    /// name or a non-number field is an error and changes nothing.
+    pub fn set_numbers<'a>(&mut self, kv: impl IntoIterator<Item = (&'a String, &'a f32)>) -> Result<(), String> {
+        let mut p = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
+        for (k, x) in kv {
+            if p.get(k).is_none_or(|v| !v.is_number()) {
+                return Err(format!("no number parameter `{k}`"));
+            }
+            p[k] = serde_json::json!(x);
+        }
+        *self = serde_json::from_value(p).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Wind velocity at a time (s), game coordinates (m/s).
+    pub fn wind_at(&self, t: f32) -> [f32; 3] {
+        if self.wind_speed == 0.0 {
+            return [0.0; 3];
+        }
+        let swell = (t * 0.83).sin() * 0.5 + (t * 2.03 + 1.0).sin() * 0.3 + (t * 5.1 + 2.0).sin() * 0.2;
+        let speed = self.wind_speed * (1.0 + self.wind_gust * swell);
+        let heading = (self.wind_heading + 15.0 * self.wind_gust * (t * 0.37).sin()).to_radians();
+        [speed * heading.sin(), 0.0, speed * heading.cos()]
+    }
+
     /// Defaults with the catalog's world constants applied.
     pub fn from_catalog(cat: &Catalog) -> Self {
         let d = Params::default();
@@ -129,6 +211,8 @@ pub struct World {
     pub objects: Vec<Object>,
     pub tick: u64,
     ground: Option<usize>,
+    /// Active Mag-All fixed constraints keyed by `(vehicle_body, target_body)` -> `(joint, refcount)`.
+    mag_locks: HashMap<(usize, usize), (usize, usize)>,
 }
 
 impl World {
@@ -136,7 +220,7 @@ impl World {
         let mut phys = swb_bullet::World::new([0.0, -cfg.params.gravity, 0.0]);
         phys.set_solver_iterations(cfg.params.solver_iterations);
         let ground = cfg.ground.map(|h| phys.add_ground(h, cfg.params.friction));
-        World { phys, cfg, vehicles: vec![], objects: vec![], tick: 0, ground }
+        World { phys, cfg, vehicles: vec![], objects: vec![], tick: 0, ground, mag_locks: HashMap::new() }
     }
 
     pub fn time(&self) -> f64 {
@@ -184,17 +268,117 @@ impl World {
         self.phys.impulse(h, g2p(impulse).to_array(), at);
     }
 
-    /// One 1/60 s tick: logic, forces, physics, sensors.
+    /// Whether the world has run `MAX_TICKS` (an hour of game time) and stopped.
+    pub fn at_limit(&self) -> bool {
+        self.tick >= crate::MAX_TICKS
+    }
+
+    /// One 1/60 s tick (logic, forces, physics, sensors); does nothing once the world has run `MAX_TICKS`.
     pub fn step(&mut self) {
+        if self.at_limit() {
+            return;
+        }
         for v in &mut self.vehicles {
             v.pre_step(&mut self.phys, &self.cfg);
         }
+        self.update_magalls();
         // Bullet clears applied forces after each internal step: exactly one 1/60 s step here.
         self.phys.step(DT, 1, DT);
         for v in &mut self.vehicles {
             v.post_step(&self.phys, &self.cfg);
         }
         self.tick += 1;
+    }
+
+    fn update_magalls(&mut self) {
+        for v in &mut self.vehicles {
+            for m in &mut v.magalls {
+                let st = self.phys.state(v.bodies[m.body]);
+                m.tip_world = p2g(Vector::from(st.pos) + Rotation::from_array(st.rot) * m.tip_local);
+            }
+        }
+        for v in &mut self.vehicles {
+            for m in &mut v.magalls {
+                if !m.active {
+                    if let Some(tb) = m.attached_body.take() {
+                        m.force = 0.0;
+                        let key = (v.bodies[m.body], tb);
+                        if let Some(entry) = self.mag_locks.get_mut(&key) {
+                            entry.1 -= 1;
+                            if entry.1 == 0 {
+                                let (j, _) = self.mag_locks.remove(&key).unwrap();
+                                self.phys.remove_joint(j);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let needs_attach = self.vehicles.iter().any(|v| v.magalls.iter().any(|m| m.active && m.attached_body.is_none()));
+        if !needs_attach {
+            return;
+        }
+        let obj_poses: Vec<(usize, Vector, Rotation, [f32; 3])> = self
+            .objects
+            .iter()
+            .map(|o| {
+                let st = self.phys.state(o.body);
+                (o.body, Vector::from(st.pos), Rotation::from_array(st.rot), o.half)
+            })
+            .collect();
+        let mut veh_bodies: Vec<(usize, usize, Vector, Rotation, Vec<Vector>)> = vec![];
+        for (vi, v) in self.vehicles.iter().enumerate() {
+            for (bi, &bh) in v.bodies.iter().enumerate() {
+                let st = self.phys.state(bh);
+                veh_bodies.push((vi, bh, Vector::from(st.pos), Rotation::from_array(st.rot), v.body_voxels[bi].clone()));
+            }
+        }
+        for (vi, v) in self.vehicles.iter_mut().enumerate() {
+            for m in &mut v.magalls {
+                if !m.active || m.attached_body.is_some() {
+                    continue;
+                }
+                let vb = v.bodies[m.body];
+                let st = self.phys.state(vb);
+                let tip_w = Vector::from(st.pos) + Rotation::from_array(st.rot) * m.tip_local;
+                let mut best: Option<(f32, usize)> = None;
+                for &(ob, op, oq, half) in &obj_poses {
+                    let pl = oq.inverse() * (tip_w - op);
+                    let d = (pl.abs() - Vector::from(half)).max(Vector::ZERO).length();
+                    if d <= 0.45 && best.is_none_or(|(bd, _)| d < bd) {
+                        best = Some((d, ob));
+                    }
+                }
+                for (ovi, ob, op, oq, vox) in &veh_bodies {
+                    if *ovi == vi {
+                        continue;
+                    }
+                    let pl = oq.inverse() * (tip_w - *op);
+                    let mut min_d = f32::INFINITY;
+                    for c in vox {
+                        let d = ((pl - *c).abs() - Vector::splat(VOXEL * 0.5)).max(Vector::ZERO).length();
+                        if d < min_d {
+                            min_d = d;
+                        }
+                    }
+                    if min_d <= 0.45 && best.is_none_or(|(bd, _)| min_d < bd) {
+                        best = Some((min_d, *ob));
+                    }
+                }
+                if let Some((_, tb)) = best {
+                    let key = (vb, tb);
+                    match self.mag_locks.get_mut(&key) {
+                        Some(entry) => entry.1 += 1,
+                        None => {
+                            let j = self.phys.fixed(vb, tb);
+                            self.mag_locks.insert(key, (j, 1));
+                        }
+                    }
+                    m.attached_body = Some(tb);
+                    m.force = self.phys.mass(tb) * self.cfg.params.gravity;
+                }
+            }
+        }
     }
 
     pub fn run(&mut self, seconds: f64) {
@@ -221,6 +405,12 @@ impl World {
     /// Game-space position of a vehicle's main body origin.
     pub fn vehicle_position(&self, i: usize) -> [f32; 3] {
         let h = self.vehicles[i].bodies[0];
+        p2g(Vector::from(self.phys.state(h).pos))
+    }
+
+    /// Game-space position of a loose object's centre.
+    pub fn object_position(&self, i: usize) -> [f32; 3] {
+        let h = self.objects[i].body;
         p2g(Vector::from(self.phys.state(h).pos))
     }
 

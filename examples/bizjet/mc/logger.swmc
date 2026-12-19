@@ -1,0 +1,19 @@
+// Flight logger: sends the physics sensor and the flight computer's commands to `swb telemetry`
+// on the game PC (port 8765), one CSV row every 0.1 s. It only records: the game's real lift,
+// drag, control surface and engine numbers are what the simulator's aerodynamics lack.
+
+microcontroller "Logger" (6 x 3) {
+    in composite phys     at (0, 0)
+    in number    elevator at (1, 0)
+    in number    aileron  at (2, 0)
+    in number    rudder   at (3, 0)
+    in number    throttle at (4, 0)
+    in number    rps      at (5, 0)
+    in number    speed    at (0, 1)
+
+    script = lua file "../lua/logger.lua" {
+        input phys
+        input elevator -> 20   input aileron -> 21   input rudder -> 22
+        input throttle -> 23   input rps -> 24       input speed -> 25
+    }
+}

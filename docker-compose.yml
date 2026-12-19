@@ -4,7 +4,11 @@
 # There is no login: expose it only on a network you trust.
 services:
   swb:
-    build: .
+    build:
+      context: .
+      args:
+        # Built into the downloadable CLI (web UI: Project menu → Download CLI) as its server.
+        SWB_DEFAULT_SERVER: http://${SWB_BIND:-127.0.0.1}:${SWB_PORT:-8770}
     image: sw-build-suit/swb:latest
     container_name: swb
     restart: unless-stopped

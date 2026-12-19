@@ -1,0 +1,51 @@
+# Server (`crates/swb-server`, `crates/swb-store`)
+
+API list: `docs/manual.md` (API). Deployment: `docker compose up -d --build` (service `swb`,
+port 8770 on the LAN address, volume `swb-db` at `/data/db`). No login: LAN only.
+
+## Requirements
+
+### Requirement: Projects with history
+The server SHALL keep projects as files with a revision history (`/api/projects/{p}/files`,
+`/history`, `/revisions/{r}`, `/restore`, `/archive?revision=r`), so any earlier state can be
+inspected and restored.
+
+#### Scenario: Recovering an overwritten example
+- **WHEN** a project's files were replaced by another session
+- **THEN** `GET /api/projects/{p}/archive?revision=r` returns the earlier files (how the fan cargo
+  copter was recovered from revision 36)
+
+### Requirement: Builds and server-stamped ids
+`POST /api/projects/{p}/build` SHALL compile the project, cache unchanged outputs, and before the
+build becomes visible stamp every `gate_float_constant` named "SWB Revision" / "SWB Build" in the
+vehicle XML with the project revision and the build id (`Store::save_build_with`).
+
+#### Scenario: Verifying what the game loaded
+- **WHEN** a vehicle has displays wired to those constants
+- **THEN** the game shows the revision and build id that `swb install` printed
+  (`crates/swb-server/tests/projects_api.rs`)
+
+### Requirement: Manifest simulation settings
+A project's `swb.toml [sim]` SHALL set the ground, water and any number field of the simulator's
+`Params` for its tests and sessions (`projects::apply_manifest`).
+
+#### Scenario: Calibrated fans
+- **WHEN** the cargo copter is tested on the server
+- **THEN** its `[sim]` values are applied as locally
+
+### Requirement: Live sessions
+The server SHALL run live simulator sessions (`/api/sessions`: create, state, control, run,
+pause, resume, reset, speed, drop, push, WebSocket frames at 30 Hz) shown in the web UI, and stop a
+session after one hour of game time.
+
+#### Scenario: Looking at a vehicle
+- **WHEN** `swb run <Vehicle>` or the web UI's Run starts a session
+- **THEN** a `?session=` link shows it in 3D with its controls
+
+### Requirement: Telemetry
+The server SHALL accept flight-log rows at `POST /api/telemetry/{name}` (columns and values), list
+logs at `GET /api/telemetry` and serve each CSV; they are stored under `/data/db/telemetry`.
+
+#### Scenario: A flight from the game
+- **WHEN** `swb telemetry` forwards rows from the game PC
+- **THEN** `flight_log_<name>.csv` grows on the server

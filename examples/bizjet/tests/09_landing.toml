@@ -1,0 +1,38 @@
+name = "Throttle back, glide down, touch down on the wheels and brake to a stop"
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 20
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 18
+[[step]]
+set = { "pilot.axis_2" = -1 }
+run = 0.8
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 12
+[[step]]
+note = "throttle to idle, nose to level"
+set = { "pilot.axis_4" = -1, "pilot.axis_2" = 1 }
+run = 1.5
+[[step]]
+set = { "pilot.axis_4" = -1, "pilot.axis_2" = 0 }
+run = 3
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 40
+expect = ["vehicle.y < 4"]
+always = ["vehicle.y > -1", "vehicle.tilt < 30"]
+[[step]]
+note = "parking brake"
+press = ["pilot.hotkey_2"]
+run = 40
+expect = ["vehicle.speed < 3", "vehicle.y < 4"]
+always = ["vehicle.tilt < 10", "flight.pitch > -9", "vehicle.z > -1000000"]

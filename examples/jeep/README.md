@@ -29,11 +29,10 @@ swb build --remote examples/jeep  # game XML in out/; or download the build arch
 | 4 | handbrake (on at spawn) |
 | 5 | lights |
 
-**Fuel**: the Fluid Port named "Fuel" on the right flank, just behind the front wheel, is the
-filler: connect a fuel station's hose there (or fill at the workbench). It joins both tanks —
-the engine's medium tank and a large tank under the cargo bed (about 4× its volume) — and the
-engine's fuel manifold in one pipe network. Fill the cooling loop with water at the
-workbench.
+**Fuel**: there is no fluid port or filler (an open port leaks fuel): fill the tanks at the
+workbench. The engine's medium tank, a large tank under the cargo bed (about 4× its volume)
+and the engine's fuel manifold share one pipe network. Fill the cooling loop with water at
+the workbench.
 
 **Tools**: equipment racks in the cargo bed hold a fire extinguisher, first aid kit,
 flashlight, rope and welding torch; they are powered from the battery, so electric tools charge.

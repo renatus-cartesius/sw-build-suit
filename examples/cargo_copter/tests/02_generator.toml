@@ -1,0 +1,24 @@
+name = "Hotkey 1 starts the diesel generator; it holds its speed; hotkey 1 stops it"
+description = "A tap is enough: the starter cranks until the engine runs, then stops by itself; the clutch to the generator closes once the engine is up to speed."
+
+[[step]]
+note = "tap the generator key"
+press = ["pilot.hotkey_1"]
+run = 4
+expect = ["generator.on == 1", "generator.running == 1", "generator.starter == 0"]
+[[step]]
+note = "governed speed, clutch closed"
+run = 8
+expect = ["engine_1.rps > 10.5", "engine_1.rps < 13.5", "generator.clutch == 1"]
+always = ["generator.starter == 0", "engine_1.rps < 16"]
+[[step]]
+note = "flying does not disturb it"
+set = { "pilot.axis_4" = 1 }
+run = 4
+expect = ["engine_1.rps > 10.5", "engine_1.rps < 13.5", "vehicle.y > 1"]
+[[step]]
+note = "tap again: off"
+set = { "pilot.axis_4" = 0 }
+press = ["pilot.hotkey_1"]
+run = 12
+expect = ["generator.on == 0", "generator.running == 0", "generator.air == 0", "generator.clutch == 0", "engine_1.rps < 4"]

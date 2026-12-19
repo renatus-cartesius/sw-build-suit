@@ -75,6 +75,7 @@ pub enum Behaviour {
     Display,
     Battery,
     Transmission,
+    MagAll,
 }
 
 pub fn behaviour(p: &Part) -> Behaviour {
@@ -96,6 +97,7 @@ pub fn behaviour(p: &Part) -> Behaviour {
         "button_keypad_small" | "button_keypad_large" => return Keypad,
         "button_push" | "button_push_2side" | "button_key" => return Button(ButtonKind::Push),
         "button_toggle" | "button_toggle_2side" | "button_lock" => return Button(ButtonKind::Toggle),
+        "magall" => return MagAll,
         _ => {}
     }
     if let Some(g) = gate(id) {

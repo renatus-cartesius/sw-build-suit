@@ -1,0 +1,20 @@
+name = "Hotkey 1 starts the engine: the starter spools it up, then it idles by itself; hotkey 1 stops it"
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+note = "start"
+press = ["pilot.hotkey_1"]
+run = 15
+expect = ["flight.running == 1", "jet_1.spool > 0.2", "jet_1.spool < 0.4", "flight.starter == 0"]
+[[step]]
+note = "idle holds"
+run = 20
+expect = ["jet_1.spool > 0.2", "jet_1.spool < 0.4"]
+always = ["vehicle.speed < 25"]
+[[step]]
+note = "stop"
+press = ["pilot.hotkey_1"]
+run = 15
+expect = ["flight.running == 0", "jet_1.spool < 0.05"]

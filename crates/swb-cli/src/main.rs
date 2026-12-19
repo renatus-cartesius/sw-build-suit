@@ -1,9 +1,17 @@
 mod remote;
+mod telemetry;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use swb_catalog::Catalog;
+
+/// Set at build time by `SWB_DEFAULT_SERVER` (the server image builds its downloadable
+/// binaries with its own address), so a downloaded `swb` needs no configuration.
+const DEFAULT_SERVER: &str = match option_env!("SWB_DEFAULT_SERVER") {
+    Some(s) if !s.is_empty() => s,
+    _ => "http://127.0.0.1:8770",
+};
 
 #[derive(Parser)]
 #[command(name = "swb", about = "Stormworks build suite")]
@@ -12,7 +20,8 @@ struct Cli {
     #[arg(long, global = true)]
     catalog: Option<PathBuf>,
     /// swb server for project commands
-    #[arg(long, global = true, env = "SWB_SERVER", default_value = "http://127.0.0.1:8770")]
+    /// (default: the server the binary was built for, else http://127.0.0.1:8770)
+    #[arg(long, global = true, env = "SWB_SERVER", default_value = DEFAULT_SERVER)]
     server: String,
     #[command(subcommand)]
     cmd: Cmd,
@@ -84,6 +93,39 @@ enum Cmd {
         /// Build id (default: the newest)
         #[arg(long)]
         build: Option<i64>,
+    },
+    /// Put a project's newest server build into the game's data folder (vehicles/,
+    /// microprocessors/), building the newest revision first if needed. In a project directory
+    /// with --push it uploads local changes first.
+    Install {
+        /// Project name (default: the project of --dir)
+        project: Option<String>,
+        #[arg(short = 'C', long, default_value = ".")]
+        dir: PathBuf,
+        /// Upload the project directory's changes first
+        #[arg(long)]
+        push: bool,
+        /// Install this build instead of building the newest revision
+        #[arg(long)]
+        build: Option<i64>,
+        /// The game's data folder (default: %APPDATA%\Stormworks\data)
+        #[arg(long, env = "SWB_GAME_DIR")]
+        game_dir: Option<PathBuf>,
+    },
+    /// Collect the flight logs a vehicle's Lua sends to localhost (`async.httpGet(8765,
+    /// '/log_name?d=1,2,3')`) into CSV files; run it on the game PC. With --push the files
+    /// are also sent to the server (GET <server>/api/telemetry/log_name).
+    Telemetry {
+        /// Port the game's Lua calls
+        #[arg(long, default_value_t = 8765)]
+        port: u16,
+        /// Folder for the CSV files
+        #[arg(short, long, default_value = "telemetry")]
+        out: PathBuf,
+        /// Keep the logs on this PC only; by default every row is also sent to the server
+        /// (--server, or the one this swb.exe was built for), which keeps them under /api/telemetry
+        #[arg(long)]
+        local: bool,
     },
     /// Start a simulation of a project's vehicle on the server and print its web UI link
     Run {
@@ -170,6 +212,12 @@ enum Cmd {
         ground: String,
         #[arg(long)]
         paused: bool,
+        /// Folder of files to offer at /download/<name> (e.g. swb.exe for the CLI on Windows)
+        #[arg(long, env = "SWB_DOWNLOADS")]
+        downloads: Option<PathBuf>,
+        /// Folder for flight telemetry logs (default: `telemetry` next to the database)
+        #[arg(long, env = "SWB_TELEMETRY")]
+        telemetry: Option<PathBuf>,
     },
     /// Summarise a vehicle XML file and check its wiring against the catalog
     Inspect {
@@ -411,6 +459,39 @@ fn main() -> Result<()> {
             std::fs::write(&out, &bytes)?;
             println!("{name} build {b} -> {} ({} bytes); unpack into the game's data folder", out.display(), bytes.len());
         }
+        Cmd::Telemetry { port, out, local } => {
+            let remote = (!local).then(|| remote::Remote::new(&cli.server));
+            telemetry::run(port, &out, remote, &cli.server)?;
+        }
+        Cmd::Install { project, dir, push, build, game_dir } => {
+            let game = match game_dir {
+                Some(d) => d,
+                None => default_game_dir().ok_or_else(|| anyhow::anyhow!("give the game's data folder: --game-dir or SWB_GAME_DIR"))?,
+            };
+            if !game.is_dir() {
+                anyhow::bail!("{} is not a folder (the game's data folder holds vehicles/ and microprocessors/; give --game-dir)", game.display());
+            }
+            let r = remote::Remote::new(&cli.server);
+            let name = remote::project_name(&dir, project);
+            let j = match build {
+                Some(b) => r.get_json(&format!("/api/projects/{name}/builds/{b}"))?,
+                None => remote_build(&r, &dir, &name, push, false)?,
+            };
+            if j["report"]["ok"] != true && j["build"]["ok"] != true {
+                anyhow::bail!("build {} failed", j["build"]["id"]);
+            }
+            let id = &j["build"]["id"];
+            for f in j["files"].as_array().cloned().unwrap_or_default() {
+                let path = f["path"].as_str().or(f.as_str()).unwrap_or_default();
+                swb_store::validate_path(path)?;
+                let data = r.get_bytes(&format!("/api/projects/{name}/builds/{id}/files/{path}"))?;
+                let p = path.split('/').fold(game.clone(), |p, seg| p.join(seg));
+                std::fs::create_dir_all(p.parent().unwrap())?;
+                std::fs::write(&p, data)?;
+                println!("  -> {}", p.display());
+            }
+            println!("{name} build {id} installed; in game open it from the workbench's saved vehicles");
+        }
         Cmd::Run { vehicle, dir, project, build } => {
             let r = remote::Remote::new(&cli.server);
             let name = remote::project_name(&dir, project);
@@ -565,6 +646,7 @@ fn main() -> Result<()> {
             let keep = |k: &str| filt.is_empty() || filt.iter().any(|f| k.contains(f.as_str()));
             let mut out = csv.map(std::fs::File::create).transpose()?;
             let ticks = (seconds * 60.0).round() as u64;
+            anyhow::ensure!(ticks <= swb_sim::MAX_TICKS, "--seconds: at most {} (an hour of game time)", swb_sim::MAX_TICKS / 60);
             let t0 = std::time::Instant::now();
             let mut header: Option<Vec<String>> = None;
             for t in 0..=ticks {
@@ -601,11 +683,18 @@ fn main() -> Result<()> {
                 println!("  ({} HTTP requests from scripts)", w.vehicles[i].http_log.len());
             }
         }
-        Cmd::Serve { file, host, port, db, water, ground, paused } => {
+        Cmd::Serve { file, host, port, db, water, ground, paused, downloads, telemetry } => {
             let cat = load_catalog(&cli.catalog)?;
             let store = swb_store::Store::open(&db)?;
             println!("projects: {} ({} projects)", db.display(), store.projects()?.len());
-            let app = swb_server::App::new(cat, store);
+            let mut app = swb_server::App::new(cat, store);
+            if let Some(d) = downloads {
+                println!("downloads: {}", d.display());
+                app.downloads = Some(d);
+            }
+            let tel = telemetry.unwrap_or_else(|| db.parent().unwrap_or(std::path::Path::new(".")).join("telemetry"));
+            println!("telemetry: {}  (POST /api/telemetry/<name>, GET /log<name>?d=...)", tel.display());
+            app.telemetry = Some(tel);
             if let Some(f) = file {
                 let mut config = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&app.cat), ..Default::default() };
                 config.water = water;
@@ -637,8 +726,9 @@ fn main() -> Result<()> {
                 }
                 let vehicles: Vec<_> = files.iter().filter_map(|f| swb_vehicle::Vehicle::load(f).ok()).collect();
                 let n = swb_vehicle::learn::learn_props(&mut c, &vehicles);
+                let f = swb_vehicle::learn::inherit_family_props(&mut c);
                 c.save(&path)?;
-                println!("learned properties for {n} parts from {} vehicles -> {}", vehicles.len(), path.display());
+                println!("learned properties for {n} parts from {} vehicles, {f} more from their size siblings -> {}", vehicles.len(), path.display());
             }
             CatalogCmd::Search { query } => {
                 let c = load_catalog(&cli.catalog)?;
@@ -721,7 +811,7 @@ fn local_project(dir: &std::path::Path, cat: &Catalog) -> Result<(Vec<(String, s
     }
     let manifest = std::fs::read_to_string(dir.join("swb.toml")).unwrap_or_default();
     let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(cat), ..Default::default() };
-    (cfg.ground, cfg.water) = swb_server::projects::manifest_sim(&manifest);
+    swb_server::projects::apply_manifest(&mut cfg, &manifest).map_err(|e| anyhow::anyhow!(e))?;
     Ok((vehicles, tests, cfg))
 }
 
@@ -808,6 +898,12 @@ fn remote_build(r: &remote::Remote, dir: &std::path::Path, name: &str, push: boo
         println!("  {} {:20} {}  (from {})", a["kind"].as_str().unwrap_or(""), a["name"].as_str().unwrap_or(""), a["path"].as_str().unwrap_or(""), a["source"].as_str().unwrap_or(""));
     }
     Ok(j)
+}
+
+/// The game's data folder: %APPDATA%\Stormworks\data on Windows.
+fn default_game_dir() -> Option<PathBuf> {
+    let appdata = std::env::var_os("APPDATA")?;
+    Some(PathBuf::from(appdata).join("Stormworks").join("data"))
 }
 
 fn safe_name(n: &str) -> String {

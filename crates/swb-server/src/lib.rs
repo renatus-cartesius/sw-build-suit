@@ -13,7 +13,7 @@
 //!   POST   /api/sessions/{id}/run             {seconds? | ticks?}  (steps now; returns the frame)
 //!   POST   /api/sessions/{id}/pause|resume|reset
 //!   POST   /api/sessions/{id}/speed           {speed}
-//!   POST   /api/sessions/{id}/drop            {at?, size?, mass?}
+//!   POST   /api/sessions/{id}/drop            {at?, size? (edge, or [x, y, z]), mass?}
 //!   POST   /api/sessions/{id}/push            {impulse, at?, vehicle?}
 //! WebSocket: /api/sessions/{id}/ws streams frames (30 Hz; signals every 3rd) and accepts the same
 //! commands as JSON: {"cmd": "control", "name": "...", "value": 1}, {"cmd": "pause"}, ...
@@ -21,6 +21,7 @@
 pub mod build;
 pub mod projects;
 pub mod session;
+pub mod telemetry;
 pub mod testing;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -45,6 +46,10 @@ pub struct App {
     pub builder: Arc<build::Builder>,
     sessions: Arc<Mutex<BTreeMap<String, Arc<SessionHandle>>>>,
     next: Arc<Mutex<u64>>,
+    /// Folder of files offered at /download/<name> (the CLI for other platforms).
+    pub downloads: Option<std::path::PathBuf>,
+    /// Folder of the flight telemetry logs (`telemetry` module); `None` = no telemetry.
+    pub telemetry: Option<std::path::PathBuf>,
 }
 
 type Res = Result<Json<J>, (StatusCode, Json<J>)>;
@@ -56,7 +61,7 @@ fn err(code: StatusCode, msg: impl ToString) -> (StatusCode, Json<J>) {
 impl App {
     pub fn new(cat: Catalog, store: swb_store::Store) -> App {
         let builder = Arc::new(build::Builder::new(&cat));
-        App { cat: Arc::new(cat), store: Arc::new(store), builder, sessions: Default::default(), next: Arc::new(Mutex::new(1)) }
+        App { cat: Arc::new(cat), store: Arc::new(store), builder, sessions: Default::default(), next: Arc::new(Mutex::new(1)), downloads: None, telemetry: None }
     }
 
     /// Creates a session; returns its id.
@@ -76,9 +81,7 @@ impl App {
                 if spec.config.is_none() {
                     let manifest = self.store.read(p, "swb.toml", Some(b.revision)).map(|(d, _)| String::from_utf8_lossy(&d).to_string()).unwrap_or_default();
                     let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&self.cat), ..Default::default() };
-                    let (ground, water) = projects::manifest_sim(&manifest);
-                    cfg.ground = ground;
-                    cfg.water = water;
+                    projects::apply_manifest(&mut cfg, &manifest).map_err(|e| anyhow::anyhow!(e))?;
                     spec.config = Some(cfg);
                 }
                 swb_vehicle::Vehicle::parse(&String::from_utf8_lossy(&self.store.blob(&f.sha256)?))?
@@ -102,6 +105,8 @@ impl App {
     pub fn router(self) -> Router {
         Router::new()
             .route("/", get(|| async { Html(INDEX_HTML) }))
+            .route("/api/downloads", get(downloads))
+            .route("/download/{name}", get(download))
             .route("/api/sessions", get(list).post(create))
             .route("/api/sessions/{id}", get(info).delete(delete))
             .route("/api/sessions/{id}/geometry", get(geometry))
@@ -116,9 +121,44 @@ impl App {
             .route("/api/sessions/{id}/push", post(push))
             .route("/api/sessions/{id}/ws", get(ws))
             .merge(projects::routes())
+            .merge(telemetry::routes())
             .layer(axum::extract::DefaultBodyLimit::max(swb_store::MAX_ARCHIVE + (1 << 20)))
             .with_state(self)
     }
+}
+
+/// Plain file names in the downloads folder (no paths, no dot files).
+fn download_name_ok(n: &str) -> bool {
+    !n.is_empty() && !n.starts_with('.') && n.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+}
+
+async fn downloads(State(app): State<App>) -> Json<J> {
+    let mut out = vec![];
+    if let Some(Ok(rd)) = app.downloads.as_ref().map(std::fs::read_dir) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if download_name_ok(&n) && e.path().is_file() {
+                out.push(json!({"name": n, "size": e.metadata().map(|m| m.len()).unwrap_or(0), "url": format!("/download/{n}")}));
+            }
+        }
+    }
+    out.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    Json(J::Array(out))
+}
+
+async fn download(State(app): State<App>, Path(name): Path<String>) -> Result<Response, (StatusCode, Json<J>)> {
+    let dir = app.downloads.as_ref().ok_or_else(|| err(StatusCode::NOT_FOUND, "no downloads on this server"))?;
+    if !download_name_ok(&name) {
+        return Err(err(StatusCode::BAD_REQUEST, "bad file name"));
+    }
+    let data = std::fs::read(dir.join(&name)).map_err(|_| err(StatusCode::NOT_FOUND, format!("no download {name}")))?;
+    let mut resp = data.into_response();
+    let h = resp.headers_mut();
+    h.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("application/octet-stream"));
+    if let Ok(v) = axum::http::HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+        h.insert(axum::http::header::CONTENT_DISPOSITION, v);
+    }
+    Ok(resp)
 }
 
 async fn list(State(app): State<App>) -> Json<J> {
@@ -217,14 +257,26 @@ async fn speed(State(app): State<App>, Path(id): Path<String>, Json(r): Json<Spe
 #[derive(Deserialize)]
 struct DropReq {
     at: Option<[f32; 3]>,
-    size: Option<f32>,
+    size: Option<J>,
     mass: Option<f32>,
 }
 
+/// Half extents from a box size: one edge (a cube) or `[x, y, z]` (a container), metres.
+fn half_extents(size: Option<&J>) -> [f32; 3] {
+    match size {
+        Some(J::Array(a)) if a.len() == 3 => {
+            let v: Vec<f32> = a.iter().map(|x| x.as_f64().unwrap_or(1.0) as f32 / 2.0).collect();
+            [v[0], v[1], v[2]]
+        }
+        Some(x) => [x.as_f64().unwrap_or(1.0) as f32 / 2.0; 3],
+        None => [0.5; 3],
+    }
+}
+
 async fn drop_box(State(app): State<App>, Path(id): Path<String>, Json(r): Json<DropReq>) -> Res {
-    let h = r.size.unwrap_or(1.0) / 2.0;
+    let half = half_extents(r.size.as_ref());
     let mass = r.mass.unwrap_or(200.0);
-    ask(app.get(&id)?, move |reply| Cmd::Drop { at: r.at, half: [h, h, h], mass, reply }).await
+    ask(app.get(&id)?, move |reply| Cmd::Drop { at: r.at, half, mass, reply }).await
 }
 
 #[derive(Deserialize)]
@@ -290,10 +342,7 @@ fn ws_command(h: &SessionHandle, j: &J) -> Option<J> {
         "resume" => Cmd::Resume,
         "reset" => Cmd::Reset,
         "speed" => Cmd::Speed(f("speed")?),
-        "drop" => {
-            let s = f("size").unwrap_or(1.0) / 2.0;
-            Cmd::Drop { at: v3("at"), half: [s, s, s], mass: f("mass").unwrap_or(200.0), reply: dummy }
-        }
+        "drop" => Cmd::Drop { at: v3("at"), half: half_extents(j.get("size")), mass: f("mass").unwrap_or(200.0), reply: dummy },
         "push" => Cmd::Push { vehicle: 0, impulse: v3("impulse")?, at: v3("at"), reply: dummy },
         "step" => Cmd::Run { ticks: j.get("ticks").and_then(|v| v.as_u64()).unwrap_or(1), reply: dummy },
         _ => return Some(json!({"type": "error", "error": "unknown cmd"})),

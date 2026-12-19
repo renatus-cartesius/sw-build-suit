@@ -1,0 +1,23 @@
+name = "Takeoff and climb in a gusty 10 m/s crosswind: the wings stay near level"
+sim = { wind_speed = 10, wind_heading = 90, wind_gust = 0.4 }
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 20
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 18
+[[step]]
+set = { "pilot.axis_2" = -1 }
+run = 0.8
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 30
+expect = ["vehicle.y > 30"]
+always = ["abs(flight.bank) < 0.35", "vehicle.tilt < 30"]

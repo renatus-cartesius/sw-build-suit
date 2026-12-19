@@ -1,0 +1,72 @@
+// Port Crane controller: the operator's seat in; drive motors, steering, brakes, turret,
+// arm joints and magnets out. The logic (modes, inverse kinematics) is in lua/crane.lua.
+
+microcontroller "Crane" (6 x 6) {
+    in number ad        at (0, 0)
+    in number ws        at (1, 0)
+    in number lr        at (2, 0)
+    in number ud        at (3, 0)
+    in number slew_now  at (4, 0)
+    in number sh_now    at (5, 0)
+    in number el_now    at (4, 1)
+    in number wr_now    at (5, 1)
+    in bool   mode_key  at (0, 1)
+    in bool   mag_key   at (1, 1)
+    in bool   park_key  at (2, 1)
+    in bool   locked    at (3, 1)
+    in number yaw_now   at (0, 2)
+
+    out number throttle at (0, 5)
+    out number steer_l  at (1, 5)
+    out number steer_r  at (2, 5)
+    out number slew     at (3, 5)
+    out number sh_r     at (4, 5)
+    out number sh_l     at (5, 5)
+    out number el_r     at (0, 4)
+    out number el_l     at (1, 4)
+    out number wrist    at (2, 4)
+    out number yaw      at (3, 4)
+    out number reach    at (4, 4)
+    out number height   at (5, 4)
+    out number slew_set at (0, 3)
+    out bool   magnet   at (1, 3)
+    out bool   brake    at (2, 3)
+    out bool   arm_mode at (3, 3)
+    out bool   holding  at (4, 3)
+
+    // Tunable in game: drive motor throttle at full W; arm speeds (m/s, turns/s); the park
+    // pose (reach and magnet height, m); slew controller gain; arm joint speed (pivot input) per
+    // turn of angle error.
+    property number "Max throttle" = 1
+    property number "Reach speed" = 0.8
+    property number "Lift speed" = 0.6
+    property number "Slew speed" = 0.07
+    property number "Park reach" = 3
+    property number "Park height" = 4
+    property number "Slew gain" = 15
+    property number "Joint gain" = 24
+
+    script = lua file "../lua/crane.lua" {
+        input ad -> 1   input ws -> 2   input lr -> 3   input ud -> 4   input slew_now -> 5
+        input sh_now -> 6   input el_now -> 7   input wr_now -> 8   input yaw_now -> 9
+        input mode_key -> 1   input mag_key -> 2   input park_key -> 3   input locked -> 4
+    }
+
+    throttle = script.out[1]
+    steer_l = script.out[2]
+    steer_r = script.out[3]
+    slew = script.out[4]
+    sh_r = script.out[5]
+    sh_l = script.out[6]
+    el_r = script.out[7]
+    el_l = script.out[8]
+    wrist = script.out[9]
+    yaw = script.out[10]
+    reach = script.out[11]
+    height = script.out[12]
+    slew_set = script.out[13]
+    magnet = script.bool[1]
+    brake = script.bool[2]
+    arm_mode = script.bool[3]
+    holding = script.bool[4]
+}

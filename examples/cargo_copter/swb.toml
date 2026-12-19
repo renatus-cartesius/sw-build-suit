@@ -1,0 +1,12 @@
+name = "cargo_copter"
+
+[sim]
+ground = 0.0
+# Motor spin-up (the propellers' shaft speed) and dead time, as fitted for the fan build's
+# motors (README "Flight log"), and the frame's rotational inertia. The propellers' thrust and
+# blade-pitch response (prop_thrust_full, prop_tau, prop_delay) use the simulator's defaults:
+# not measured in game yet.
+fan_tau_up = 1.0
+fan_tau_down = 1.0
+fan_delay = 0.2
+inertia_scale = 0.65

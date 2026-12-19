@@ -17,7 +17,8 @@ bird1 is the quadcopter this suite was first built to debug. Copies of the vehic
 - Physics sensor composite: ch1–3 position (x east, y up, z north); ch4–6 Euler angles in
   radians (roll ch4 > 0 lowers the +z side, ch5 yaw, pitch ch6 > 0 raises the +x side); ch7–9
   velocity in the body frame; ch10–12 angular rates in **revolutions per second**; ch13 speed;
-  ch14 angular speed.
+  ch14 angular speed; ch15/16 direct local Z/X tilt and ch17 compass in turns. Prefer the direct
+  tilt channels for attitude control: the Euler angles can switch between valid ±π branches.
 - The original scripts treated the gyro as rad/s, so their D term was ~6× too weak (v3 fixes it).
 - O'Neill Airbase tarmac is 16.765 m above sea level; the altimeter reads 18.64 on the ground,
   so a target of 20 is only ~1.4 m up. Simulate with `--ground 16.765`.

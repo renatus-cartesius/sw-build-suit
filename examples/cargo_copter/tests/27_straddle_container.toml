@@ -1,0 +1,24 @@
+name = "Parked on its wheels astride a container, folding the legs lowers the magnets onto it; it lifts the container"
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1392
+
+[[step]]
+note = "on the wheels the magnets are clear of the roof"
+press = ["pilot.hotkey_2"]
+run = 2
+expect = ["gear.down == 1", "mag_lf.connected == 0", "flight.carrying == 0"]
+[[step]]
+note = "fold: the frame settles on the container"
+press = ["pilot.hotkey_3"]
+run = 4
+expect = ["gear.down == 0", "mag_lf.connected == 1", "mag_rr.connected == 1", "flight.carrying == 1"]
+[[step]]
+note = "lift it"
+set = { "pilot.axis_4" = 1 }
+run = 6
+expect = ["container.y > 6", "flight.carrying == 1"]
+always = ["vehicle.tilt < 8"]

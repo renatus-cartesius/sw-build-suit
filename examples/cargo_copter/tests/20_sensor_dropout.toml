@@ -1,0 +1,14 @@
+name = "Sensor dropouts (height 0, angles at +-pi) do not flip it; it stays up and level"
+description = "The game's physics sensor showed such rows in the log: with the battery low it reports height 0 and roll and pitch at +-pi while the rates stay right. The first controller read it as a 180 degree tilt and flipped."
+sim = { sensor_glitch_period = 30, sensor_glitch_len = 12, sensor_glitch_start = 12 }
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 8
+[[step]]
+note = "hover through two dropouts"
+set = { "pilot.axis_4" = 0 }
+run = 50
+expect = ["vehicle.y > 5", "vehicle.tilt < 6", "abs(vehicle.speed) < 6"]
+always = ["vehicle.tilt < 25", "vehicle.y > 3"]

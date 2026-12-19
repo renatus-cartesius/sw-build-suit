@@ -9,9 +9,15 @@ The deliverable is a **project that builds without warnings, passes scenario tes
 simulator, and can be opened in the web UI** — not just XML. Never hand over a vehicle that has
 not been driven in the simulator. Write every file (SWBL, Lua, TOML, README, comments) in English.
 
-Language reference: [reference.md](reference.md). Worked example: `examples/jeep/` (modular
-engine, 5-speed box, automatic clutch, 9 tests). Facts about pipes, wheels and gearboxes:
-`docs/drivetrain.md`. Chip components: `docs/mc-components.md`.
+Language reference: [reference.md](reference.md). Worked examples: `examples/jeep/` (modular
+engine, 5-speed box, automatic clutch, 12 tests), `examples/port_crane/` (electric drive,
+robotic arm with inverse kinematics, Mag-All spreader, a container moved in the tests) and
+`examples/cargo_copter/` (diesel-electric copter on vectored propellers with folding wheel legs, own PID stabilisation, wind and slow-response
+robustness tests) and `examples/bizjet/` (an experimental eight-seat jet with a fly-by-wire
+chip). Facts about pipes, wheels and gearboxes: `docs/drivetrain.md`. Chip components:
+`docs/mc-components.md`. Facts verified in the game (sensor channels and signs, fan lag, part
+quirks) and the requirements per capability: `openspec/specs/` (start with
+`game-facts/spec.md`); record new in-game facts there.
 
 ## Workflow
 
@@ -80,6 +86,59 @@ engine, 5-speed box, automatic clutch, 9 tests). Facts about pipes, wheels and g
   (the decompiler writes it); an explicit identity can turn it inside out (engine blocks) or make
   it vanish (wheels). Copy clusters from a fresh decompile so these marks come along.
 - SWBL `for` loops iterate numbers/tuples, not part names: unroll wires to named parts.
+- **Arms and heavy loads** (`examples/port_crane`): measure each joint's sign in the simulator
+  (drive one joint at a time, watch a Mag-All's `.x/.y/.z`) before writing kinematics. Pivots on
+  one axis facing each other need opposite targets. **Robotic Pivot (Power) has no force of
+  its own in game** (it takes it from an RPS shaft): an arm built of them folded under its
+  weight. Use electric Velocity Pivots with a PI position servo in the chip on each joint's
+  Current Rotation, and level a wrist from the measured joint angles, not the computed ones. Light parts (1 kg blocks) carrying
+  a heavy load make the joints soft: build spreaders and wrists of weight blocks. Soft
+  suspension lets the whole vehicle lean under a load (`stiffness_factor = 1`).
+- **Joint direction and speed (from the game)**: a positive Rotational Speed turns a turret
+  ring or velocity pivot clockwise looking along its up axis, and Current Rotation counts the
+  same way (the simulator now does this; the first crane had every arm axis mirrored). A
+  turret ring's speed at input 1 is small (Large: 0.5 rad/s, ~0.08 turns/s): never limit its
+  command below 1, and never let a slew set point run ahead of the ring (clamp the lead), or
+  the operator has to press against the overshoot.
+- **Electric drive torque**: a Large Electric Motor per axle through 3:1 spins the wheels of
+  a ~10 t vehicle at the slightest throttle. One Medium motor through 9:1 (two 3:1 gearboxes)
+  on one axle and a throttle ramp are plenty for 20 km/h; replace the motors' lost mass with
+  ballast if the vehicle carries loads out to the side.
+- **Multicopters** (`examples/cargo_copter`): stabilise in a chip (PID on the physics
+  sensor), never with the gyro part. Fans lag (spin-up ~0.5–2 s, spin-down longer, slower at
+  low thrust): a first copter tuned for the simulator's fans swung itself over in game.
+  **Fly a logger chip in game first** (`swb telemetry`, `examples/cargo_copter/lua/logger.lua`)
+  and fit the simulator to the log (fan lag, dead time, inertia: `[sim]` numbers in `swb.toml`
+  override `swb_sim::Params`). Tuned against the default fans the copter climbed in game and
+  then swung over: the real fans lag ~1 s and have ~0.2 s dead time, which a bare PD cannot
+  stabilise at a useful stiffness; a lead filter on the roll/pitch/yaw commands (the mixer
+  chip) can. Check the margin on paper too: a Padé model of the dead time and a pole search
+  (plant gain 5-10, lag 0.8-1.2 s) showed the first gains at 0.55 s of delay margin when the
+  log said 0.5 s of dead time; stiff gains look great in a simulator whose dead time is too
+  small. Rate-limit every set point the outer loop hands to the attitude loop. The game's physics sensor drops out when the electrics run low (height 0, roll and
+  pitch ±π, rates still right): never let a controller differentiate or trust raw angles; put a
+  conditioning chip in front (`sim = { sensor_glitch_period = 30, sensor_glitch_len = 12 }` makes
+  the simulator drop out too), start a generator by battery charge, and do not take off tilted.
+  Prove it with tests that perturb `sim = { fan_tau_up = 1.0, fan_tau_down = 2.0 }`
+  and gusty wind (`wind_speed = 12, wind_gust = 0.6`). Use the physics sensor's direct local-tilt
+  channels 15/16 (turns) and compass 17, not a small-angle conversion of Euler channels 4–6: the
+  game changes Euler branches near gimbal lock, and a linear conversion produced a false −6.25 rad
+  roll at 85°. Use body-rate channels 10–12 for damping: compass heading is left-positive but yaw
+  rate is right-positive, so convert their signs independently. Project body velocities onto the
+  exact up axis for vertical speed. Scale roll and pitch commands by each axis' authority/inertia. Thrust ≈
+  sqrt(throttle): mix thrust shares and square them.
+- **Aircraft** (`examples/bizjet`, experimental): the simulator models wings and control
+  surfaces as flat plates (`swb_sim::aero`: the game's `rudder_surface_area`, wings place as the
+  game's aircraft place them: `up -x`, span along the part's y, chord z; control surfaces `facing
+  +x up -z`, chord y, span z), a camber lift, and a jet engine as a spool state with thrust along
+  each exhaust's local -y. All uncalibrated, so build a fly-by-wire chip (attitude hold with
+  integrators, sensor-dropout protection) rather than relying on trim, expose every control
+  surface's sign as a chip property, and fly a logger first. The jet engine module is copied from
+  the game's own jet (`default_ai_aircraft/vehicle_45`), because its gas path and start logic are
+  not documented; the compressor's start input and the chamber's throttle are what the chip
+  drives. `swb.toml [sim]` takes `air_drag`, `linear_damping`, `jet_thrust_full`,
+  `wing_camber`, `surface_area_unit` for the aircraft's numbers.
+- `custom_name` only where `swb catalog show` lists it; otherwise test names are `<part id>_<n>`.
 
 ## Scenario tests
 
@@ -105,9 +164,15 @@ always = ["vehicle.speed < 0.3", "abs(engine_1.torque) < 2000"]  # every tick
   name. Part names come from `custom_name` (lowercased, `_`), a chip's name (`"Jeep
   Drivetrain"` → `jeep_drivetrain`), else `<part id>_<n>`. Unknown names fail with the list of
   what exists — run once and read it.
-- Signals: part outputs `part.node`; `engine_N.rps/torque/firing`;
-  `<wheel>.rps/load/force/side/contact`; `vehicle.x/y/z/speed/forward_speed/kmh/clearance`.
+- Signals: part outputs `part.node`; `engine_N.rps/torque/firing`; electric motors
+  `<motor>.rps/torque`; `<wheel>.rps/load/force/side/contact`;
+  `vehicle.x/y/z/speed/forward_speed/kmh/clearance/tilt` (tilt: degrees from level); a Mag-All's
+  magnet face `<magall>.x/y/z` (game metres) besides its `connected`/`force` outputs.
   Echo internal script state on spare chip outputs (`running`, `engine_rps`) to test it.
+- Uncertain model numbers: `sim = { wind_speed = 12, wind_gust = 0.6 }` (or any number field
+  of `swb_sim::Params`) at the top of a test. A test runs at most an hour of game time.
+- Loose objects (a container to pick up): `[[object]]` with `name`, `at` (centre, game metres),
+  `size` (full extents, m) and `mass`; signals `<name>.x/y/z/speed/tilt`.
 - Cover: start/idle, every gear or mode, braking/stopping, reverse, steering direction,
   limits (rev limit, altitude hold, no creep), smoothness (no jumps, no sag below idle), each
   hotkey, and the instruments. Set thresholds at ~70–80 % of

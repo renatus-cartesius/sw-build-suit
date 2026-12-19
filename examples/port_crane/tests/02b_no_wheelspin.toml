@@ -1,0 +1,16 @@
+name = "Full W from a standstill pulls away without wheelspin (the throttle ramps up)"
+
+# Rolling without slip: rear wheel rps = speed / 6.6 m (radius 1.05 m). A spinning wheel would
+# turn far faster than the vehicle moves.
+[[step]]
+run = 1
+[[step]]
+set = { "operator.axis_2" = 1 }
+run = 1.5
+expect = ["vehicle.forward_speed > 0.4", "abs(wheel_advanced_9_sus_3.rps) < 0.15", "abs(wheel_advanced_9_sus_4.rps) < 0.15"]
+[[step]]
+run = 1.5
+expect = ["vehicle.forward_speed > 2", "abs(wheel_advanced_9_sus_3.rps) < 0.45", "abs(wheel_advanced_9_sus_4.rps) < 0.45"]
+[[step]]
+run = 3
+expect = ["vehicle.kmh > 15", "abs(wheel_advanced_9_sus_3.rps) < 0.8"]

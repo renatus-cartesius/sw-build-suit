@@ -1,0 +1,14 @@
+name = "Drives forward on the electric motors and stops when W is released"
+
+[[step]]
+run = 2
+[[step]]
+set = { "operator.axis_2" = 1 }
+run = 10
+expect = ["vehicle.kmh > 16", "crane.brake == 0", "crane.throttle > 0.4", "motor_medium_1.rps > 1"]
+always = ["vehicle.tilt < 4"]
+[[step]]
+set = { "operator.axis_2" = 0 }
+run = 8
+expect = ["vehicle.speed < 0.2", "crane.brake == 1"]
+always = ["vehicle.tilt < 6"]

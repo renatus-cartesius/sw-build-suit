@@ -149,6 +149,10 @@ impl Session {
                 for _ in 0..ticks {
                     self.w().step();
                 }
+                // An hour of game time: the world stops; Reset starts it again.
+                if self.w().at_limit() {
+                    self.paused = true;
+                }
                 if ticks > 0 {
                     sim_clock += Duration::from_secs_f32(ticks as f32 * swb_sim::DT / self.speed);
                 }
@@ -168,7 +172,8 @@ impl Session {
         let w = self.w();
         let f = w.frame();
         let objects: Vec<J> = w.objects.iter().zip(&f.objects).map(|(o, p)| json!({"pose": p, "half": o.half, "color": o.color})).collect();
-        let mut j = json!({"type": "frame", "tick": f.tick, "time": f.time, "paused": paused, "vehicles": f.vehicles, "objects": objects, "wheels": f.wheels});
+        let limit = w.at_limit();
+        let mut j = json!({"type": "frame", "tick": f.tick, "time": f.time, "paused": paused, "limit": limit, "vehicles": f.vehicles, "objects": objects, "wheels": f.wheels});
         if with_signals {
             let sig: Vec<J> = w
                 .vehicles
@@ -189,6 +194,8 @@ impl Session {
             "tick": w.tick,
             "time": w.time(),
             "paused": paused,
+            "limit": w.at_limit(),
+            "max_ticks": swb_sim::MAX_TICKS,
             "speed": speed,
             "config": cfg,
             "vehicles": w.vehicles.iter().map(|v| json!({
@@ -208,13 +215,14 @@ impl Session {
                 let _ = reply.send(json!({"ok": ok}));
             }
             Cmd::Pause => self.paused = true,
-            Cmd::Resume => self.paused = false,
+            Cmd::Resume => self.paused = self.w().at_limit(),
             Cmd::Speed(s) => self.speed = s.clamp(0.05, 50.0),
             Cmd::Reset => {
                 let _ = self.rebuild();
             }
             Cmd::Run { ticks, reply } => {
                 let t0 = Instant::now();
+                let ticks = ticks.min(swb_sim::MAX_TICKS.saturating_sub(self.w().tick));
                 for _ in 0..ticks {
                     self.w().step();
                 }

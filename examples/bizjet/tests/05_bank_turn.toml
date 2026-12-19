@@ -1,0 +1,37 @@
+name = "D banks right and the airplane turns right; released, the wings come back level"
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 20
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 18
+[[step]]
+set = { "pilot.axis_2" = -1 }
+run = 0.8
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 20
+[[step]]
+note = "bank right"
+set = { "pilot.axis_1" = 1 }
+run = 8
+expect = ["flight.bank > 0.35", "vehicle.x > 20"]
+always = ["vehicle.tilt < 70"]
+[[step]]
+note = "released: wings level"
+set = { "pilot.axis_1" = 0 }
+run = 12
+expect = ["abs(flight.bank) < 0.1"]
+[[step]]
+note = "bank left"
+set = { "pilot.axis_1" = -1 }
+run = 8
+expect = ["flight.bank < -0.35"]
+always = ["vehicle.tilt < 70"]

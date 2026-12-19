@@ -1,0 +1,34 @@
+name = "Up/down arrows lift the spreader straight up and down and keep it level"
+
+[[step]]
+press = ["operator.hotkey_1"]
+run = 0.5
+[[step]]
+note = "down 1.2 m"
+set = { "operator.axis_4" = -1 }
+run = 2
+[[step]]
+set = { "operator.axis_4" = 0 }
+run = 2
+expect = [
+    "crane.height > 1.1", "crane.height < 1.25",
+    "mag_lf.y > 3.45", "mag_lf.y < 3.7", "mag_rr.y > 3.45", "mag_rr.y < 3.7",
+    "mag_lf.z > 4.4", "mag_lf.z < 4.8",
+]
+[[step]]
+note = "up 3 m"
+set = { "operator.axis_4" = 1 }
+run = 5
+[[step]]
+set = { "operator.axis_4" = 0 }
+run = 2
+expect = [
+    "crane.height > 4.1", "crane.height < 4.25",
+    "mag_lf.y > 6.5", "mag_lf.y < 6.8", "mag_rr.y > 6.5", "mag_rr.y < 6.8",
+    "mag_lf.z > 4.4", "mag_lf.z < 4.8",
+]
+[[step]]
+note = "left/right arrows turn the spreader"
+set = { "operator.axis_3" = 1 }
+run = 4
+expect = ["spreader_yaw.current_rotation > -0.26", "spreader_yaw.current_rotation < -0.23"]

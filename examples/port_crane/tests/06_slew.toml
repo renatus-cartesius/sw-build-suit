@@ -1,0 +1,24 @@
+name = "D slews the arm to the right, A back; the turret follows the set point"
+
+[[step]]
+press = ["operator.hotkey_1"]
+run = 0.5
+[[step]]
+note = "a quarter turn at 0.07 turns/s (right is negative rotation, as in game)"
+set = { "operator.axis_1" = 1 }
+run = 3.57
+[[step]]
+set = { "operator.axis_1" = 0 }
+run = 3
+expect = [
+    "crane.slew_set > -0.26", "crane.slew_set < -0.24",
+    "multibody_turret_large_a_1.current_rotation > -0.26", "multibody_turret_large_a_1.current_rotation < -0.24",
+    "mag_lf.x > 3.5", "mag_rr.x > 2.5", "vehicle.speed < 0.05",
+]
+[[step]]
+set = { "operator.axis_1" = -1 }
+run = 3.57
+[[step]]
+set = { "operator.axis_1" = 0 }
+run = 3
+expect = ["abs(multibody_turret_large_a_1.current_rotation) < 0.01", "mag_lf.z > 4", "abs(mag_lf.x) < 2.7"]

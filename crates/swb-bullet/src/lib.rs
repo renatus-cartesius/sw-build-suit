@@ -26,6 +26,7 @@ unsafe extern "C" {
     fn swbt_body_com_world(w: *mut c_void, i: i32, out: *mut f32);
     fn swbt_body_mass(w: *mut c_void, i: i32) -> f32;
     fn swbt_body_inertia(w: *mut c_void, i: i32, out: *mut f32);
+    fn swbt_body_scale_inertia(w: *mut c_void, i: i32, scale: f32);
     fn swbt_body_force(w: *mut c_void, i: i32, f: *const f32, at: *const f32);
     fn swbt_body_impulse(w: *mut c_void, i: i32, f: *const f32, at: *const f32);
     fn swbt_body_velocity_at(w: *mut c_void, i: i32, at: *const f32, out: *mut f32);
@@ -36,6 +37,8 @@ unsafe extern "C" {
     fn swbt_slider_new(w: *mut c_void, a: i32, b: i32, pivot: *const f32, axis: *const f32, lo: f32, hi: f32) -> i32;
     fn swbt_slider_motor(w: *mut c_void, j: i32, enable: i32, velocity: f32, max_force: f32);
     fn swbt_slider_position(w: *mut c_void, j: i32) -> f32;
+    fn swbt_fixed_new(w: *mut c_void, a: i32, b: i32) -> i32;
+    fn swbt_joint_remove(w: *mut c_void, j: i32);
 }
 
 pub type V3 = [f32; 3];
@@ -157,6 +160,11 @@ impl World {
         o
     }
 
+    /// Multiplies a body's rotational inertia by `scale`.
+    pub fn scale_inertia(&mut self, i: usize, scale: f32) {
+        unsafe { swbt_body_scale_inertia(self.ptr, i as i32, scale) }
+    }
+
     /// Force at a world point, for the next step.
     pub fn force(&mut self, i: usize, f: V3, at: V3) {
         unsafe { swbt_body_force(self.ptr, i as i32, f.as_ptr(), at.as_ptr()) }
@@ -198,6 +206,14 @@ impl World {
 
     pub fn slider_position(&self, j: usize) -> f32 {
         unsafe { swbt_slider_position(self.ptr, j as i32) }
+    }
+
+    pub fn fixed(&mut self, a: usize, b: usize) -> usize {
+        unsafe { swbt_fixed_new(self.ptr, a as i32, b as i32) as usize }
+    }
+
+    pub fn remove_joint(&mut self, j: usize) {
+        unsafe { swbt_joint_remove(self.ptr, j as i32) }
     }
 }
 

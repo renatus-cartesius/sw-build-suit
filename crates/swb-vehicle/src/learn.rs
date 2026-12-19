@@ -14,6 +14,44 @@ struct Tally {
     seen: u32,
 }
 
+/// A part's size family: its id without size numbers and size words, so `wheel_advanced_9_sus`
+/// and `wheel_advanced_5_sus`, or `motor_large` and `motor_small`, share one.
+fn family(id: &str) -> String {
+    const SIZES: &[&str] = &["small", "medium", "large", "huge", "xl", "xxl"];
+    id.split('_').filter(|t| !t.chars().all(|c| c.is_ascii_digit()) && !SIZES.contains(t)).collect::<Vec<_>>().join("_")
+}
+
+/// Gives parts that no saved vehicle uses the properties of their best-known size sibling of the
+/// same definition type (the editor offers a family the same properties). Inherited specs have
+/// `seen = 0` and no default value (only element templates): nothing saved shows the part's own
+/// defaults. Returns how many parts were filled.
+pub fn inherit_family_props(cat: &mut Catalog) -> usize {
+    let mut best: HashMap<(String, i64), (u32, String)> = HashMap::new();
+    for (id, p) in &cat.parts {
+        let seen: u32 = p.props.values().map(|s| s.seen).sum();
+        if seen == 0 {
+            continue;
+        }
+        let e = best.entry((family(id), p.kind)).or_insert((0, String::new()));
+        if seen > e.0 {
+            *e = (seen, id.clone());
+        }
+    }
+    let mut n = 0;
+    let ids: Vec<String> = cat.parts.keys().cloned().collect();
+    for id in ids {
+        let p = &cat.parts[&id];
+        if !p.props.is_empty() {
+            continue;
+        }
+        let Some((_, from)) = best.get(&(family(&id), p.kind)) else { continue };
+        let props: BTreeMap<String, PropSpec> = cat.parts[from].props.iter().map(|(k, s)| (k.clone(), PropSpec { seen: 0, default: None, ..s.clone() })).collect();
+        cat.parts.get_mut(&id).unwrap().props = props;
+        n += 1;
+    }
+    n
+}
+
 /// Merges property specs learned from `vehicles` into the catalog. Returns how many parts gained props.
 pub fn learn_props(cat: &mut Catalog, vehicles: &[Vehicle]) -> usize {
     let mut t: BTreeMap<String, BTreeMap<String, Tally>> = BTreeMap::new();

@@ -1,0 +1,9 @@
+name = "Reverses on S"
+
+[[step]]
+run = 2
+[[step]]
+set = { "operator.axis_2" = -1 }
+run = 8
+expect = ["vehicle.kmh < -15", "motor_medium_1.rps < -1"]
+always = ["vehicle.tilt < 4"]

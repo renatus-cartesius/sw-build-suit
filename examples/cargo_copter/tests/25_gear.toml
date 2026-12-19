@@ -1,0 +1,16 @@
+name = "Hotkey 3 folds the wheel legs (the skids settle on the ground) and lets them down again"
+
+[[step]]
+note = "on the wheels: skids about 0.7 m up"
+run = 2
+expect = ["gear.down == 1", "vehicle.y > 0.6", "wheel_lf.contact == 1", "wheel_rr.contact == 1"]
+[[step]]
+note = "fold"
+press = ["pilot.hotkey_3"]
+run = 4
+expect = ["gear.down == 0", "vehicle.y < 0.3", "wheel_lf.contact == 0", "wheel_rr.contact == 0", "leg_lf.current_rotation > 0.2", "leg_rf.current_rotation < -0.2", "vehicle.tilt < 1"]
+[[step]]
+note = "down again: back on the wheels"
+press = ["pilot.hotkey_3"]
+run = 4
+expect = ["gear.down == 1", "vehicle.y > 0.6", "wheel_lf.contact == 1", "wheel_rf.contact == 1", "vehicle.tilt < 1"]

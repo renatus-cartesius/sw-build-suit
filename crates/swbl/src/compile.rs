@@ -338,6 +338,64 @@ impl<'a> VehicleCompiler<'a> {
                     }
                 }
             }
+            Stmt::Loft { axis, axis_span, part, part_span, paint, hollow, skips, sections } => {
+                let id = part_alias(part);
+                self.part(id, *part_span)?;
+                if let Some(p) = self.cat.part(id) {
+                    if solid_voxels(p).len() > 1 {
+                        return self.err(*part_span, format!("`loft` needs a 1-voxel part; `{id}` has {} voxels", p.voxels.len()));
+                    }
+                }
+                // Section planes: along z the sections are (x, y), along x (z, y), along y (x, z).
+                let map: fn(i32, i32, i32) -> [i32; 3] = match axis.as_str() {
+                    "z" => |a, b, s| [a, b, s],
+                    "x" => |a, b, s| [s, b, a],
+                    "y" => |a, b, s| [a, s, b],
+                    _ => return self.err(*axis_span, "loft along x, y or z"),
+                };
+                let mut st = vec![];
+                for (pos, shape) in sections {
+                    let p = num(&self.src, &self.env, pos)?;
+                    if p.fract() != 0.0 {
+                        return self.err(pos.span, format!("section position {p} is not on the voxel grid"));
+                    }
+                    let ExprKind::Call(name, args) = &shape.kind else {
+                        return self.err(shape.span, "a loft section is a shape such as `ellipse(w, h)`");
+                    };
+                    let mut nums = vec![];
+                    for a in args {
+                        nums.push(num(&self.src, &self.env, a)?);
+                    }
+                    st.push(crate::shape::section(p as i32, name, &nums).or_else(|e| self.err(shape.span, e))?);
+                }
+                let wall = match hollow {
+                    Some(e) => {
+                        let h = num(&self.src, &self.env, e)?;
+                        if h < 0.0 || h.fract() != 0.0 {
+                            return self.err(e.span, "hollow takes a whole number of voxels");
+                        }
+                        h as u32
+                    }
+                    None => 0,
+                };
+                let first = sections.first().map(|s| s.0.span.start).unwrap_or(part_span.start);
+                let span = Span { start: first, end: sections.last().map(|s| s.1.span.end).unwrap_or(part_span.end) };
+                let mut voxels: Vec<_> = crate::shape::loft(&st, wall).or_else(|e| self.err(*part_span, e))?.into_iter().collect();
+                voxels.sort_by_key(|v| (v.2, v.0, v.1));
+                let mut boxes = vec![];
+                for (from, to) in skips {
+                    let (p, q) = (ivec(&self.src, &self.env, from)?, ivec(&self.src, &self.env, to)?);
+                    boxes.push(([p[0].min(q[0]), p[1].min(q[1]), p[2].min(q[2])], [p[0].max(q[0]), p[1].max(q[1]), p[2].max(q[2])]));
+                }
+                for (a, b, s) in voxels {
+                    let v = map(a, b, s);
+                    if boxes.iter().any(|(lo, hi)| (0..3).all(|k| v[k] >= lo[k] && v[k] <= hi[k])) {
+                        continue;
+                    }
+                    let i = self.place(id, v, Rot::IDENTITY, paint.clone(), &[], span, None)?;
+                    self.set_explicit_rot(i, true);
+                }
+            }
             Stmt::Place { target, part, part_span, at, orient, paint, props, nochild } => {
                 let id = part_alias(part);
                 self.part(id, *part_span)?;

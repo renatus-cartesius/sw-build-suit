@@ -1,0 +1,17 @@
+name = "Hotkey 3 parks the arm: reach 3 m, magnets 4 m above the deck, slewed to the front"
+
+[[step]]
+press = ["operator.hotkey_1"]
+run = 0.5
+[[step]]
+set = { "operator.axis_1" = 1, "operator.axis_2" = 1, "operator.axis_4" = -1 }
+run = 2
+[[step]]
+set = { "operator.axis_1" = 0, "operator.axis_2" = 0, "operator.axis_4" = 0 }
+press = ["operator.hotkey_3"]
+run = 8
+expect = [
+    "crane.reach > 2.95", "crane.reach < 3.05", "crane.height > 3.95", "crane.height < 4.05",
+    "abs(crane.slew_set) < 0.001", "abs(multibody_turret_large_a_1.current_rotation) < 0.01",
+    "mag_lf.y > 6", "mag_lf.y < 6.6",
+]

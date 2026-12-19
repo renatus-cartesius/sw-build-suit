@@ -100,3 +100,28 @@ fn example_pivot_arm_turns_to_lever() {
         assert!((turns.abs() - target.abs()).abs() < 0.02, "target {target}, arm at {turns} turns");
     }
 }
+
+#[test]
+fn world_stops_after_an_hour() {
+    // No catalog needed: an empty world with one box.
+    let mut w = World::new(SimConfig::default());
+    w.drop_box([0.0, 5.0, 0.0], [0.5, 0.5, 0.5], 100.0, [0.0; 3]);
+    w.tick = swb_sim::MAX_TICKS - 2;
+    w.step();
+    assert!(!w.at_limit());
+    w.step();
+    assert!(w.at_limit());
+    w.step();
+    assert_eq!(w.tick, swb_sim::MAX_TICKS, "stepped past the limit");
+}
+
+#[test]
+fn test_longer_than_an_hour_is_refused() {
+    let Some(cat) = cat() else { return };
+    let v = swbl(&cat, r#"vehicle "plate" { fill block from (0,0,0) to (3,0,3) }"#);
+    let t = swb_sim::scenario::parse("[[step]]\nrun = 3000\n[[step]]\nrun = 700\n").unwrap();
+    let rep = swb_sim::scenario::run("t.toml", &t, "plate", &v, &cat, SimConfig { params: Params::from_catalog(&cat), ..Default::default() });
+    assert!(!rep.ok);
+    assert!(rep.failures[0].message.contains("at most 3600 s"), "{:?}", rep.failures[0].message);
+    assert_eq!(rep.seconds, 0.0);
+}

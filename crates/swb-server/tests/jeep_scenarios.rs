@@ -12,8 +12,10 @@ fn jeep_scenarios_pass() {
     let dir = root.join("examples/jeep");
     let out = swbl::compile_file(&dir.join("src/jeep.swbl"), &cat).expect("jeep compiles");
     assert!(out.warnings.is_empty(), "warnings: {:?}", out.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>());
-    // The filler port, the fuel tank and the engine's fuel manifold share one pipe network.
+    // Both fuel tanks and the engine's fuel manifold share one pipe network, and no fluid port
+    // is left on it (an open port leaks fuel).
     let v = &out.vehicles[0].1;
+    assert!(v.components().all(|(_, c)| c.part != "water_inlet" && c.part != "fluid_port_end"), "a fluid port on the fuel line");
     let nets = swbl::pipes::networks(v, &cat);
     let fuel_nets: Vec<Vec<String>> = nets
         .groups()
@@ -21,8 +23,8 @@ fn jeep_scenarios_pass() {
         .map(|(_, ends)| ends.iter().map(|&i| v.component(nets.ends[i].comp).part.clone()).collect())
         .collect();
     assert!(
-        fuel_nets.iter().any(|g: &Vec<String>| ["water_inlet", "fluid_tank_medium", "modular_engine_intake_manifold"].iter().all(|p| g.iter().any(|x| x == p))),
-        "fuel port not connected to the tank and engine"
+        fuel_nets.iter().any(|g: &Vec<String>| ["fluid_tank_large", "fluid_tank_medium", "modular_engine_intake_manifold"].iter().all(|p| g.iter().any(|x| x == p))),
+        "fuel tanks not connected to the engine"
     );
     let mut tests = vec![];
     for e in std::fs::read_dir(dir.join("tests")).unwrap() {

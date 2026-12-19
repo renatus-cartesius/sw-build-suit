@@ -1,0 +1,36 @@
+name = "Holding a container out at 6 m reach, the crane stays on all four wheels"
+
+[[object]]
+name = "container"
+at = [4.25, 1.375, -0.35]
+size = [2.75, 2.75, 7.25]
+mass = 1392
+
+[[step]]
+press = ["operator.hotkey_1"]
+run = 0.5
+[[step]]
+set = { "operator.axis_1" = 1 }
+run = 3.57
+[[step]]
+set = { "operator.axis_1" = 0, "operator.axis_4" = -1 }
+run = 3.4
+[[step]]
+set = { "operator.axis_4" = 0 }
+press = ["operator.hotkey_2"]
+run = 1
+[[step]]
+note = "lift 1.5 m, then reach out 2 m"
+set = { "operator.axis_4" = 1 }
+run = 2.5
+[[step]]
+set = { "operator.axis_4" = 0, "operator.axis_2" = 1 }
+run = 2.5
+[[step]]
+set = { "operator.axis_2" = 0 }
+run = 4
+expect = ["crane.reach > 5.9", "container.x > 5.5", "crane.holding == 1", "vehicle.tilt < 4"]
+always = [
+    "wheel_advanced_9_sus_1.contact == 1", "wheel_advanced_9_sus_2.contact == 1",
+    "wheel_advanced_9_sus_3.contact == 1", "wheel_advanced_9_sus_4.contact == 1",
+]

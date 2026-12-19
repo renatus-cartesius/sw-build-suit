@@ -1,0 +1,25 @@
+name = "In arm mode with no input the arm holds its pose (it does not fold under its weight)"
+
+[[step]]
+run = 2
+[[step]]
+press = ["operator.hotkey_1"]
+run = 10
+expect = [
+    "crane.arm_mode == 1",
+    "mag_lf.y > 4.3", "mag_lf.y < 4.9", "mag_rr.y > 4.3", "mag_rr.y < 4.9",
+    "mag_lf.z > 4.3", "mag_lf.z < 4.9",
+    "abs(shoulder_r.current_rotation) < 0.01", "abs(elbow_r.current_rotation) < 0.01", "abs(wrist.current_rotation) < 0.01",
+]
+always = ["mag_lf.y > 4", "mag_rr.y > 4"]
+[[step]]
+note = "and after reaching out and back"
+set = { "operator.axis_2" = 1 }
+run = 2
+[[step]]
+set = { "operator.axis_2" = -1 }
+run = 2
+[[step]]
+set = { "operator.axis_2" = 0 }
+run = 4
+expect = ["crane.reach > 3.9", "crane.reach < 4.1", "mag_lf.y > 4.3", "mag_lf.y < 4.9", "mag_lf.z > 4.3", "mag_lf.z < 4.9"]

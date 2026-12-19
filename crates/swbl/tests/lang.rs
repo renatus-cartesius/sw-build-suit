@@ -228,3 +228,44 @@ fn wheels_take_power_on_their_axle_ends() {
     assert_eq!(wheels.len(), 2, "inner axle ends");
     assert!(n.joined(wheels[0], wheels[1]));
 }
+
+#[test]
+fn loft_builds_a_solid_from_sections() {
+    need_catalog!();
+    let out = compile(r#"vehicle "v" { loft along z { at 0 ellipse(1, 1)  at 10 ellipse(6, 6) } }"#).unwrap();
+    let v = &out.vehicles[0].1;
+    let cells: Vec<[i32; 3]> = v.components().map(|(_, c)| c.vp).collect();
+    assert!(cells.iter().all(|c| (0..=10).contains(&c[2])), "only between the first and last section");
+    let width = |z: i32| cells.iter().filter(|c| c[2] == z && c[1] == 0).map(|c| c[0]).max().unwrap();
+    assert!(width(0) <= 1 && width(10) >= 6 && width(0) < width(5) && width(5) < width(10));
+    // Symmetric about the axis.
+    assert!(cells.iter().all(|c| cells.contains(&[-c[0], c[1], c[2]])));
+}
+
+#[test]
+fn loft_hollow_and_skip() {
+    need_catalog!();
+    let solid = compile(r#"vehicle "v" { loft along z { at 0 ellipse(4, 4)  at 8 ellipse(4, 4) } }"#).unwrap().vehicles[0].1.components().count();
+    let shell = compile(r#"vehicle "v" { loft along z hollow 1 { at 0 ellipse(4, 4)  at 8 ellipse(4, 4) } }"#).unwrap().vehicles[0].1.components().count();
+    assert!(shell < solid / 2, "a shell is hollow: {shell} of {solid}");
+    let cut = compile(r#"vehicle "v" { loft along z hollow 1 { at 0 ellipse(4, 4)  at 8 ellipse(4, 4)  skip from (3, -1, 2) to (6, 1, 4) } }"#)
+        .unwrap()
+        .vehicles[0]
+        .1
+        .components()
+        .count();
+    assert!(cut < shell, "the window is cut out");
+}
+
+#[test]
+fn loft_along_other_axes_and_errors() {
+    need_catalog!();
+    let x = compile(r#"vehicle "v" { loft along x { at 0 ellipse(2, 2)  at 6 ellipse(2, 2) } }"#).unwrap();
+    assert!(x.vehicles[0].1.components().all(|(_, c)| (0..=6).contains(&c.vp[0])));
+    let y = compile(r#"vehicle "v" { loft along y { at 0 rect(2, 3)  at 6 rect(2, 3) } }"#).unwrap();
+    assert!(y.vehicles[0].1.components().all(|(_, c)| (0..=6).contains(&c.vp[1])));
+    assert!(err(r#"vehicle "v" { loft along z { at 0 blob(1, 1)  at 5 ellipse(1, 1) } }"#).contains("unknown shape"));
+    assert!(err(r#"vehicle "v" { loft along z { at 0 ellipse(1, 1) } }"#).contains("at least two sections"));
+    assert!(err(r#"vehicle "v" { loft along w { at 0 ellipse(1, 1)  at 3 ellipse(1, 1) } }"#).contains("x, y or z"));
+    assert!(err(r#"vehicle "v" { loft along z part fan_large { at 0 ellipse(1, 1)  at 3 ellipse(1, 1) } }"#).contains("1-voxel part"));
+}

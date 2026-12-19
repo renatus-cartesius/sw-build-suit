@@ -280,6 +280,20 @@ pub enum Stmt {
     PaintDefault(String, Span),
     Let(String, Expr),
     Fill { part: String, part_span: Span, from: Expr, to: Expr, orient: Orient, paint: Option<String> },
+    /// `loft along z part block paint #fff hollow 1 { at -30 ellipse(1.5, 1.5)  at 0 rect(4, 3) }`:
+    /// a solid built from cross-sections (see `shape.rs`).
+    Loft {
+        axis: String,
+        axis_span: Span,
+        part: String,
+        part_span: Span,
+        paint: Option<String>,
+        hollow: Option<Expr>,
+        /// `skip from a to b`: boxes (in vehicle voxels) left empty: doors, windows.
+        skips: Vec<(Expr, Expr)>,
+        /// (position along the axis, shape call such as `ellipse(w, h, offset)`).
+        sections: Vec<(Expr, Expr)>,
+    },
     Place {
         target: Option<Target>,
         part: String,
@@ -614,6 +628,51 @@ impl Parser {
             self.expect_sym("->")?;
             let to = self.expr()?;
             return Ok(Stmt::Wire { from, to, span: Span { start: st.start, end: self.prev_end() } });
+        }
+        if self.is_kw("loft") && matches!(self.peek_at(1), Tok::Ident(_)) {
+            self.bump();
+            if !self.eat_kw("along") {
+                return self.err("expected `along x|y|z` after `loft`");
+            }
+            let (axis, axis_span) = self.ident()?;
+            let (mut part, mut part_span, mut paint, mut hollow) = ("block".to_string(), axis_span, None, None);
+            let mut skips = vec![];
+            loop {
+                if self.eat_kw("part") {
+                    let (p, s) = self.ident()?;
+                    part = p;
+                    part_span = s;
+                } else if self.eat_kw("paint") {
+                    paint = Some(self.color()?);
+                } else if self.eat_kw("hollow") {
+                    hollow = Some(self.expr()?);
+                } else if self.eat_kw("skip") {
+                    self.expect_kw("from")?;
+                    let a = self.expr()?;
+                    self.expect_kw("to")?;
+                    skips.push((a, self.expr()?));
+                } else {
+                    break;
+                }
+            }
+            self.expect_sym("{")?;
+            let mut sections = vec![];
+            while !self.eat_sym("}") {
+                if self.eat_kw("skip") {
+                    self.expect_kw("from")?;
+                    let a = self.expr()?;
+                    self.expect_kw("to")?;
+                    skips.push((a, self.expr()?));
+                    continue;
+                }
+                if !self.eat_kw("at") {
+                    return self.err("a loft section is `at <position> <shape>(...)`, or `skip from a to b`");
+                }
+                let pos = self.expr()?;
+                let shape = self.expr()?;
+                sections.push((pos, shape));
+            }
+            return Ok(Stmt::Loft { axis, axis_span, part, part_span, paint, hollow, skips, sections });
         }
         if self.eat_kw("fill") {
             let (part, part_span) = self.ident()?;

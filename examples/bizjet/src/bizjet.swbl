@@ -1,0 +1,216 @@
+// Bizjet: an eight-seat business jet (two pilots and six passengers), one jet engine with two
+// nozzles, low straight wings, a T-tail, fixed tricycle gear. EXPERIMENTAL: see README.md.
+//
+// Layout: front is +z, up is +y, +x is the pilot's right; 1 voxel = 0.25 m. The engine module
+// (intake, compressor, combustion chamber, turbine, two exhausts, fuel tanks, shaft pipes,
+// start motor, gearbox, two generators) is the game's own, copied part for part from the
+// shipped jet `default_ai_aircraft/vehicle_45` (at the same coordinates, which is why the
+// airframe is built around it); the airframe and the controllers are ours. The known overlap of
+// a fuel tank with the combustion chamber is the game's too.
+
+import "../mc/flight.swmc" as flight
+import "../mc/logger.swmc" as logger
+
+vehicle "Bizjet" {
+    paint default = #F2F2F5
+    allow overlaps
+
+    // ------------------------------------------------------------------ engine module
+    trans_angle at (0, 6, -32) facing +x up +z
+    trans_angle at (0, 4, -32) facing +x up -z
+    trans_angle at (0, 6, -16) facing +x up -z
+    trans_angle at (0, 9, -19) facing +x up -z
+    trans_angle at (1, 4, -29) facing +y up +x
+    trans_angle at (0, 9, -21) facing -x up -y
+    trans_angle at (1, 4, -31) facing -y
+    trans_straight at (0, 7, -18) facing +x
+    trans_straight at (0, 7, -17) facing +x
+    trans_straight at (0, 6, -31) facing +x up -y
+    trans_straight at (0, 6, -30) facing +x up -y
+    trans_straight at (0, 5, -32) facing +x up -z
+    trans_straight at (0, 5, -29) facing +x up -z
+    trans_straight at (0, 9, -20) facing +y up +x
+    trans_straight at (0, 4, -39) facing +y up -x
+    trans_straight at (0, 4, -38) facing +y up -x
+    trans_straight at (0, 4, -37) facing +y up -x
+    trans_straight at (0, 4, -36) facing +y up -x
+    trans_straight at (0, 4, -35) facing +y up -x
+    trans_straight at (0, 4, -34) facing +y up -x
+    trans_straight at (0, 4, -33) facing +y up -x
+    trans_straight at (0, 6, -28) facing +y up -x
+    trans_straight at (0, 6, -27) facing +y up -x
+    trans_straight at (0, 6, -26) facing +y up -x
+    trans_straight at (0, 6, -25) facing +y up -x
+    trans_straight at (0, 6, -24) facing +y up -x
+    trans_straight at (0, 6, -23) facing +y up -x
+    trans_straight at (0, 6, -22) facing +y up -x
+    trans_straight at (0, 6, -21) facing +y up -x
+    trans_straight at (0, 6, -20) facing +y up -x
+    trans_straight at (0, 6, -19) facing +y up -x
+    trans_straight at (0, 6, -18) facing +y up -x
+    trans_straight at (0, 6, -17) facing +y up -x
+    trans_straight at (1, 4, -30) rot default
+    trans_straight at (0, 4, -29) up +x
+    trans_t at (0, 7, -16) facing +x up +z
+    trans_t at (0, 8, -21) facing -x
+    trans_t at (0, 7, -21) facing -x up +z
+    trans_t at (0, 6, -29) facing -x up -z
+    trans_t at (0, 4, -31) up -x
+    jet_engine_exhaust_basic at (-4, 6, -33) facing +y up -z {
+    }
+    jet_engine_exhaust_basic at (4, 6, -33) facing +y up -z {
+        c_t = 1
+    }
+    jet_engine_intake_small at (0, 2, -38) facing -y up -z
+    jet_engine_compressor_1 = jet_engine_compressor at (0, 2, -35) facing +y
+    jet_engine_turbine_medium_1 = jet_engine_turbine_medium at (0, 2, -28) facing -y {
+    }
+    motor_medium_1 = motor_medium at (0, 7, -14) facing -y
+    jet_engine_combustion_chamber_1 = jet_engine_combustion_chamber at (0, 2, -31) facing -y
+    fluid_tank_large_2 = fluid_tank_large at (2, 3, -29) facing -z up -x {
+        custom_name = "jet2"
+        fluid_type = 2
+        fluid_filter = 4294967295
+    }
+    fluid_tank_large_1 = fluid_tank_large at (-2, 3, -29) facing -z up -x {
+        custom_name = "jet1"
+        fluid_type = 2
+        fluid_filter = 4294967295
+        c_t = 2
+    }
+    trans_angle at (-1, 4, -29) facing +y up +x {
+        c_t = 2
+    }
+    trans_angle at (-1, 4, -31) facing -y {
+        c_t = 1
+    }
+    trans_straight at (-1, 4, -30) rot default {
+        c_t = 2
+    }
+    generator_small_1 = generator_small at (0, 7, -22) facing -y up -z
+    generator_small_2 = generator_small at (0, 8, -22) facing +x up -z
+    modular_engine_gearbox_1x1_2 = modular_engine_gearbox_1x1 at (0, 7, -20) facing -y {
+        gear_ratio_1 = 5
+        gear_ratio_2 = 1
+    }
+    modular_engine_gearbox_1x1_1 = modular_engine_gearbox_1x1 at (0, 7, -19) facing -y {
+        gear_ratio_1 = 5
+        gear_ratio_2 = 1
+    }
+
+    // ------------------------------------------------------------------ fuselage
+    // One lofted shell, 1 voxel thick: a slender tail cone rising to the fin, a deep section
+    // around the engine, the cabin, a long nose. Sections are (half width, half height, centre
+    // height, with `superellipse` the exponent: 3 gives a flat belly for the gear).
+    loft along z hollow 1 paint #F2F2F5 {
+        at -60 ellipse(1, 1, 9)
+        at -50 ellipse(2.5, 3.5, 7)
+        at -40 ellipse(4.5, 5, 3.5)
+        at -36 superellipse(6, 7, 3, 3)
+        at -12 superellipse(6, 7, 3, 3)
+        at -2 superellipse(5, 4.5, 0, 3)
+        at 6 superellipse(5, 4.5, 0, 3)
+        at 20 ellipse(3.5, 3.5, -0.5)
+        at 34 ellipse(0.5, 1, -1.5)
+        // The door (left, behind the cockpit), cabin windows, and the cockpit windscreen.
+        skip from (-7, -3, -4) to (-4, 3, 2)
+        skip from (4, 0, -23) to (7, 2, -21)
+        skip from (4, 0, -17) to (7, 2, -15)
+        skip from (4, 0, -11) to (7, 2, -9)
+        skip from (-7, 0, -23) to (-4, 2, -21)
+        skip from (-7, 0, -17) to (-4, 2, -15)
+        skip from (-7, 0, -11) to (-4, 2, -9)
+        skip from (-3, 2, 8) to (3, 4, 14)
+    }
+    // ------------------------------------------------------------------ seats
+    pilot = seat_compact at (3, -2, 0) { custom_name = "Pilot"  hotkey_0_label = "Engine start/stop"  hotkey_1_label = "Brake" }
+    copilot = seat_compact at (-3, -2, 0) { custom_name = "Copilot" }
+    for z in [-10, -16, -22] {
+        seat_passenger at (-3, -2, z)
+        seat_passenger at (3, -2, z)
+    }
+
+    // ------------------------------------------------------------------ wings, tail, surfaces
+    // Low wing, two sections a side (as the game's aircraft place them: `up -x`, span along
+    // local y, chord along local z, leading edge at the origin).
+    wing_xl at (9, -3, -15) up -x paint #E0E0E6
+    wing_xl at (16, -3, -15) up -x paint #E0E0E6
+    wing_xl at (-9, -3, -15) up -x paint #E0E0E6
+    wing_xl at (-16, -3, -15) up -x paint #E0E0E6
+    // Ailerons on the trailing edge, outboard.
+    aileron_r = control_surface_medium at (16, -3, -36) facing +x up -z paint #FFFFFF
+    aileron_l = control_surface_medium at (-16, -3, -36) facing +x up -z paint #FFFFFF
+    // T-tail: fin and rudder on the boom, stabiliser on top.
+    wing_xl at (0, 15, -40) paint #E0E0E6
+    rudder = control_surface_medium at (0, 15, -61) facing +y up -z paint #FFFFFF
+    wing_large at (0, 20, -46) up -x paint #E0E0E6
+    wing_large at (7, 20, -46) up -x paint #E0E0E6
+    wing_large at (-7, 20, -46) up -x paint #E0E0E6
+    elevator_r = control_surface_medium at (7, 20, -61) facing +x up -z paint #FFFFFF
+    elevator_l = control_surface_medium at (-7, 20, -61) facing +x up -z paint #FFFFFF
+
+    // ------------------------------------------------------------------ landing gear
+    // Fixed tricycle gear: nose wheel steers and brakes with the controls, mains brake.
+    nose_wheel = wheel_advanced_3_sus at (0, -9, 18) { wheel_size = 1 }
+    main_l = wheel_advanced_5_sus at (-4, -9, -22) { wheel_size = 1 }
+    main_r = wheel_advanced_5_sus at (4, -9, -22) { wheel_size = 1  c_t = 2 }
+
+    // ------------------------------------------------------------------ electrics and controls
+    bat_1 = battery_medium at (-3, -2, -31)
+    bat_2 = battery_medium at (3, -2, -31)
+    ctl = microcontroller flight at (-3, 3, -8)
+    sensor = physics_sensor at (0, 0, -8)
+    speedo = linear_speed_sensor at (1, 0, -8) facing +y up +z
+    alt = altimeter at (-1, 0, -8)
+    log = microcontroller logger at (-3, 3, -2)
+
+    // ------------------------------------------------------------------ wiring
+    wire sensor.composite -> ctl.phys
+    wire pilot.axis_1 -> ctl.ad
+    wire pilot.axis_2 -> ctl.ws
+    wire pilot.axis_3 -> ctl.lr
+    wire pilot.axis_4 -> ctl.ud
+    wire pilot.hotkey_1 -> ctl.eng_key
+    wire pilot.hotkey_2 -> ctl.brk_key
+    wire jet_engine_combustion_chamber_1.rps -> ctl.rps
+    wire speedo.linear_speed -> ctl.speed
+
+    wire ctl.aileron_r -> aileron_r.rotation
+    wire ctl.aileron_l -> aileron_l.rotation
+    wire ctl.elevator  -> elevator_r.rotation
+    wire ctl.elevator  -> elevator_l.rotation
+    wire ctl.rudder    -> rudder.rotation
+    wire ctl.throttle  -> jet_engine_combustion_chamber_1.throttle
+    wire ctl.motor     -> motor_medium_1.throttle
+    wire ctl.starter   -> jet_engine_compressor_1.compressor
+    wire ctl.steer     -> nose_wheel.steering
+    wire ctl.brake     -> nose_wheel.brake
+    wire ctl.brake     -> main_l.brake
+    wire ctl.brake     -> main_r.brake
+
+    // Telemetry for calibrating the simulator (`swb telemetry` on the game PC).
+    wire sensor.composite -> log.phys
+    wire ctl.elevator -> log.elevator
+    wire ctl.aileron_r -> log.aileron
+    wire ctl.rudder -> log.rudder
+    wire ctl.throttle -> log.throttle
+    wire jet_engine_combustion_chamber_1.rps -> log.rps
+    wire speedo.linear_speed -> log.speed
+
+    // Electricity: the generators (on the engine shaft) charge the batteries, which run the
+    // start motor, compressor, turbine, gearboxes, surfaces and the sensor.
+    wire generator_small_1.electric -> bat_1.electric_store
+    wire generator_small_2.electric -> bat_1.electric_store
+    wire bat_1.electric_store -> bat_2.electric_store
+    wire bat_1.electric_store -> motor_medium_1.electric
+    wire bat_1.electric_store -> jet_engine_compressor_1.electric
+    wire bat_1.electric_store -> jet_engine_turbine_medium_1.electric
+    wire bat_1.electric_store -> modular_engine_gearbox_1x1_1.electric
+    wire bat_1.electric_store -> modular_engine_gearbox_1x1_2.electric
+    wire bat_1.electric_store -> sensor.electric
+    wire bat_1.electric_store -> aileron_r.electric
+    wire bat_1.electric_store -> aileron_l.electric
+    wire bat_1.electric_store -> elevator_r.electric
+    wire bat_1.electric_store -> elevator_l.electric
+    wire bat_1.electric_store -> rudder.electric
+}

@@ -130,7 +130,7 @@ vehicle "Jeep" {
     trans_angle at (2, -2, 10) rot default paint #E1E1E1
     trans_angle at (-1, -1, 11) facing +x up +z paint #B42819
     // Fuel line junction (the preset's elbow, made a T-corner): manifold, tank, and down to the
-    // filler. The fourth opening faces the starter and stays unconnected.
+    // large tank. The fourth opening faces the starter and stays unconnected.
     trans_t_corner at (1, -3, 11) facing -z paint #FDA502
     trans_angle at (-1, -2, 10) facing -x up +z paint #B42819
     trans_angle at (1, -1, 10) facing -y paint #71BD
@@ -155,12 +155,6 @@ vehicle "Jeep" {
     fuel_front = fluid_tank_medium at (3, -3, 11) up +x paint #FDA502 {
         fluid_filter = 4294967295
     }
-    relief_valve_gas at (4, -3, 11) facing -y up +x paint #E1E1E1 {
-        fluid_filter = 4294967295
-    }
-    fluid_port_end at (5, -3, 11) facing -y up +x paint #E1E1E1 {
-        fluid_filter = 4294967295
-    }
     coolant_pump = modular_engine_fluid_pump at (-1, -2, 11) up -x paint #B42819
     starter_side = modular_engine_starter at (1, -2, 11) up +x paint #A7BBA6
     // Exhaust straight out of the manifold's elbow (no catalytic converter).
@@ -169,15 +163,11 @@ vehicle "Jeep" {
     }
     flywheel = modular_engine_flywheel at (0, -2, 4) facing +y paint #A7BBA6
 
-    // ------------------------------------------------------------------ fuel filler
-    // A Fluid Port on the left flank behind the front wheel: a fuel station's hose connects here.
-    // Down under the fuel tank, then out to the side.
+    // ------------------------------------------------------------------ fuel line to the large tank
+    // No fluid port or filler: an open port leaks fuel. Fill the tanks at the workbench.
+    // Down under the medium tank, then back along the underside to the large tank.
     trans_straight at (1, -4, 11) facing +x up +z paint #FDA502
-    // Junction: up to the engine's fuel line, out to the filler, back to the large tank.
-    trans_t_corner at (1, -5, 11) facing -z paint #FDA502
-    fill trans_straight from (2, -5, 11) to (3, -5, 11) paint #FDA502
-    fuel_port = water_inlet at (4, -5, 11) up +x { custom_name = "Fuel" }
-
+    trans_angle at (1, -5, 11) facing -x paint #FDA502
     // A large tank under the cargo bed (right side), on the same fuel line as the front one.
     fill trans_straight from (1, -5, -5) to (1, -5, 10) facing +x paint #FDA502
     trans_angle at (1, -5, -6) facing +x paint #FDA502

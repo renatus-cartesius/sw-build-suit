@@ -66,6 +66,7 @@ pub fn routes() -> Router<App> {
         .route("/api/projects/{p}/builds/{b}/archive", get(build_archive))
 }
 
+#[derive(Debug)]
 pub struct ApiError(StoreError);
 
 impl From<StoreError> for ApiError {
@@ -354,6 +355,42 @@ struct BuildReq {
     force: bool,
 }
 
+/// Stamps opt-in constant-number parts with the ids of this server build. Local builds retain
+/// zero, while installed/exported server artifacts show exactly which revision the game loaded.
+fn stamp_build(files: &[(String, Vec<u8>)], revision: i64, build: i64) -> R<Vec<(String, Vec<u8>)>> {
+    let mut out = Vec::with_capacity(files.len());
+    for (path, data) in files {
+        if !path.starts_with("vehicles/") || !path.ends_with(".xml") {
+            out.push((path.clone(), data.clone()));
+            continue;
+        }
+        let mut vehicle = swb_vehicle::Vehicle::parse(&String::from_utf8_lossy(data)).map_err(|e| bad(format!("{path}: {e}")))?;
+        for body in &mut vehicle.bodies {
+            for component in &mut body.components {
+                if component.part != "gate_float_constant" {
+                    continue;
+                }
+                let value = match component.prop("custom_name") {
+                    Some("SWB Revision") => revision,
+                    Some("SWB Build") => build,
+                    _ => continue,
+                };
+                let element = match component.prop_elements.iter_mut().find(|e| e.name == "property_output_float_val") {
+                    Some(element) => element,
+                    None => {
+                        component.prop_elements.push(swbl::compile::value_element("property_output_float_val", "0"));
+                        component.prop_elements.last_mut().unwrap()
+                    }
+                };
+                element.set_attr("text", value.to_string());
+                element.set_attr("value", value.to_string());
+            }
+        }
+        out.push((path.clone(), vehicle.to_xml().into_bytes()));
+    }
+    Ok(out)
+}
+
 /// Builds the head revision; reuses the newest build when it is of the same revision and toolchain.
 pub fn build_project(app: &App, p: &str, force: bool) -> R<J> {
     let head = app.store.project(p)?.head;
@@ -369,7 +406,9 @@ pub fn build_project(app: &App, p: &str, force: bool) -> R<J> {
     let rep = app.builder.run(&app.store, &app.cat, &snap, None);
     let files: Vec<(String, Vec<u8>)> = rep.artifacts.iter().map(|a| (a.path.clone(), a.xml.as_bytes().to_vec())).collect();
     let report = serde_json::to_value(&rep).unwrap_or(J::Null);
-    let b = app.store.save_build(p, head, rep.ok, &app.builder.toolchain, &report.to_string(), &files)?;
+    let b = app.store.save_build_with(p, head, rep.ok, &app.builder.toolchain, &report.to_string(), &files, |id, files| {
+        stamp_build(files, head, id).map_err(|e| StoreError::Other(e.0.to_string()))
+    })?;
     let (_, _, files) = app.store.build(p, Some(b.id))?;
     Ok(json!({"build": b, "report": report, "files": files, "reused": false}))
 }
@@ -409,7 +448,7 @@ pub fn test_project(app: &App, p: &str, filter: Option<&str>, force: bool) -> R<
     }
     let manifest = app.store.read(p, "swb.toml", Some(b.revision)).map(|(d, _)| String::from_utf8_lossy(&d).to_string()).unwrap_or_default();
     let mut cfg = swb_sim::SimConfig { params: swb_sim::Params::from_catalog(&app.cat), ..Default::default() };
-    (cfg.ground, cfg.water) = manifest_sim(&manifest);
+    apply_manifest(&mut cfg, &manifest).map_err(bad)?;
     let sum = crate::testing::run(&tests, &vehicles, &app.cat, &cfg, filter);
     Ok(json!({"build": b, "report": built["report"], "ok": sum.ok, "passed": sum.passed, "failed": sum.failed, "tests": sum.tests}))
 }
@@ -460,6 +499,32 @@ async fn build_archive(State(app): State<App>, Path((p, b)): Path<(String, Strin
 }
 
 /// `[sim] ground = <y | "none">`, `water = <y>` from swb.toml (a tiny subset of TOML).
+/// Number parameters under `[sim]` other than ground and water (`fan_delay = 0.2`): overrides of
+/// `swb_sim::Params` for every test and session of the project.
+pub fn manifest_params(text: &str) -> BTreeMap<String, f32> {
+    let (mut out, mut in_sim) = (BTreeMap::new(), false);
+    for line in text.lines() {
+        let l = line.split('#').next().unwrap_or("").trim();
+        if l.starts_with('[') {
+            in_sim = l == "[sim]";
+            continue;
+        }
+        let Some((k, v)) = l.split_once('=') else { continue };
+        if let (true, Ok(x)) = (in_sim, v.trim().parse::<f32>()) {
+            if !matches!(k.trim(), "ground" | "water") {
+                out.insert(k.trim().to_string(), x);
+            }
+        }
+    }
+    out
+}
+
+/// Applies a project's `swb.toml` `[sim]` section: ground, water and parameter overrides.
+pub fn apply_manifest(cfg: &mut swb_sim::SimConfig, text: &str) -> Result<(), String> {
+    (cfg.ground, cfg.water) = manifest_sim(text);
+    cfg.params.set_numbers(&manifest_params(text)).map_err(|e| format!("swb.toml [sim]: {e}"))
+}
+
 pub fn manifest_sim(text: &str) -> (Option<f32>, Option<f32>) {
     let (mut ground, mut water, mut in_sim) = (Some(0.0), None, false);
     for line in text.lines() {
@@ -481,4 +546,35 @@ pub fn manifest_sim(text: &str) -> (Option<f32>, Option<f32>) {
         }
     }
     (ground, water)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_stamp_only_changes_opt_in_constants() {
+        let constant = |name: &str| {
+            let mut c = swb_vehicle::Component::new("gate_float_constant", [0, 0, 0], swb_vehicle::Rot::IDENTITY);
+            c.set_prop("custom_name", name);
+            c.prop_elements.push(swbl::compile::value_element("property_output_float_val", "0"));
+            c
+        };
+        let vehicle = swb_vehicle::Vehicle {
+            bodies: vec![swb_vehicle::Body {
+                unique_id: 1,
+                attrs: vec![],
+                extra: vec![],
+                components: vec![constant("SWB Revision"), constant("SWB Build"), constant("Other")],
+            }],
+            ..Default::default()
+        };
+        let files = stamp_build(&[("vehicles/test.xml".into(), vehicle.to_xml().into_bytes())], 34, 41).unwrap();
+        let stamped = swb_vehicle::Vehicle::parse(&String::from_utf8_lossy(&files[0].1)).unwrap();
+        let values: Vec<String> = stamped
+            .components()
+            .map(|(_, c)| c.prop_element("property_output_float_val").unwrap().attr("text").unwrap().to_string())
+            .collect();
+        assert_eq!(values, ["34", "41", "0"]);
+    }
 }

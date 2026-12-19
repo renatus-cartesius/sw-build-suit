@@ -1,0 +1,37 @@
+// Sensor conditioning: the physics sensor in; roll, pitch, heading, their rates, height, the
+// world's vertical speed and the body speeds out, with dropouts of the sensor filtered out
+// (lua/sensor.lua). The flight chip reads these instead of the raw composite.
+
+microcontroller "Sensor" (6 x 4) {
+    in composite phys   at (0, 0)
+    in bool      landed at (1, 0)
+
+    out number a        at (0, 3)
+    out number b        at (1, 3)
+    out number yaw      at (2, 3)
+    out number da       at (3, 3)
+    out number db       at (4, 3)
+    out number dyaw     at (5, 3)
+    out number height   at (0, 2)
+    out number vy       at (1, 2)
+    out number vx       at (2, 2)
+    out number vz       at (3, 2)
+    out bool   valid    at (4, 2)
+
+    script = lua file "../lua/sensor.lua" {
+        input phys
+        input landed -> 1
+    }
+
+    a = script.out[1]
+    b = script.out[2]
+    yaw = script.out[3]
+    da = script.out[4]
+    db = script.out[5]
+    dyaw = script.out[6]
+    height = script.out[7]
+    vy = script.out[8]
+    vx = script.out[9]
+    vz = script.out[10]
+    valid = script.bool[1]
+}

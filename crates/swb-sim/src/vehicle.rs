@@ -1,5 +1,6 @@
 //! One vehicle in the world: bodies, joints, parts, logic.
 
+use crate::aero;
 use crate::parts::{self, Behaviour, ButtonKind, Gate, JointDrive, Sensor};
 use crate::world::SimConfig;
 use crate::{DT, VOXEL, g2p, p2g};
@@ -64,7 +65,18 @@ struct PartSim {
     mc: Option<Box<McRuntime>>,
     joint: Option<usize>,
     prev_euler: Option<[f32; 3]>,
+    prev_axes: Option<[[f32; 3]; 3]>,
     thrust_full: f32,
+    /// Fan command history for `fan_delay`.
+    delay: std::collections::VecDeque<f32>,
+    /// Propellers: whether the part has a Collective input, the blade pitch it has reached
+    /// (0-1) and the collective history for `prop_delay`.
+    prop: bool,
+    pitch: f32,
+    pdelay: std::collections::VecDeque<f32>,
+    /// Wing, control surface or fin: plate area (m^2), centre in part-local physics metres, and
+    /// whether an input turns it.
+    aero: Option<(f32, Vector, bool)>,
 }
 
 struct JointSim {
@@ -83,10 +95,21 @@ struct JointSim {
     target: f32,
 }
 
+pub(crate) struct MagAllSim {
+    pub part: usize,
+    pub body: usize,
+    pub tip_local: Vector,
+    pub active: bool,
+    pub attached_body: Option<usize>,
+    pub force: f32,
+    /// Tip (magnet face) position, game coordinates, updated every tick.
+    pub tip_world: [f32; 3],
+}
+
 pub struct VehicleSim {
     pub name: String,
     pub bodies: Vec<usize>,
-    body_voxels: Vec<Vec<Vector>>,
+    pub(crate) body_voxels: Vec<Vec<Vector>>,
     geometry: Geometry,
     parts: Vec<PartSim>,
     nodes: Vec<Node>,
@@ -97,6 +120,7 @@ pub struct VehicleSim {
     power_net: Vec<Option<usize>>,
     net_rps: Vec<f32>,
     joints: Vec<JointSim>,
+    pub(crate) magalls: Vec<MagAllSim>,
     pub controls: BTreeMap<String, f32>,
     control_info: Vec<ControlInfo>,
     /// HTTP requests scripts made: (tick, port, request).
@@ -105,8 +129,11 @@ pub struct VehicleSim {
     tick: u64,
     pub warnings: Vec<String>,
     pub(crate) drive: crate::drivetrain::Drivetrain,
+    jets: Vec<aero::Jet>,
     /// Main body: game position, velocity, speed along the vehicle's forward (+z) axis.
     kin: ([f32; 3], [f32; 3], f32),
+    /// Main body's tilt from level, degrees.
+    tilt: f32,
     /// Height of the lowest voxel above the ground (or the world origin).
     clearance: f32,
 }
@@ -223,7 +250,13 @@ impl VehicleSim {
                 mc: None,
                 joint: None,
                 prev_euler: None,
+                prev_axes: None,
                 thrust_full: 0.0,
+                delay: Default::default(),
+                prop: false,
+                pitch: 0.0,
+                pdelay: Default::default(),
+                aero: None,
             };
             match &beh {
                 Behaviour::Lever => {
@@ -255,6 +288,10 @@ impl VehicleSim {
                 Behaviour::ForceEmitter => {
                     let maxf = p.param("force_emitter_max_force").unwrap_or(10000.0) as f32;
                     ps.thrust_full = prm.fan_thrust_full * maxf / 10000.0;
+                    if p.nodes.iter().any(|n| n.input && n.label.to_lowercase().starts_with("collective")) {
+                        ps.prop = true;
+                        ps.thrust_full = prm.prop_thrust_full;
+                    }
                     let d = p.vectors.get("force_dir").copied().unwrap_or([0.0, 1.0, 0.0]);
                     ps.min = 0.0;
                     ps.inc = 0.0; // spool state lives in `value`
@@ -267,6 +304,30 @@ impl VehicleSim {
             part_of.insert(r, parts.len());
             parts.push(ps);
         }
+
+        // ---- wings and jet engines
+        let mut jet_parts = vec![];
+        for (pi, ps) in parts.iter_mut().enumerate() {
+            let c = v.component(ps.comp);
+            let Some(p) = cat.part(&c.part) else { continue };
+            if p.kind == 18 {
+                let solid: Vec<[i32; 3]> = p.voxels.iter().filter(|x| x.flags & 1 != 0).map(|x| x.pos).collect();
+                // The game gives every surface an abstract area (`rudder_surface_area`: 4 for a
+                // small wing front, 120 for an XXL wing, 10 for a small control surface).
+                let area = p.param("rudder_surface_area").map(|a| a as f32 * prm.surface_area_unit).unwrap_or_else(|| aero::plate_area(&solid));
+                let n = solid.len().max(1) as f32;
+                let mean = solid.iter().fold([0.0f32; 3], |a, x| [a[0] + x[0] as f32, a[1] + x[1] as f32, a[2] + x[2] as f32]);
+                let centre = ps.rot * (Vector::new(mean[0], mean[1], -mean[2]) / n * VOXEL);
+                let control = c.part.starts_with("control_") || c.part.starts_with("rudder_");
+                ps.aero = Some((area, centre, control));
+            }
+            if p.kind == 34 {
+                if let Some(t) = p.param("jet_engine_component_type") {
+                    jet_parts.push(aero::JetPart { index: pi, kind: t as i64, body: ps.body, origin: ps.origin });
+                }
+            }
+        }
+        let jets = aero::find_jets(&jet_parts, 8.0);
 
         // ---- drivetrain (engines, shafts, wheels)
         let info: Vec<(CompRef, usize, String)> = parts.iter().map(|p| (p.comp, p.body, p.name.clone())).collect();
@@ -293,7 +354,8 @@ impl VehicleSim {
         let mut min_y = all_voxels.iter().map(|v| v[1]).min().unwrap() as f32 * VOXEL - VOXEL / 2.0;
         // Wheels rest on the ground at spawn, their suspension at its static sag.
         for w in &drive.wheels {
-            min_y = min_y.min(w.hub.y - w.travel * (1.0 - prm.drive.sag) - w.radius);
+            let sag = (prm.drive.sag / w.stiffness.max(0.1)).min(1.0);
+            min_y = min_y.min(w.hub.y - w.travel * (1.0 - sag) - w.radius);
         }
         let cx = all_voxels.iter().map(|v| v[0] as f32).sum::<f32>() / all_voxels.len() as f32 * VOXEL;
         let cz = all_voxels.iter().map(|v| v[2] as f32).sum::<f32>() / all_voxels.len() as f32 * VOXEL;
@@ -353,6 +415,9 @@ impl VehicleSim {
                 restitution: 0.0,
                 inertia: inertia_model,
             });
+            if prm.inertia_model != "exact" && prm.inertia_scale != 1.0 {
+                phys.scale_inertia(h, prm.inertia_scale);
+            }
             bodies.push(h);
             body_voxels.push(centers.clone());
             geometry.bodies.push(BodyGeometry { voxels: centers.iter().map(|c| [c.x, c.y, c.z]).collect(), colors });
@@ -441,6 +506,44 @@ impl VehicleSim {
                 }
             }
         }
+        // Connect power nodes through pipe networks.  Pipes (trans_*) have transfer surfaces
+        // but no logic nodes; their networks carry RPS between the logic nodes they touch.
+        let pnets = swbl::pipes::networks(v, cat);
+        let mut pn_pipe: HashMap<usize, Vec<usize>> = HashMap::new();
+        // First: pipe ends that already carry a matching power node.
+        for (ei, end) in pnets.ends.iter().enumerate() {
+            if end.kind == 1 {
+                if let Some(nk) = end.node {
+                    if let Some(&ni) = node_at.get(&(end.comp, nk)) {
+                        if nodes[ni].ty == NodeType::Power {
+                            pn_pipe.entry(pnets.net[ei]).or_default().push(ni);
+                        }
+                    }
+                }
+            }
+        }
+        // Second: power nodes whose component+face matches a pipe end (the node may be at a
+        // different voxel than the surface, e.g. aircraft_propeller's power node at [0,-2,0]
+        // while its trans_type=1 surface is at [0,0,0]).
+        for (i, nd) in nodes.iter().enumerate() {
+            if nd.ty != NodeType::Power { continue; }
+            let (_p, f) = node_voxel[i];
+            let comp = parts[nd.part].comp;
+            for (ei, end) in pnets.ends.iter().enumerate() {
+                if end.comp == comp && end.dir == f && end.kind == 1 {
+                    pn_pipe.entry(pnets.net[ei]).or_default().push(i);
+                    break;
+                }
+            }
+        }
+        // Union all power nodes sharing a pipe network.
+        for (_net, nids) in &pn_pipe {
+            for w in nids.windows(2) {
+                let (ra, rb) = (find(&mut uf, w[0]), find(&mut uf, w[1]));
+                uf[ra] = rb;
+            }
+        }
+
         let mut net_ids: HashMap<usize, usize> = HashMap::new();
         let mut power_net = vec![None; n];
         for i in 0..n {
@@ -476,14 +579,28 @@ impl VehicleSim {
             }
             let cpp = ch.constraint_pos_parent;
             let anchor = parts[pi].origin + parts[pi].rot * Vector::new(cpp[0] as f32, cpp[1] as f32, -(cpp[2] as f32));
-            let axis = (parts[pi].rot * Vector::Y).normalize();
+            let local_axis = match p.param("constraint_axis").map(|x| x.round() as i32).unwrap_or(1) {
+                0 => Vector::X,
+                2 => -Vector::Z,
+                _ => Vector::Y,
+            };
             let prismatic = p.param("constraint_type") == Some(1.0);
+            // In game a positive speed turns a turret or velocity pivot clockwise looking along
+            // its axis (port crane: every arm axis came out mirrored under the opposite
+            // convention), and Current Rotation counts the same way: rotate about -axis.
+            let local_axis = if prismatic { local_axis } else { -local_axis };
+            let axis = (parts[pi].rot * local_axis).normalize();
             let drive = match &parts[pi].beh {
                 Behaviour::Joint(d) => *d,
                 _ => JointDrive::Free,
             };
-            let max_force = p.param("max_motor_force").unwrap_or(100.0) as f32;
-            let max_speed = p.param("max_motor_speed").unwrap_or(1.0) as f32;
+            let gear_ratio = prop_num(c, "gear_ratio").unwrap_or(1.0).max(0.1);
+            let force_scalar = prop_num(c, "max_force_scalar").unwrap_or(1.0).clamp(0.05, 10.0);
+            let vel_scalar = prop_num(c, "input_velocity").unwrap_or(1.0).clamp(0.05, 10.0);
+            let max_force = p.param("max_motor_force").unwrap_or(100.0) as f32 * gear_ratio * force_scalar;
+            // `max_motor_speed` (turret rings: 0.5) is likely rad/s: the port crane's large turret
+            // turned about a turn a minute in game at 0.2 input. Parts without it: 1 turn/s.
+            let max_speed = p.param("max_motor_speed").map(|x| x as f32 / TAU).unwrap_or(1.0) * vel_scalar / gear_ratio;
             let range = p.param("constraint_range_of_motion").unwrap_or(0.0) as f32;
             // Bullet constraints, as the game: btHingeConstraint for pivots and hinges,
             // btSliderConstraint for pistons.
@@ -496,6 +613,21 @@ impl VehicleSim {
             parts[pi].joint = Some(joints.len());
             joints.push(JointSim { part: pi, handle, drive, prismatic, axis, anchor, b1, b2, max_speed, max_force, range, target: 0.0 });
         }
+
+        let magalls: Vec<MagAllSim> = parts
+            .iter()
+            .enumerate()
+            .filter(|(_, ps)| ps.beh == Behaviour::MagAll)
+            .map(|(pi, ps)| MagAllSim {
+                part: pi,
+                body: ps.body,
+                tip_local: ps.origin + ps.rot * Vector::new(0.0, 2.5 * VOXEL, 0.0),
+                active: false,
+                attached_body: None,
+                force: 0.0,
+                tip_world: [0.0; 3],
+            })
+            .collect();
 
         // ---- controls
         let mut control_info = vec![];
@@ -532,6 +664,7 @@ impl VehicleSim {
             power_net,
             net_rps,
             joints,
+            magalls,
             controls,
             control_info,
             http_log: vec![],
@@ -539,7 +672,9 @@ impl VehicleSim {
             tick: 0,
             warnings,
             drive,
+            jets,
             kin: ([0.0; 3], [0.0; 3], 0.0),
+            tilt: 0.0,
             clearance: 0.0,
         };
         sim.init_values();
@@ -601,10 +736,23 @@ impl VehicleSim {
             }
             m.insert(format!("{}.{}", self.parts[nd.part].name, nd.key), x);
         }
+        for (ji, j) in self.jets.iter().enumerate() {
+            m.insert(format!("jet_{}.spool", ji + 1), j.n);
+        }
         for e in &self.drive.engines {
             m.insert(format!("{}.rps", e.name), e.omega / TAU);
             m.insert(format!("{}.torque", e.name), e.torque);
             m.insert(format!("{}.firing", e.name), e.firing as i32 as f32);
+        }
+        for mg in &self.magalls {
+            let n = &self.parts[mg.part].name;
+            m.insert(format!("{n}.x"), mg.tip_world[0]);
+            m.insert(format!("{n}.y"), mg.tip_world[1]);
+            m.insert(format!("{n}.z"), mg.tip_world[2]);
+        }
+        for em in &self.drive.electric_motors {
+            m.insert(format!("{}.rps", em.name), em.rps);
+            m.insert(format!("{}.torque", em.name), em.torque);
         }
         for (wi, w) in self.drive.wheels.iter().enumerate() {
             m.insert(format!("{}.rps", w.name), self.drive.wheel_omega(wi) / TAU);
@@ -621,9 +769,13 @@ impl VehicleSim {
         m.insert("vehicle.forward_speed".into(), fwd);
         m.insert("vehicle.kmh".into(), fwd * 3.6);
         m.insert("vehicle.clearance".into(), self.clearance);
+        m.insert("vehicle.tilt".into(), self.tilt);
         for (k, ps) in self.parts.iter().enumerate() {
             if ps.beh == Behaviour::ForceEmitter {
                 m.insert(format!("{}.spool", ps.name), ps.value);
+                if ps.prop {
+                    m.insert(format!("{}.pitch", ps.name), ps.pitch);
+                }
             }
             let _ = k;
         }
@@ -788,7 +940,7 @@ impl VehicleSim {
                     }
                 }
                 Behaviour::Battery => {
-                    set(&mut next, &self.outputs(pi, Some(NodeType::Number)), Value::Num(1.0));
+                    set(&mut next, &self.outputs(pi, Some(NodeType::Number)), Value::Num(prm.battery_charge));
                 }
                 Behaviour::Joint(drive) => {
                     if let Some(j) = self.parts[pi].joint {
@@ -797,6 +949,12 @@ impl VehicleSim {
                             JointDrive::Free | JointDrive::Spring => 0.0,
                             _ => x,
                         };
+                    }
+                }
+                Behaviour::MagAll => {
+                    let on = self.input_named(pi, "magnet_toggle").as_bool();
+                    if let Some(m) = self.magalls.iter_mut().find(|m| m.part == pi) {
+                        m.active = on;
                     }
                 }
                 _ => {}
@@ -827,8 +985,25 @@ impl VehicleSim {
                 continue;
             }
             let rps = self.parts[pi].nodes.iter().filter_map(|&nd| self.power_net[nd]).map(|n| self.net_rps[n]).fold(0.0f32, |a, x| if x.abs() > a.abs() { x } else { a });
-            let u = (rps / prm.motor_max_rps).clamp(0.0, 1.0);
+            let mut u = (rps / prm.motor_max_rps).clamp(0.0, 1.0);
+            let lag = (prm.fan_delay / DT).round() as usize;
+            if lag > 0 {
+                let ps = &mut self.parts[pi];
+                ps.delay.push_back(u);
+                u = if ps.delay.len() > lag { ps.delay.pop_front().unwrap_or(u) } else { 0.0 };
+            }
             let target = u.powf(prm.fan_exponent);
+            if self.parts[pi].prop {
+                // The blade pitch follows the collective after `prop_delay`, with lag `prop_tau`.
+                let mut c = self.input_named(pi, "collective").as_num().clamp(0.0, 1.0);
+                let lag = (prm.prop_delay / DT).round() as usize;
+                let ps = &mut self.parts[pi];
+                if lag > 0 {
+                    ps.pdelay.push_back(c);
+                    c = if ps.pdelay.len() > lag { ps.pdelay.pop_front().unwrap_or(c) } else { 0.0 };
+                }
+                ps.pitch += (c - ps.pitch) * (DT / prm.prop_tau.max(DT));
+            }
             let ps = &mut self.parts[pi];
             let s2 = ps.value * ps.value;
             let tau = if target > s2 { prm.fan_tau_up } else { prm.fan_tau_down };
@@ -857,7 +1032,7 @@ impl VehicleSim {
             } else {
                 match j.drive {
                     JointDrive::Position => {
-                        let range = if j.range > 0.0 { j.range * TAU } else { f32::INFINITY };
+                        let range = if j.range > 0.0 { (j.range * TAU).min(0.495 * TAU) } else { f32::INFINITY };
                         let target = (j.target * TAU).clamp(-range, range);
                         let angle = phys.hinge_angle(j.handle);
                         let v = ((target - angle) / (DT * 4.0)).clamp(-max_speed, max_speed);
@@ -881,7 +1056,9 @@ impl VehicleSim {
             if ps.beh != Behaviour::ForceEmitter {
                 continue;
             }
-            let thrust = ps.thrust_full * ps.value * ps.value;
+            // Propellers: thrust grows with the blade pitch the collective has reached.
+            let pitch = if ps.prop { ps.pitch } else { 1.0 };
+            let thrust = ps.thrust_full * ps.value * ps.value * pitch;
             if thrust <= 0.0 {
                 continue;
             }
@@ -889,6 +1066,67 @@ impl VehicleSim {
             let force = q * (ps.rot * Vector::Y) * thrust;
             let at = t + q * ps.origin;
             phys.force(self.bodies[ps.body], force.to_array(), at.to_array());
+        }
+        // Wings, control surfaces and fins: plate forces from the air across them.
+        let wind = crate::g2p(prm.wind_at(self.tick as f32 * DT));
+        let rho = if prm.air_scale_height > 0.0 {
+            let y = self.kin.0[1];
+            prm.air_density * (-(y.max(0.0)) / prm.air_scale_height).exp()
+        } else {
+            prm.air_density
+        };
+        for pi in 0..self.parts.len() {
+            let Some((area, centre, control)) = self.parts[pi].aero else { continue };
+            let ps = &self.parts[pi];
+            let (t, q, _, _) = self.body_pose(phys, ps.body);
+            let at = t + q * (ps.origin + centre);
+            let vel = Vector::from(phys.velocity_at(self.bodies[ps.body], at.to_array())) - wind;
+            let delta = if control { self.input_named(pi, "rotation").as_num().clamp(-1.0, 1.0) * prm.control_surface_deflection } else { 0.0 };
+            // Wings: chord along local z, span along y; control surfaces and fins: chord along y,
+            // span along z (as the game's aircraft place them). The normal is local x.
+            let (chord, span) = if control { (Vector::Y, Vector::Z) } else { (Vector::Z, Vector::Y) };
+            // Main wing sections (area 6 m^2 and up) with a mostly vertical normal have camber lift.
+            let up = (ps.rot * Vector::X).dot(Vector::Y);
+            let camber = if !control && area >= 6.0 * prm.surface_area_unit / 0.1 && up.abs() > 0.7 { prm.wing_camber * up.signum() } else { 0.0 };
+            let f = aero::plate_force(q * (ps.rot * Vector::X), q * (ps.rot * chord), q * (ps.rot * span), delta, vel, rho, area, camber);
+            if f.is_finite() && f.length() > 0.0 {
+                phys.force(self.bodies[ps.body], f.to_array(), at.to_array());
+            }
+        }
+        // Jet engines: spool towards the throttle; every exhaust pushes the vehicle.
+        for ji in 0..self.jets.len() {
+            let (chamber, comps, exhausts, body) = {
+                let j = &self.jets[ji];
+                (j.chamber, j.compressors.clone(), j.exhausts.clone(), j.body)
+            };
+            let throttle = self.input_named(chamber, "throttle").as_num();
+            let starter = comps.iter().any(|&c| self.input_named(c, "compressor").as_bool());
+            let n = aero::spool(self.jets[ji].n, throttle, starter, DT, prm.jet_spool_up, prm.jet_spool_down);
+            self.jets[ji].n = n;
+            // The engine's RPS (30 rps at full spool) and air pressure on the chamber and compressors.
+            for &pi in std::iter::once(&chamber).chain(comps.iter()) {
+                for k in 0..self.parts[pi].nodes.len() {
+                    let nd = self.parts[pi].nodes[k];
+                    if self.nodes[nd].input || self.nodes[nd].ty != NodeType::Number {
+                        continue;
+                    }
+                    match self.nodes[nd].key.as_str() {
+                        "rps" => self.vals[nd] = Value::Num(n * 30.0),
+                        "air_pressure" => self.vals[nd] = Value::Num(n),
+                        _ => {}
+                    }
+                }
+            }
+            let (t, q, v, _) = self.body_pose(phys, body);
+            let thin = rho / prm.air_density.max(1e-3);
+            let thrust = prm.jet_thrust_full * n * n * thin.powf(0.8);
+            let _ = v;
+            // An exhaust blows out along its local +y: the vehicle is pushed the other way.
+            for &e in &exhausts {
+                let at = t + q * self.parts[e].origin;
+                let push = -(self.parts[e].rot * Vector::Y);
+                phys.force(self.bodies[body], (q * push * thrust).to_array(), at.to_array());
+            }
         }
         for bi in 0..self.bodies.len() {
             let h = self.bodies[bi];
@@ -898,11 +1136,19 @@ impl VehicleSim {
             }
             let (t, q, v, _) = self.body_pose(phys, bi);
             let com = Vector::from(phys.com_world(h));
-            let speed = v.length();
+            // Drag on the speed through the air; with wind it acts at the voxels' centre.
+            let wind = crate::g2p(prm.wind_at(self.tick as f32 * DT));
+            let rel = v - wind;
+            let speed = rel.length();
             let area = (n as f32).powf(2.0 / 3.0) * VOXEL * VOXEL;
-            let f_air = -v * speed * prm.air_drag * area;
+            let f_air = -rel * speed * prm.air_drag * area;
+            let at = if wind == Vector::ZERO {
+                com
+            } else {
+                t + q * (self.body_voxels[bi].iter().copied().sum::<Vector>() / n as f32)
+            };
             if f_air.is_finite() && speed > 0.0 {
-                phys.force(h, f_air.to_array(), com.to_array());
+                phys.force(h, f_air.to_array(), at.to_array());
             }
             if let Some(sea) = cfg.water {
                 // Sample at most ~2000 voxels per body; scale forces accordingly.
@@ -939,6 +1185,7 @@ impl VehicleSim {
             let fwd = q * Vector::new(0.0, 0.0, -1.0);
             let vel = Vector::from(st.linvel);
             self.kin = (p2g(Vector::from(st.pos)), p2g(vel), vel.dot(fwd));
+            self.tilt = (q * Vector::Y).y.clamp(-1.0, 1.0).acos().to_degrees();
         }
         let mut low = f32::INFINITY;
         for (bi, vox) in self.body_voxels.iter().enumerate() {
@@ -984,15 +1231,26 @@ impl VehicleSim {
                         Sensor::LinearSpeed => numout(&mut self.vals, 0, dot(vel, gy)),
                         Sensor::Clock => numout(&mut self.vals, 0, 0.5),
                         Sensor::Physics => {
-                            let roll = -gz[1].clamp(-1.0, 1.0).asin();
-                            let pitch = gx[1].clamp(-1.0, 1.0).asin();
-                            let yaw = gz[0].atan2(gz[2]);
-                            let e = [roll, yaw, pitch];
-                            let wrap = |d: f32| (d + std::f32::consts::PI).rem_euclid(TAU) - std::f32::consts::PI;
-                            let rates = match self.parts[pi].prev_euler {
-                                Some(p) => [0, 1, 2].map(|k| wrap(e[k] - p[k]) / DT / TAU),
+                            // The game's Euler angles (a tilt about the world x axis, the heading, a
+                            // roll about the sensor's forward axis) and the angular rates about the
+                            // sensor's own axes, in turns per second.
+                            let (a, heading, b) = aero::game_euler(gx, gy, gz);
+                            // Positive heading turns the nose to the left, like the compass. The
+                            // game's yaw-rate channel has the opposite sign (right turn positive),
+                            // as the fifth flight log confirmed; the heading and rate signs must
+                            // therefore be converted independently in the controller.
+                            let yaw = -heading;
+                            let e = [a, yaw, b];
+                            // Body rates from the change of the axes (R_prev^T R), so they follow the
+                            // same frame as the angles.
+                            let rates = match self.parts[pi].prev_axes {
+                                Some(p) => {
+                                    let m = |i: usize, j: usize| dot(p[i], [gx, gy, gz][j]);
+                                    [(m(2, 1) - m(1, 2)) / 2.0 / DT / TAU, (m(0, 2) - m(2, 0)) / 2.0 / DT / TAU, (m(1, 0) - m(0, 1)) / 2.0 / DT / TAU]
+                                }
                                 None => [0.0; 3],
                             };
+                            self.parts[pi].prev_axes = Some([gx, gy, gz]);
                             self.parts[pi].prev_euler = Some(e);
                             let mut c = Composite::default();
                             for (k, x) in pos.iter().enumerate() {
@@ -1009,6 +1267,18 @@ impl VehicleSim {
                             }
                             c.set_num(13, (vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]).sqrt());
                             c.set_num(14, w.length() / TAU);
+                            // The game also exposes direct local-axis tilt and compass outputs.
+                            // Unlike the Euler channels, these do not jump through a +-pi branch.
+                            c.set_num(15, gz[1].clamp(-1.0, 1.0).asin() / TAU);
+                            c.set_num(16, gx[1].clamp(-1.0, 1.0).asin() / TAU);
+                            c.set_num(17, yaw / TAU);
+                            let prm = &cfg.params;
+                            let t = self.tick as f32 * DT;
+                            if prm.sensor_glitch_period > 0.0 && t >= prm.sensor_glitch_start && (t - prm.sensor_glitch_start) % prm.sensor_glitch_period < prm.sensor_glitch_len {
+                                c.set_num(2, 0.0);
+                                c.set_num(4, std::f32::consts::PI);
+                                c.set_num(6, -std::f32::consts::PI);
+                            }
                             let comp_outs: Vec<usize> = outs.iter().copied().filter(|&o| self.nodes[o].ty == NodeType::Composite).collect();
                             if let Some(&o) = comp_outs.first() {
                                 self.vals[o] = Value::Comp(c);
@@ -1026,13 +1296,25 @@ impl VehicleSim {
                         let a2 = t2 + q2 * js.anchor;
                         (a2 - a1).dot(q1 * js.axis)
                     } else {
-                        let rel = q1.inverse() * q2;
-                        let s = Vector::new(rel.x, rel.y, rel.z).dot(js.axis);
-                        2.0 * s.atan2(rel.w) / TAU
+                        // The angle the motor drives (Bullet's hinge angle), so a servo at rest
+                        // reports its own target, as in game.
+                        phys.hinge_angle(js.handle) / TAU
                     };
                     let outs = self.outputs(pi, Some(NodeType::Number));
                     if let Some(&o) = outs.first() {
                         self.vals[o] = Value::Num(x);
+                    }
+                }
+                Behaviour::MagAll => {
+                    if let Some(m) = self.magalls.iter().find(|m| m.part == pi) {
+                        let conn = m.attached_body.is_some();
+                        let force = m.force;
+                        if let Some(&o) = self.outputs(pi, Some(NodeType::Bool)).first() {
+                            self.vals[o] = Value::Bool(conn);
+                        }
+                        if let Some(&o) = self.outputs(pi, Some(NodeType::Number)).first() {
+                            self.vals[o] = Value::Num(force);
+                        }
                     }
                 }
                 _ => {}

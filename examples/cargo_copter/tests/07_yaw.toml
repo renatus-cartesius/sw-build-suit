@@ -1,0 +1,27 @@
+name = "D turns right, holding the new heading; W then flies that way"
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 5
+[[step]]
+note = "D for 4 s: a quarter turn or so to the right"
+set = { "pilot.axis_4" = 0, "pilot.axis_1" = 1 }
+run = 4
+expect = ["flight.heading > 0.14"]
+always = ["vehicle.tilt < 6"]
+[[step]]
+note = "released: the heading stays"
+set = { "pilot.axis_1" = 0 }
+run = 4
+expect = ["flight.heading > 0.15", "vehicle.speed < 1.3"]
+[[step]]
+note = "W: flies east (+x), the way the nose points"
+set = { "pilot.axis_2" = 1 }
+run = 10
+expect = ["vehicle.x > 15", "abs(vehicle.z) < 16", "vehicle.forward_speed > 5"]
+[[step]]
+note = "A turns back left"
+set = { "pilot.axis_2" = 0, "pilot.axis_1" = -1 }
+run = 5
+expect = ["flight.heading < 0.1"]

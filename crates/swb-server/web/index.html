@@ -58,6 +58,8 @@
     border: 1px solid var(--line); border-radius: 6px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
   .menu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 6px 8px; }
   .menu button:hover { background: var(--bg); }
+  .menu a.menu-link { display: block; padding: 6px 8px; color: inherit; text-decoration: none; }
+  .menu a.menu-link:hover { background: var(--bg); }
   .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
   .danger { color: var(--bad); }
   select { max-width: 100%; }
@@ -102,6 +104,7 @@
           <button data-act="import">Import archive (replace files)…</button>
           <button data-act="export-zip">Download source (.zip)</button>
           <button data-act="export-tgz">Download source (.tar.gz)</button>
+          <span id="dl-cli"></span>
           <hr>
           <button data-act="delete" class="danger">Delete project…</button>
         </div>
@@ -236,6 +239,20 @@ function buildVehicles(geo) {
     }
     bodyGroups.push(groups);
   }
+  frameVehicle(geo.vehicles[0]);
+}
+
+// Puts the camera where the whole first vehicle is in view, whatever its size.
+function frameVehicle(veh) {
+  if (!veh) return;
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const b of veh.bodies) for (const p of b.voxels) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+  if (lo[0] > 1e8) return;
+  const c = lo.map((x, k) => (x + hi[k]) / 2);
+  const r = Math.max(3, 0.5 * Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]));
+  orbit.target.set(c[0], c[1], c[2]);
+  camera.position.set(c[0] + 0.8 * r, c[1] + 0.45 * r, c[2] - 1.5 * r);
+  if (bodyGroups[0] && bodyGroups[0][0]) lastTarget.copy(bodyGroups[0][0].position);
 }
 
 let wheelMeshes = [];
@@ -340,7 +357,7 @@ function onFrame(f) {
   paused = f.paused;
   $("play").textContent = paused ? "Play" : "Pause";
   const pos = f.vehicles[0]?.[0]?.[0];
-  $("hud").textContent = `t ${f.time.toFixed(2)} s  ·  tick ${f.tick}${paused ? "  ·  paused" : ""}` +
+  $("hud").textContent = `t ${f.time.toFixed(2)} s  ·  tick ${f.tick}${f.limit ? "  ·  stopped: 1 h limit, Reset to restart" : paused ? "  ·  paused" : ""}` +
     (pos ? `  ·  x ${pos[0].toFixed(1)}  y ${pos[1].toFixed(1)}  z ${(-pos[2]).toFixed(1)}` : "");
   if (f.vehicle_state) onSignals(f.time, f.vehicle_state[0]);
 }
@@ -636,6 +653,11 @@ $("importfile").onchange = guard(async (e) => {
 
 (async () => {
   await loadProjects().catch((e) => log([`projects: ${e.message || e}`], true));
+  // The CLI built for other platforms, when the server offers it (Docker image: swb.exe).
+  api("GET", "/api/downloads").then((d) => {
+    $("dl-cli").innerHTML = d.length ? "<hr>" + d.map((f) =>
+      `<a class="menu-link" href="${esc(f.url)}" download>Download CLI: ${esc(f.name)}</a>`).join("") : "";
+  }).catch(() => {});
   if (new URLSearchParams(location.search).has("menu")) menu.hidden = false;
   const list = await refreshSessions();
   const saved = new URLSearchParams(location.search).get("session") || store.get("swb.session");

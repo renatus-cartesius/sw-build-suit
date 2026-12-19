@@ -1,0 +1,9 @@
+name = "At spawn: on its wheels, propellers off, generator off"
+
+[[step]]
+note = "settled on the wheels"
+run = 2
+[[step]]
+run = 5
+expect = ["flight.landed == 1", "flight.lift == 0", "mixer.c_lf == 0", "mixer.c_rr == 0", "mixer.motor == 0", "gear.down == 1", "generator.on == 0", "engine_1.rps < 0.5"]
+always = ["vehicle.speed < 0.1", "vehicle.y < 1.2"]

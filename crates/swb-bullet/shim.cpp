@@ -62,8 +62,10 @@ void* swbt_world_new(float gx, float gy, float gz) {
 void swbt_world_free(void* p) {
     auto* w = static_cast<World*>(p);
     for (auto& j : w->joints) {
-        w->world.removeConstraint(j.c);
-        delete j.c;
+        if (j.c) {
+            w->world.removeConstraint(j.c);
+            delete j.c;
+        }
     }
     for (auto& b : w->bodies) {
         w->world.removeRigidBody(b.rb);
@@ -173,6 +175,15 @@ void swbt_body_inertia(void* p, int i, float* out) {
     out[2] = inv.z() > 0 ? 1 / inv.z() : 0;
 }
 
+// Multiplies a body's rotational inertia (principal, about its COM) by `scale`.
+void swbt_body_scale_inertia(void* p, int i, float scale) {
+    auto* rb = static_cast<World*>(p)->bodies[i].rb;
+    btVector3 inv = rb->getInvInertiaDiagLocal();
+    btVector3 in(inv.x() > 0 ? scale / inv.x() : 0, inv.y() > 0 ? scale / inv.y() : 0, inv.z() > 0 ? scale / inv.z() : 0);
+    rb->setMassProps(1.0f / rb->getInvMass(), in);
+    rb->updateInertiaTensor();
+}
+
 // Force at a world point (applied over the next step; cleared each step by Bullet).
 void swbt_body_force(void* p, int i, const float* f, const float* at) {
     auto& b = static_cast<World*>(p)->bodies[i];
@@ -240,6 +251,29 @@ void swbt_slider_motor(void* p, int j, int enable, float velocity, float max_for
 
 float swbt_slider_position(void* p, int j) {
     return static_cast<btSliderConstraint*>(static_cast<World*>(p)->joints[j].c)->getLinearPos();
+}
+
+int swbt_fixed_new(void* p, int a, int b) {
+    auto* w = static_cast<World*>(p);
+    Body& A = w->bodies[a];
+    Body& B = w->bodies[b];
+    btTransform ta = A.rb->getCenterOfMassTransform();
+    btTransform tb = B.rb->getCenterOfMassTransform();
+    btTransform frameInA = btTransform::getIdentity();
+    btTransform frameInB = tb.inverse() * ta;
+    auto* f = new btFixedConstraint(*A.rb, *B.rb, frameInA, frameInB);
+    w->world.addConstraint(f, true);
+    w->joints.push_back({f, false});
+    return (int)w->joints.size() - 1;
+}
+
+void swbt_joint_remove(void* p, int j) {
+    auto* w = static_cast<World*>(p);
+    if (j >= 0 && j < (int)w->joints.size() && w->joints[j].c) {
+        w->world.removeConstraint(w->joints[j].c);
+        delete w->joints[j].c;
+        w->joints[j].c = nullptr;
+    }
 }
 
 }  // extern "C"

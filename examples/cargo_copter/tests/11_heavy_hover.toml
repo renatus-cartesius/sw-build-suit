@@ -1,0 +1,28 @@
+name = "With a container it hovers 20 s in place, level, at a steady height"
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1392
+
+[[step]]
+note = "fold the wheels: the skids settle astride the container"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.down == 0"]
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 10
+[[step]]
+note = "steady hover"
+run = 20
+expect = ["abs(flight.vspeed) < 0.15", "vehicle.speed < 0.6"]
+always = ["vehicle.tilt < 2", "container.tilt < 3", "flight.lift < 0.5"]

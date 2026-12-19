@@ -1,0 +1,20 @@
+name = "Hotkey 1 switches to arm mode: brakes on, W/S move the arm, not the vehicle"
+
+[[step]]
+press = ["operator.hotkey_1"]
+run = 1
+expect = ["crane.arm_mode == 1", "crane.brake == 1"]
+[[step]]
+note = "W reaches out (1 s at 0.8 m/s from 4 m)"
+set = { "operator.axis_2" = 1 }
+run = 1
+[[step]]
+set = { "operator.axis_2" = 0 }
+run = 2
+expect = ["crane.reach > 4.7", "crane.reach < 4.9", "crane.throttle == 0", "vehicle.speed < 0.08", "mag_lf.z > 5.1", "mag_rr.z > 3.1"]
+[[step]]
+note = "hotkey 1 again: drive mode, the arm holds"
+press = ["operator.hotkey_1"]
+set = { "operator.axis_2" = 1 }
+run = 4
+expect = ["crane.arm_mode == 0", "crane.reach > 4.7", "crane.reach < 4.9", "vehicle.kmh > 12"]

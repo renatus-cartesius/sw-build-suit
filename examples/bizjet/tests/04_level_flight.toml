@@ -1,0 +1,35 @@
+name = "The stick sets the pitch attitude and it holds with the stick released; the airplane flies where it points"
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 20
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 18
+[[step]]
+set = { "pilot.axis_2" = -1 }
+run = 0.8
+[[step]]
+note = "climbing at the held pitch"
+set = { "pilot.axis_2" = 0 }
+run = 15
+expect = ["flight.pitch > 0.1", "vehicle.y > 40"]
+[[step]]
+note = "a second of forward stick lowers the pitch by about 0.25 rad"
+set = { "pilot.axis_2" = 1 }
+run = 1.5
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 6
+expect = ["flight.pitch < 0.0", "flight.pitch > -0.3"]
+always = ["vehicle.tilt < 25", "vehicle.y > -100", "vehicle.speed > 0"]
+[[step]]
+note = "and it holds that pitch"
+run = 10
+expect = ["flight.pitch < 0.0", "flight.pitch > -0.3"]

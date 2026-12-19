@@ -1,0 +1,10 @@
+name = "bizjet"
+
+[sim]
+ground = 0.0
+# Uncalibrated aircraft numbers (README "In the simulator"): fuselage drag (the default is for
+# bluff vehicles: this fuselage is streamlined), thrust of one exhaust at full spool, the area one
+# unit of a surface's `rudder_surface_area` stands for.
+air_drag = 0.03
+linear_damping = 0.005
+jet_thrust_full = 9000

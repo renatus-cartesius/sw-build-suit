@@ -1,0 +1,41 @@
+name = "Carries a container about 500 m at cruise speed with the generator running, at a steady height"
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1392
+
+[[step]]
+note = "fold the wheels: the skids settle astride the container"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.down == 0"]
+
+[[step]]
+note = "generator on, magnets on"
+press = ["pilot.hotkey_1"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+expect = ["flight.carrying == 1"]
+[[step]]
+note = "climb to about 20 m"
+set = { "pilot.axis_4" = 1 }
+run = 8
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 6
+expect = ["vehicle.y > 17", "generator.running == 1"]
+[[step]]
+note = "full W for a minute"
+set = { "pilot.axis_2" = 1 }
+run = 60
+expect = ["vehicle.z > 350", "vehicle.forward_speed > 6.5", "abs(vehicle.x) < 100", "container.y > 14"]
+always = ["vehicle.tilt < 20", "container.tilt < 20", "vehicle.y > 15", "vehicle.y < 26", "flight.carrying == 1", "engine_1.rps > 10"]
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 25
+expect = ["vehicle.speed < 1.5", "flight.carrying == 1"]
+always = ["vehicle.y > 15"]
