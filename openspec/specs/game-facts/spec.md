@@ -132,23 +132,63 @@ voxels (2.75 x 2.75 x 7.25 m), 1392 kg.
 - **THEN** it uses `size = [2.75, 2.75, 7.25]`, `mass = 1392`
 
 ### Requirement: Aircraft propeller thrust
-An Aircraft Propeller's thrust SHALL be treated as limited by the torque of the motor driving it.
-On a Medium Electric Motor (max_motor_force 2000) at full throttle it gave about 12 kN at
-collective 0.01, 10.5 kN at 0.11 and 8 kN at 0.25: the motor bogs down against the blades' drag
-and the propeller slows, so more collective gives less thrust, and an attitude loop on the
-collective pushes the wrong way (the cargo copter flipped nose up in every propeller build, the
-slow propellers being the ones with the higher collective). A copter SHALL set each propeller's
-thrust by its motor's speed at a fixed blade pitch, on a motor strong enough to hold that speed
-(Large Electric Motor, 10 000). Source: cargo copter flight logs of 2026-12-16 to 2026-12-19
-(`examples/cargo_copter/README.md`, "What the eleventh and twelfth flight logs showed").
+Aircraft Propellers SHALL be treated as uncalibrated. What the cargo copter's logs show, in every
+propeller build (Robotic Pivots, Velocity Pivots, fixed to the frame; Medium and Large Electric
+Motors; thrust by collective and by motor throttle): the propellers at the vehicle's front (+z)
+gave far more thrust than those at the rear whatever they were commanded (session 20: front
+throttles 0.12, rear 1.0, nose still rising, doubling every 0.3 s), the front ones turned right
+after the vehicle loaded with every throttle and collective at 0, and four Large motors at
+throttle 0.68 gave about half the thrust the simulator expects. The cause is not known; the
+build is symmetric in the XML. A reading of the twelfth log, that on a Medium motor more
+collective gives less thrust (about 12 kN at 0.01, 8 kN at 0.25) because the motor bogs down,
+fitted its numbers but is NOT verified: the Large-motor build flipped the same way.
+Source: cargo copter flight logs of 2026-12-16 to 2026-12-19 (`examples/cargo_copter/STATUS.md`).
+
+#### Scenario: A new propeller vehicle
+- **WHEN** a vehicle relies on several Aircraft Propellers sharing the load
+- **THEN** a ground test in game first checks each propeller turns only on its own command, and
+  the log carries each propeller's speed (Torque Meter) before the attitude loop is trusted
 
 #### Scenario: Collective on the ground
 - **WHEN** a controller runs the propellers on the ground with its attitude loop off
 - **THEN** the thrust stays well below the hover value, or the copter lifts off uncontrolled
 
-#### Scenario: Thrust control
-- **WHEN** a controller must vary a propeller's thrust quickly and in one direction
-- **THEN** it varies the motor's throttle, not the collective, unless the motor is known to hold its speed
+### Requirement: Electric motors
+Electric motors SHALL be taken from the catalog: Small max_motor_force 400, Medium 2000, Large
+10 000, each max_motor_speed 10 (rps at throttle 1); mass 5, 100, 400 kg; sizes 1, 3x3x3, 5x5x5.
+They have Throttle, Electric and an RPS power node only: no speed output. A Torque Meter
+(`torque_meter`: one power node, RPS and Torque number outputs) reads a power network's speed.
+The game's AI aircraft drive their propellers from a Medium motor through two 1x1 gearboxes.
+Source: game definitions, `missions/default_ai_aircraft/vehicle_49.xml`.
+
+#### Scenario: Logging a shaft's speed
+- **WHEN** a log needs a propeller's or wheel's speed
+- **THEN** a Torque Meter on that power network supplies it
+
+### Requirement: Spawn height
+A vehicle SHALL be expected to load at the height it was saved at in the editor and drop to the
+ground (the cargo copter fell about 10 m, 13 m/s); `editor_placement_offset` in the XML (bird1
+has y = −5.5) shifts the placement. A controller SHALL not count the drop as flight.
+Source: cargo copter session 20 (`y` 22.8 → 13.06 m before any input).
+
+#### Scenario: Landing on spawn
+- **WHEN** the vehicle loads above the ground
+- **THEN** its chips stay in the landed state through the drop
+
+### Requirement: Rotors and the gyro
+Helicopter rotors (`rotor_coaxial_light` 10 kN, `_small` 50 kN, `_large` 200 kN, `tail_rotor`
+4 kN; the old `*_rotor` parts are deprecated) take Collective plus cyclic Pitch and Roll inputs
+and a power shaft; the `gyro` part takes yaw, pitch, roll and up/down and outputs stabilised
+values (Auto-hover input, needs electricity). A working workshop tandem cargo helicopter drives
+two Light rotors from two modular engines through clutches, feeds the seat axes through the gyro
+to both rotors' cyclic, and yaws by opposite lateral cyclic on the front and rear rotors.
+The simulator models neither.
+Source: game definitions; the user's `debug/cargo_copter_workshop.xml` (not in git).
+
+#### Scenario: Choosing a lift system
+- **WHEN** a heavy-lift vehicle is designed
+- **THEN** rotors with cyclic and the gyro are an option the game itself supports, at the price
+  of no simulator tests
 
 ### Requirement: Robotic joints
 Robotic Hinges (`multibody_robotic_hinge_01_a`) and Robotic Pivots (Power)
@@ -166,11 +206,11 @@ ratio), `multibody_compact_pivot_robotic_a` (force 200) or `linear_compact_base`
 - **THEN** it is a Velocity Pivot driven by speed = gain × (target − Current Rotation)
 
 ### Requirement: Unmeasured parts
-Aircraft Propellers on Large Electric Motors, wings, control surfaces and
+Aircraft Propellers, wings, control surfaces and
 jet engines SHALL be treated as uncalibrated until a flight log fits them; their READMEs list the
 in-game checks.
 
 #### Scenario: New propeller build
 - **WHEN** the propeller cargo copter flies in game
-- **THEN** its log (throttles, tilts, rates) is used to fit `motor_tau`, `fan_delay` and the
-  propeller model (`prop_thrust_k`, `prop_torque_k`)
+- **THEN** once all four propellers are shown to work, its log (throttles, propeller speeds, tilts,
+  rates) is used to fit `motor_tau`, `fan_delay` and the propeller model (`prop_*`)

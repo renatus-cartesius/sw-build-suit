@@ -32,10 +32,22 @@ Propeller) SHALL integrate their shaft speed w: the motor drives it towards thro
 (after `fan_delay`, lag `motor_tau`, gain `motor_speed_gain`) with a torque limited to the motor's
 `max_motor_force` × `motor_torque_scale`, against the blades' drag `prop_torque_k × (prop_drag +
 a²) × w²`; thrust = `prop_thrust_k × a × w²`, a = `prop_base_pitch` + the blade pitch, which follows
-the collective (clamped −1..1) after `prop_delay` with time constant `prop_tau`. Fitted to the
-cargo copter's twelfth game log (Medium motor: about 12 kN at collective 0.01, 8 kN at 0.25).
+the collective (clamped −1..1) after `prop_delay` with time constant `prop_tau`. The constants were
+fitted to one reading of the cargo copter's twelfth game log (Medium motor: about 12 kN at
+collective 0.01, 8 kN at 0.25) that a later log called into question (game-facts, "Aircraft
+propeller thrust"): treat them as placeholders until a log with working propellers fits them.
 Signals: `<part>.spool`, and `<part>.pitch` and `<part>.rps` for propellers. Reaction torque on the
 frame is not modelled.
+
+### Requirement: What is not simulated
+The simulator SHALL be taken as not modelling electricity (batteries never run down, motors draw
+nothing), fuel use, heat, fluids, damage, propeller reaction torque, helicopter rotors and their
+cyclic, the gyro part, and the game's spawn at editor height (vehicles spawn at `spawn` or on the
+ground). Vehicles relying on these list in-game checks in their README.
+
+#### Scenario: A design on rotors
+- **WHEN** a vehicle uses rotors or the gyro
+- **THEN** its tests cover only what else it does, and its README says flight is unproven
 
 #### Scenario: Weak motor bogs down
 - **WHEN** an Aircraft Propeller on a Medium Electric Motor runs at full throttle
@@ -78,5 +90,5 @@ Every number field of `Params` SHALL be settable by name (`Params::set_numbers`)
 `swb.toml [sim]`, a test's `sim = {...}` and `swb sim --set`; an unknown name is an error.
 
 #### Scenario: Robustness test
-- **WHEN** a test sets `sim = { prop_tau = 0.5 }`
-- **THEN** only that test runs with the slower blade pitch
+- **WHEN** a test sets `sim = { motor_tau = 1.0 }`
+- **THEN** only that test runs with the slower motors

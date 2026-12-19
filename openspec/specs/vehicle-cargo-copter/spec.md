@@ -44,8 +44,9 @@ differential motor speed.
 Each propeller SHALL run on its own Large Electric Motor at a fixed blade pitch ("Blade pitch"
 0.23), its thrust set by that motor's throttle. The loops SHALL work in thrust units (1 ≈ 24 kN
 per propeller) and the mixer SHALL map them to throttles by √("Throttle scale" × command), so one
-number calibrates the copter. Medium motors and collective control SHALL NOT be used: they
-bogged down and more collective gave less thrust (twelfth flight log).
+number calibrates the copter. This replaced collective control after the twelfth flight log; the
+game's propellers are still not understood (every build has flipped nose up with the rear
+propellers giving less thrust than the front ones; `examples/cargo_copter/STATUS.md`).
 
 #### Scenario: Forward flight
 - **WHEN** W is held in flight
@@ -82,12 +83,13 @@ running.
 - **THEN** it covers 350 m or more in a minute at a steady height and stops
 
 ### Requirement: Robust to the game's unknowns
-Its controllers SHALL pass gusty wind (12 m/s, gusts 0.6), a blade pitch 2.5-3× slower than the
-model, 1.5× inertia and 1.5-2.5× the modelled dead time, and sensor dropouts (tests 13-23).
-Its blade-pitch dead-time margin in the simulator is about 0.2 s; a lighter frame reduces it.
+Its controllers SHALL pass gusty wind (12 m/s, gusts 0.6), motors 2-2.4× slower than the model
+(`motor_tau`), 1.5× inertia with wind and a container, 1.25× (empty) and 2.25× (container) the
+modelled 0.2 s motor dead time, and sensor dropouts (tests 13-23). The dead-time margin is about
+0.25 s empty; a lighter frame reduces it.
 
 #### Scenario: Worst case
-- **WHEN** test 17 runs (slower pitch, 1.5× inertia, gusty wind, container)
+- **WHEN** test 17 runs (1.5× inertia, gusty wind, container)
 - **THEN** tilt stays under 25° and it stops after full W
 
 ### Requirement: Telemetry logger
@@ -97,4 +99,5 @@ sensor's validity to `localhost:8765/log_cargo`.
 
 #### Scenario: Calibrating the propellers
 - **WHEN** the user flies with `swb telemetry` running
-- **THEN** the server's `flight_log_cargo.csv` has the columns needed to fit `prop_*`
+- **THEN** the server's `_cargo` log has the commands and attitude; the propellers' speeds are not
+  logged yet (a Torque Meter per shaft is the plan, STATUS.md)

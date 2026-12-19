@@ -155,9 +155,10 @@ fn prop_thrust(cat: &Catalog, motor: &str, collective: f32) -> f32 {
 
 #[test]
 fn medium_motor_bogs_down_with_the_collective() {
-    // The cargo copter's twelfth game log: on Medium Electric Motors at full throttle a
-    // propeller gave about 12 kN at collective 0.01 and 8 kN at 0.25, so the attitude loop,
-    // which raised the collective to push harder, pushed less and flipped the copter.
+    // Pins the propeller model's fit to one reading of the cargo copter's twelfth game log (on
+    // Medium Electric Motors at full throttle about 12 kN at collective 0.01, 8 kN at 0.25). A
+    // later log questioned that reading (game-facts, "Aircraft propeller thrust"); refit both
+    // the params and this test when a log with working propellers exists.
     let Some(cat) = cat() else { return };
     let (lo, mid, hi) = (prop_thrust(&cat, "motor_medium", 0.01), prop_thrust(&cat, "motor_medium", 0.11), prop_thrust(&cat, "motor_medium", 0.25));
     assert!((lo - 12000.0).abs() < 1500.0 && (hi - 8000.0).abs() < 1500.0, "{lo} {mid} {hi}");

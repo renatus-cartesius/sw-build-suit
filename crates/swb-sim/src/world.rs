@@ -50,9 +50,10 @@ pub struct Params {
     /// `motor_speed_gain` x its limit per rps of error from its speed target, which follows the
     /// throttle with lag `motor_tau` (s) after dead time `fan_delay` (a stiff speed servo until
     /// the torque limit); `prop_inertia` is the shaft's inertia (torque units per
-    /// rps/s), which sets the spin-up time. Fitted to the cargo copter's twelfth game log:
-    /// on Medium Electric Motors at full throttle a propeller gave about 12 kN at collective
-    /// 0.01, 10.5 kN at 0.11 and 8 kN at 0.25, its motor bogging down as the collective rose.
+    /// rps/s), which sets the spin-up time. The constants fit one reading of the cargo copter's
+    /// twelfth game log (Medium motor at full throttle: about 12 kN at collective 0.01, 10.5 kN
+    /// at 0.11, 8 kN at 0.25) that a later log questioned: placeholders until a log with
+    /// working propellers fits them.
     pub prop_thrust_k: f32,
     pub prop_torque_k: f32,
     pub prop_base_pitch: f32,

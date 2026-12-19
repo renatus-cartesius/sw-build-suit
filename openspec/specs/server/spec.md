@@ -44,7 +44,11 @@ session after one hour of game time.
 
 ### Requirement: Telemetry
 The server SHALL accept flight-log rows at `POST /api/telemetry/{name}` (columns and values), list
-logs at `GET /api/telemetry` and serve each CSV; they are stored under `/data/db/telemetry`.
+logs at `GET /api/telemetry` and serve each CSV; they are stored under `/data/db/telemetry`. A log
+is named after the game path (`/log_cargo` → `_cargo`). The CSV SHALL be read as having no header
+row and no session marks: column 1 is the server's receive time, then the vehicle's values in the
+order of its logger of the time; a new session starts where the tick column drops, and builds
+with different loggers share one file (`examples/cargo_copter/tools/telemetry.py` splits it).
 
 #### Scenario: A flight from the game
 - **WHEN** `swb telemetry` forwards rows from the game PC

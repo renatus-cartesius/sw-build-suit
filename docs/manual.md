@@ -187,8 +187,8 @@ bodies and links (`crates/swbl/tests/roundtrip.rs`).
   `max_motor_force` × `motor_torque_scale`, the blades' drag `prop_torque_k` × (`prop_drag` +
   a²) × w² holds it back, thrust = `prop_thrust_k` × a × w², a = `prop_base_pitch` + the blade
   pitch (which follows the collective with `prop_delay` and `prop_tau`). So a weak motor bogs
-  down and more collective can give less thrust, as in game (cargo copter, twelfth log). Signal
-  `<part>.rps`.
+  down and more collective can give less thrust. The constants are placeholders (fitted to a
+  questioned reading of the cargo copter's twelfth log). Signal `<part>.rps`.
 - Physics sensor: position (ch1–3), the game's Euler angles (ch4 a tilt about the world x axis,
   ch5 heading left-positive, ch6 a roll about the sensor's forward axis), body velocities
   (ch7–9), body angular rates in turns/s (ch10–12; ch11 right-positive), speed, angular speed,

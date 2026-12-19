@@ -32,8 +32,9 @@ it is not verified in game.
 - **THEN** it rotates and climbs on the aero model
 
 ### Requirement: Cargo copter
-`examples/cargo_copter`: see `specs/vehicle-cargo-copter/spec.md`.
+`examples/cargo_copter`: see `specs/vehicle-cargo-copter/spec.md`; its state and open problems are
+in `examples/cargo_copter/STATUS.md`.
 
 #### Scenario: Suite
 - **WHEN** `swb test` runs in the project
-- **THEN** all 27 scenarios pass
+- **THEN** all 28 scenarios pass

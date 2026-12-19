@@ -50,5 +50,7 @@ a live session; what the simulator cannot prove is listed in the vehicle's READM
   PC (`swb telemetry`).
 - The simulator is a model with tunable numbers. Fans were fitted to flight logs; propellers,
   wings, jets, wheels and engines are not calibrated. Electricity, fuel use, heat, fluids, gyros,
-  damage and propeller torque are not simulated.
+  rotors, damage and propeller reaction torque are not simulated.
+- Each example may keep a `STATUS.md`: where its work stands, open problems and next steps, for
+  whoever continues it (`examples/cargo_copter/STATUS.md`).
 - A simulation runs at most one hour of game time (216 000 ticks).

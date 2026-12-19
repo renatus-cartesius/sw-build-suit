@@ -16,10 +16,9 @@ more inertia than the model, because the game's numbers differ.
 
 The propellers replaced eight Large Ducted Fans (the build the flight-log sections below were
 measured on) for more thrust and a faster response: the fans took about a second to change
-thrust through their motors' spin-up. The propeller builds steered by the collective until the
-twelfth flight log showed that on Medium motors more collective gave less thrust (below); the
-thrust is now set by each motor's speed. **The propeller and motor model is fitted to that one
-log, and the Large motors' response is not measured** (see "Check in game").
+thrust through their motors' spin-up. **Every propeller build has flipped nose up in game, the
+rear propellers giving far less thrust than the front ones whatever they were commanded; the
+cause is not known.** See `STATUS.md` for the state of the work and the next steps.
 
 | file | |
 | --- | --- |
@@ -79,9 +78,8 @@ Front is +z, +x is the pilot's right; 1 voxel = 0.25 m. Mass about 4.1 t empty (
 - **Lift**: four Aircraft Propellers (thrust up) at x = ±4.25 m, z = ±3.25 m. Each sits on its own
   Large Electric Motor (placed `up -y`, so its RPS node is on top and touches the propeller's
   power node). All blades hold one pitch ("Blade pitch"); each propeller's thrust is set by its
-  motor's throttle, thrust growing with the motor speed squared. Medium motors bogged down under
-  the propellers' drag (twelfth flight log); a Large one has five times the torque and is
-  300 kg heavier.
+  motor's throttle, thrust growing with the motor speed squared. A Large motor has five times a
+  Medium one's torque and is 300 kg heavier.
 - **Thrust vectoring**: each motor and propeller sit on an electric Velocity Pivot (gear ratio 4)
   facing outwards from a mount on the deck, so the pivot axis runs along x and the propeller tilts fore and aft.
   The thrust line passes through the pivot axis: tilting makes no moment about it. A common tilt
@@ -274,9 +272,10 @@ The simulator models each propeller's shaft speed w as a state: its motor drives
 throttle × 10 rps (after the dead time `fan_delay` and a lag `motor_tau`) with a torque limited
 to the motor's max_motor_force (2000 Medium, 10 000 Large), the blades' drag torque
 `prop_torque_k` × (`prop_drag` + a²) × w² holds it back, and the thrust is `prop_thrust_k` × a ×
-w², a = `prop_base_pitch` + the blade pitch. Fitted to the twelfth flight log: a propeller on a
-Medium motor gives about 12 kN at collective 0.01 and 8 kN at 0.25 (simulator test
-`medium_motor_bogs_down_with_the_collective`); on a Large motor 33 kN at 0.23. It models the vector servos and magnet arms as Bullet hinge motors driven at the
+w², a = `prop_base_pitch` + the blade pitch. The constants were fitted to one reading of the
+twelfth flight log (a Medium motor: about 12 kN at collective 0.01, 8 kN at 0.25; simulator test
+`medium_motor_bogs_down_with_the_collective`; a Large motor 33 kN at 0.23) that the thirteenth
+log called into question: placeholders until a log with working propellers fits them. It models the vector servos and magnet arms as Bullet hinge motors driven at the
 Velocity Pivots' speed with their rated force, the wheels and their motors, the rigid frame with Bullet's compound inertia scaled
 to match, air drag, wind, the Mag-Alls, and the engine (starter, governor, clutch). It does not
 model **electricity** (the battery never runs down), fuel use, the motors' power draw, the
@@ -455,10 +454,11 @@ flipped nose up on takeoff, and in both the front propellers spun faster than th
 twelfth log made it plain: the mixer cut the front collectives to the 0.01 floor and raised the
 rear ones to 0.2-0.3, and the nose rose faster and faster. Fitting the accelerations (mass 2982 kg,
 arm 3.25 m) gives about 12 kN per propeller at collective 0.01, 10.5 kN at 0.11 and 8 kN at 0.25:
-on a Medium Electric Motor more collective gave *less* thrust. The motor (2000 torque) cannot hold
-its speed against the blades' drag; the propeller slows, which is why the rear ones, at the
-higher collective, turned slowly. Every correction the tilt loop made pushed the wrong way, so
-the joints were not the cause and the build went back to its vector pivots.
+read at face value, on a Medium Electric Motor more collective gave *less* thrust: the motor
+(2000 torque) bogging down against the blades' drag, which would also explain why the rear ones,
+at the higher collective, turned slowly. On that reading every correction the tilt loop made
+pushed the wrong way, the joints were not the cause, and the build went back to its vector
+pivots.
 
 The simulator could not show it: it set the shaft speed from the throttle alone, whatever the
 load, and the thrust grew with the collective. It now integrates the shaft speed against the
@@ -468,3 +468,13 @@ Motors (five times the torque) at a fixed blade pitch and sets each propeller's 
 motor's throttle, a monotonic control whatever the blades do. The tilt and height loops were
 retuned for the motors' lag. Why the front propellers turned right after spawn, with every
 throttle and collective at 0, is still not known.
+
+## What the thirteenth flight log showed
+
+The Large-motor build with thrust by throttle (session 20 of `_cargo`) flipped nose up the same
+way. At throttle 0.68 on all four it barely left the ground (the simulator hovers it at 0.56).
+As the nose rose the mixer cut the front throttles to the 0.12 floor and ran the rear ones at
+1.0, and the nose went on rising, doubling about every 0.3 s. The body velocities confirm the
++z end rose. So the rear propellers give far less thrust than the front ones whatever they are
+commanded, and the bog-down reading of the twelfth log does not explain it: the cause is still
+open. `STATUS.md` lists what to check in game next.
