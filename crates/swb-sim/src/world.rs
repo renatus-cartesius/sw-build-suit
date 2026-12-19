@@ -41,8 +41,10 @@ pub struct Params {
     pub fan_delay: f32,
     pub fan_exponent: f32,
     /// Aircraft propellers (force emitters with a Collective input): thrust at full shaft speed
-    /// and collective 1, N (thrust = full x spool^2 x collective; not calibrated against the
-    /// game yet), the collective's response time constant (s) and its dead time (s).
+    /// and collective 1, N (thrust = full x spool^2 x collective), the collective's response
+    /// time constant (s) and its dead time (s). 70 kN is the part's force_emitter_max_force and
+    /// matches a game log: a 2.9 t copter on four of them hovered at collective 0.08-0.1.
+    /// The response times are not measured.
     pub prop_thrust_full: f32,
     pub prop_tau: f32,
     pub prop_delay: f32,
@@ -103,7 +105,7 @@ impl Default for Params {
             fan_tau_down: 1.0,
             fan_delay: 0.0,
             fan_exponent: 0.5,
-            prop_thrust_full: 24000.0,
+            prop_thrust_full: 70000.0,
             prop_tau: 0.2,
             prop_delay: 0.1,
             motor_max_rps: 10.0,

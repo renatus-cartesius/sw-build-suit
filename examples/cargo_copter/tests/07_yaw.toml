@@ -1,18 +1,24 @@
-name = "D turns right, holding the new heading; W then flies that way"
+name = "The right arrow turns it right, holding the new heading; W then flies that way"
+
+[[step]]
+note = "key 3: the propellers take the weight off the legs, which fold; it settles on the skids"
+press = ["pilot.hotkey_3"]
+run = 6
+expect = ["gear.down == 0", "flight.landed == 1"]
 
 [[step]]
 note = "climb"
 set = { "pilot.axis_4" = 1 }
 run = 5
 [[step]]
-note = "D for 4 s: a quarter turn or so to the right"
-set = { "pilot.axis_4" = 0, "pilot.axis_1" = 1 }
+note = "right arrow for 4 s: a quarter turn or so to the right"
+set = { "pilot.axis_4" = 0, "pilot.axis_3" = 1 }
 run = 4
 expect = ["flight.heading > 0.14"]
 always = ["vehicle.tilt < 6"]
 [[step]]
 note = "released: the heading stays"
-set = { "pilot.axis_1" = 0 }
+set = { "pilot.axis_3" = 0 }
 run = 4
 expect = ["flight.heading > 0.15", "vehicle.speed < 1.3"]
 [[step]]
@@ -22,6 +28,6 @@ run = 10
 expect = ["vehicle.x > 15", "abs(vehicle.z) < 16", "vehicle.forward_speed > 5"]
 [[step]]
 note = "A turns back left"
-set = { "pilot.axis_2" = 0, "pilot.axis_1" = -1 }
+set = { "pilot.axis_2" = 0, "pilot.axis_3" = -1 }
 run = 5
 expect = ["flight.heading < 0.1"]

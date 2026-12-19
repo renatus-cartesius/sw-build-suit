@@ -34,15 +34,15 @@ Propeller) use `prop_thrust_full × spool² × pitch`, the blade pitch following
 
 #### Scenario: Collective sets thrust
 - **WHEN** the motor runs at full speed and the collective steps from 0.2 to 0.4
-- **THEN** thrust doubles after the dead time with a 0.2 s lag (defaults 24 kN, 0.1 s, 0.2 s)
+- **THEN** thrust doubles after the dead time with a 0.2 s lag (defaults 70 kN, 0.1 s, 0.2 s)
 
 ### Requirement: Wheels
 Advanced wheels SHALL be raycast suspensions with tyre friction, brakes and steering. Suspension
 rates and tyre impulses SHALL use the whole vehicle's mass shared over its grounded wheels, so a
 wheel on a sub-body (a leg on a hinge) carries the frame.
 
-#### Scenario: Taxiing on folding legs
-- **WHEN** the cargo copter taxis on its four leg-mounted wheels
+#### Scenario: Driving on folding legs
+- **WHEN** the cargo copter drives on its four leg-mounted wheels and their motors
 - **THEN** it rolls at several m/s and the brakes stop it (test 26)
 
 ### Requirement: Aerodynamics and jets

@@ -1,4 +1,8 @@
-name = "Parked on its wheels astride a container, folding the legs lowers the magnets onto it; it lifts the container"
+name = "Parked on its wheels astride a container, key 3 folds the legs and settles it on the container; it lifts it"
+description = """
+The skids pass either side of the container while it drives on its wheels. Key 3 runs the
+propellers to take the weight off the legs, the legs fold and the frame settles until the
+magnets reach the roof."""
 
 [[object]]
 name = "container"
@@ -14,8 +18,8 @@ expect = ["gear.down == 1", "mag_lf.connected == 0", "flight.carrying == 0"]
 [[step]]
 note = "fold: the frame settles on the container"
 press = ["pilot.hotkey_3"]
-run = 4
-expect = ["gear.down == 0", "mag_lf.connected == 1", "mag_rr.connected == 1", "flight.carrying == 1"]
+run = 6
+expect = ["gear.down == 0", "mag_lf.connected == 1", "mag_rf.connected == 1", "mag_lr.connected == 1", "mag_rr.connected == 1", "flight.carrying == 1"]
 [[step]]
 note = "lift it"
 set = { "pilot.axis_4" = 1 }

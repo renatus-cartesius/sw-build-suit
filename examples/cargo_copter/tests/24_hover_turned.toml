@@ -3,17 +3,23 @@ description = "Hover at 75 degrees while the Euler output jumps through its +-pi
 sim = { sensor_glitch_period = 30, sensor_glitch_len = 12, sensor_glitch_start = 12 }
 
 [[step]]
+note = "key 3: the propellers take the weight off the legs, which fold; it settles on the skids"
+press = ["pilot.hotkey_3"]
+run = 6
+expect = ["gear.down == 0", "flight.landed == 1"]
+
+[[step]]
 note = "climb"
 set = { "pilot.axis_4" = 1 }
 run = 5
 [[step]]
 note = "turn right"
-set = { "pilot.axis_4" = 0, "pilot.axis_1" = 1 }
+set = { "pilot.axis_4" = 0, "pilot.axis_3" = 1 }
 run = 3.5
 always = ["vehicle.tilt < 8"]
 [[step]]
 note = "hold the heading and the height"
-set = { "pilot.axis_1" = 0 }
+set = { "pilot.axis_3" = 0 }
 run = 20
 expect = ["flight.heading > 0.18", "flight.heading < 0.23", "vehicle.speed < 1.5", "vehicle.y > 6"]
 always = ["vehicle.tilt < 6"]

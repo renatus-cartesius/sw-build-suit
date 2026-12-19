@@ -6,7 +6,9 @@ under its belly. Four Aircraft Propellers on electric motors lift it; each sits 
 (Robotic Pivot) that tilts it fore and aft, so the copter pushes forward and turns by **thrust
 vectoring**. The diesel engine is only a generator: it charges the battery the motors run
 from, so the range is set by the fuel tanks, and nothing mechanical links it to the propellers.
-Folding wheel legs let it taxi astride a container and settle onto it. **No gyro**: three chips
+On the ground it is a car: four wheels on folding legs, each driven by its own electric motor,
+both axles steering, the propellers off. Key 3 starts the propellers, the legs fold and it settles
+on its skids, or astride a container it drove over. **No gyro**: three chips
 stabilise it from a physics sensor. It builds without warnings, and 27 scenario tests pass in the
 simulator (`swb test`); nine of them fly with gusty wind, a slower blade pitch, more dead time or
 more inertia than the model, because the game's numbers differ.
@@ -14,7 +16,8 @@ more inertia than the model, because the game's numbers differ.
 The propellers replaced eight Large Ducted Fans (the build the flight-log sections below were
 measured on) for more thrust and a faster response: the fans took about a second to change
 thrust through their motors' spin-up, a propeller's collective much less. **The propellers'
-thrust and response are not measured in game yet** (see "Check in game").
+thrust is fitted to one game log only (the other session's propeller build hovered at a
+collective of about 0.08), their response is not measured** (see "Check in game").
 
 | file | |
 | --- | --- |
@@ -22,7 +25,7 @@ thrust and response are not measured in game yet** (see "Check in game").
 | `mc/sensor.swmc`, `lua/sensor.lua` | sensor chip (6 x 4): the physics sensor with its dropouts filtered out → tilt, rates, height, vertical and body speeds |
 | `mc/flight.swmc`, `lua/flight.lua` | flight chip (6 x 6): the slow loops (height, speed, heading) → lift, tilt targets and the yaw command |
 | `mc/mixer.swmc`, `lua/mixer.lua` | mixer chip (6 x 5): the fast tilt loop (PID + lead filter) and the mix → four collectives, four vector servo angles, the motors' throttle |
-| `mc/gear.swmc`, `lua/gear.lua` | gear chip (4 x 4): folds the wheel legs (key 3), taxis on the wheels (W/S, A/D), brakes |
+| `mc/gear.swmc`, `lua/gear.lua` | gear chip (4 x 4): ground drive (wheel motors, steering, brakes), folds the legs with the propellers' help (key 3), holds the up arrow back on the wheels |
 | `mc/logger.swmc`, `lua/logger.lua` | logger chip (6 x 3): sends telemetry to `swb telemetry` on the game PC (see below) |
 | `mc/generator.swmc`, `lua/generator.lua` | generator chip (4 x 3): starter, speed governor, clutch |
 | `tests/*.toml` | scenario tests (below) |
@@ -45,23 +48,26 @@ The pilot's seat is at the front left of the deck.
 | key | |
 | --- | --- |
 | up / down arrows | climb / descend (4 m/s); released: hold the height |
-| W / S | flying: forward / backward (up to 15 m/s), released: stop and hover. On the wheels: taxi |
-| left / right arrows | sideways (up to 5 m/s) |
-| A / D | turn left / right; released: hold the heading. On the wheels: turn on the spot |
+| W / S | flying: forward / backward (up to 15 m/s), released: stop and hover. On the wheels: drive |
+| A / D | flying: sideways (up to 5 m/s, the copter rolls). On the wheels: steer (both axles) |
+| left / right arrows | turn left / right; released: hold the heading |
 | 1 | diesel generator on / off |
 | 2 | magnets on / off |
-| 3 | wheel legs up / down |
+| 3 | wheels down (drive) / legs folded (fly) |
 
-At spawn the copter stands on its wheels (skids about 0.7 m up) with the propellers off. The up
-arrow takes off. Holding the down arrow lands it: once it has touched down and stopped sinking
-for 2 s, the propellers stop. On the ground with the wheels down, W/S and A/D taxi it: the motors
-run, the collectives stay low ("Taxi lift") and the propellers tilt ("Taxi vector", "Taxi yaw").
-Released, the wheel brakes hold it.
+At spawn the copter stands on its wheels (skids about 0.7 m up) with the propellers off: it drives
+like a car on the wheel motors, W/S for throttle, A/D for steering (the rear wheels steer the other
+way, for a tight turn); released, the brakes hold it. The up arrow does nothing on the wheels. Key
+3 switches to flight: the propellers run for "Assist time" (4 s) at "Assist lift", about 60 % of
+the weight in the simulator, so the legs fold without the copter's weight on them, and it settles
+on its skids. Then the up arrow takes off. Holding the down arrow lands it: once it has touched
+down and stopped sinking for 2 s, the propellers stop. Key 3 on the skids lets the wheels down the
+same way and the propellers stop; in the air it just moves the legs, so it can land on its wheels.
 
-**Carrying a container**: switch the generator on. Either fly over the container, lined up with
-it, and land on it with the legs folded (the skids straddle it and the four Mag-Alls under the
-deck sit on its roof), or land next to it on the wheels, taxi over it (the skids pass either side
-of it) and fold the legs (key 3): the frame settles onto the container. Switch the magnets on and
+**Carrying a container**: switch the generator on. Either drive over it on the wheels, lined up with it (the
+skids pass either side of it), and press 3: the legs fold and the frame settles onto the
+container, the four Mag-Alls under the deck on its roof. Or fly over it with the legs folded and
+land on it. Switch the magnets on and
 take off; "Cargo lift" adds the container's weight to the lift at once. To set it down, land and
 switch the magnets off.
 
@@ -81,7 +87,8 @@ Front is +z, +x is the pilot's right; 1 voxel = 0.25 m. Mass about 2.9 t empty (
   The thrust line passes through the pivot axis: tilting makes no moment about it. A common tilt
   pushes the copter forward, opposite tilts left and right turn it (there are no yaw fans).
 - **Landing gear**: four 5x5 suspension wheels, each on a Robotic Hinge (axis along z) on a
-  bracket outside a skid's end strut, the wheel straight under the hinge axis. Down, they hold
+  bracket outside a skid's end strut, the wheel straight under the hinge axis, with a Small
+  Electric Motor on the wheel's inner axle end (on the leg, so it folds with it). Down, they hold
   the skids about 0.7 m off the ground; folded (a quarter turn), the legs swing outwards and up
   and the skids take the weight. The right wheels are mirrored (`c_t = 2`).
 - **Power**: the jeep's modular 1x1 diesel engine (the game's `preset_engines` engine:
@@ -117,7 +124,7 @@ can read zero when the vehicle is upside down.
   because the fans take about a second to change thrust. A PID on the climb speed sets the
   lift: "Hover lift" + "Cargo lift" when carrying, P, a D on the vertical acceleration, and a
   slow I that finds the real hover lift.
-- **Speed**: W/S and the side arrows set body speed set points, ramped at "Accel" and kept
+- **Speed**: W/S and A/D set body speed set points, ramped at "Accel" and kept
   within 6 m/s of the actual speed. Tilt targets are the feedforward of that acceleration and
   of air drag ("Drag tilt" × speed²), plus a PI on the speed error, limited to "Max tilt".
   Nose down goes forward, right side down goes right.
@@ -125,7 +132,7 @@ can read zero when the vehicle is upside down.
   the mixer chip closes the fast tilt loop on them, one chip hop from the sensor chip: each hop
   is a tick, and with the fans' lag the loop has little to spare (a loop running through three
   chips was measurably less stable than one through two).
-- **Heading**: A/D set a turn rate; released, it holds the heading it will have coasted to
+- **Heading**: the left/right arrows set a turn rate; released, it holds the heading it will have coasted to
   (current + 1.2 s of turn rate). The yaw command is ("Yaw gain" × rate error). Compass heading
   is left-positive but the game's yaw-rate channel is right-positive, so "Yaw sign" and "Yaw rate
   sign" convert them independently.
@@ -145,22 +152,17 @@ push, whose line runs above the centre of mass (0 in the simulator: the integral
 
 **Gear chip** (`lua/gear.lua`): key 3 toggles the legs (down at spawn). The hinge target is 0
 down and ±"Leg up" (0.25 turn) folded, opposite signs left and right so both fold outwards.
-Landed with the wheels down, W/S or A/D switch to taxiing: the mixer runs the motors with every
-collective at "Taxi lift" (0.15) and tilts the propellers by W/S × "Taxi vector" (0.3 rad) plus
-A/D × "Taxi yaw" (0.2 rad) differentially. Landed and not taxiing, the wheel brakes are on.
-
-**Generator chip** (`lua/generator.lua`): hotkey 1 switches it on, and a battery below
-"Auto start charge" (0.5) switches it on by itself (off again above 0.95, if it started by
-itself; a key press that switches it off holds the automatic start until the battery is above
-0.8). Fly with it running: the sensor, the motors, the servos and the magnets all live off the battery. The starter cranks until the
-engine runs (at most 5 s), then a PI governor holds "Generator RPS". The clutch to the generator
-closes over about 3 s once the engine is up to speed and opens at once if the engine sags.
+Landed with the wheels down it drives: the wheel motors get W/S × "Drive throttle", the front
+wheels A/D × "Steer" and the rear ones the opposite, the brakes hold it when W/S are released, and
+the up arrow is not passed to the flight chip. A key-3 press on the ground starts "Assist time" of
+propeller lift ("Assist lift", in the flight chip's lift units) through the mixer, without the
+attitude loop, so the hinges never swing the legs under the full weight: in game they could not.
 
 Chip properties (the microcontrollers' settings in game):
 
 | property | default | |
 | --- | --- | --- |
-| Hover lift | 0.28 | lift share (collective) that holds the empty copter; the I term adds up to 0.3. The simulator hovers at about 0.29 with its uncalibrated propeller thrust; set it to the `lift` value the copter settles at in game |
+| Hover lift | 0.28 | lift (thrust units: 1 ≈ 24 kN per propeller) that holds the empty copter; the I term adds up to 0.3 |
 | Cargo lift | 0.12 | added while the magnets hold something (a 1392 kg container) |
 | Climb speed | 4 | m/s |
 | Max speed / Side speed | 15 / 5 | m/s |
@@ -173,16 +175,18 @@ Chip properties (the microcontrollers' settings in game):
 | Speed gain / Speed I | 0.015 / 0.003 | tilt (rad) per m/s of speed error |
 | Drag tilt | 0.001 | tilt (rad) per (m/s)² of speed |
 | Tilt P / Tilt D / Tilt I | 0.15 / 0.2 / 0.05 | (mixer chip) collective per rad of tilt error / per rad/s of tilt rate / per rad·s of accumulated error |
-| Heading gain | 0.3 | turn rate (rad/s) per rad of heading error, when A/D are released |
+| Heading gain | 0.3 | turn rate (rad/s) per rad of heading error, when the left/right arrows are released |
 | Yaw gain | 1 | yaw command per rad/s of turn rate error |
 | Lead / Lead filter | 0.3 / 0.1 | (mixer chip) s: the blade-pitch lag compensation on roll and pitch |
 | Vector share | 0.5 | (mixer chip) share of the forward tilt target made by tilting the propellers (0-0.9) |
 | Yaw vector / Max vector | 0.5 / 0.4 | (mixer chip) propeller tilt (rad) per unit of yaw command / limit of every tilt |
 | Vector sign | 1 | (mixer chip) −1 if the propellers tilt backwards for W in game |
 | Vector trim | 0 | (mixer chip) collective per rad of common tilt against its pitch moment |
-| Motor throttle | 1 | (mixer chip) the propeller motors' throttle while flying or taxiing |
+| Motor throttle | 1 | (mixer chip) the propeller motors' throttle while flying or folding the legs |
+| Collective scale | 0.35 | (mixer chip) collective per unit of lift: the game's propellers give about 70 kN at full collective. If it settles in a hover with `lift` well away from "Hover lift", multiply this by lift / Hover lift |
 | Leg up | 0.25 | (gear chip) hinge target (turns) for folded legs; flip the sign if they fold inwards |
-| Taxi lift / Taxi vector / Taxi yaw | 0.15 / 0.3 / 0.2 | (gear chip) collective while taxiing / propeller tilt (rad) for W/S / for A/D |
+| Assist lift / Assist time | 0.18 / 4 | (gear chip) lift while the legs move on the ground (about 80 % of the weight by the game log, 60 % in the simulator) / for how long (s) |
+| Drive throttle / Steer | 1 / 0.5 | (gear chip) wheel motors' throttle at full W (−1 if W drives backwards) / steering at full A/D |
 | Yaw sign | −1 | converts the compass's left-positive heading to the controller's right-positive heading |
 | Yaw rate sign | 1 | the game's yaw-rate channel is already right-positive; do not share "Yaw sign" |
 | Generator RPS | 12 | engine speed the governor holds (generator chip) |
@@ -200,8 +204,8 @@ Flight chip outputs echoed for instruments and tests: `vspeed`, `heading` (turns
 | `02_generator` | hotkey 1 starts the engine (the starter stops by itself); it holds 12 RPS with the clutch closed, also while flying; hotkey 1 stops it |
 | `03_takeoff_hover` | takes off; released, it holds its height, level and in place |
 | `04_forward`, `05_reverse` | W/S fly forward and back; released, it stops |
-| `06_strafe` | the side arrows fly right and back left |
-| `07_yaw` | D turns right and holds the new heading; W then flies east |
+| `06_strafe` | A/D fly right and back left |
+| `07_yaw` | the right arrow turns it right and holds the new heading; W then flies east |
 | `08_land` | lands with the down arrow; the propellers stop |
 | `09_magnets` | hotkey 2 toggles the magnets |
 | `10_carry_container` | spawned over a container, legs folded: picks it up (all four magnets), flies it 40 m or more, lands, releases it, flies away |
@@ -210,14 +214,14 @@ Flight chip outputs echoed for instruments and tests: `vspeed`, `heading` (turns
 | `13_gusty_wind`, `14_gusty_wind_container` | gusty 12 m/s cross wind (to 19 m/s) |
 | `15_slow_fans`, `16_slow_fans_container` | the blade pitch answering 2.5× / 3× as slowly as the model (`prop_tau`) |
 | `17_worst_case` | slower blade pitch, 1.5× inertia, gusty wind and a container |
-| `18_turn_settles`, `19_turn_settles_slow` | after a turn with D the heading settles within 0.03 turns and stays; the first build swung ±25° about it forever |
+| `18_turn_settles`, `19_turn_settles_slow` | after a turn with the right arrow the heading settles within 0.03 turns and stays; the first build swung ±25° about it forever |
 | `20_sensor_dropout` | the sensor drops out for 12 s every 30 s (height 0, roll and pitch ±π): it hovers on, level |
 | `21_generator_auto` | a battery at 0.3 starts the generator by itself, which then holds its speed |
 | `22_dead_time`, `23_dead_time_container` | the blade-pitch dead time raised to 0.15 s, and 0.25 s with a container: no growing swing |
 | `24_hover_turned` | hover at 75° while the Euler output jumps through its ±π branch: direct tilt stays valid |
-| `25_gear` | key 3 folds the legs (skids on the ground, level) and lets them down again |
-| `26_taxi` | on the wheels W taxis forward on the ground, the brakes stop it, D turns it on the spot |
-| `27_straddle_container` | parked on the wheels astride a container (magnets clear of its roof), folding the legs lowers the magnets onto it; it lifts the container |
+| `25_gear` | key 3 runs the propellers while the legs fold (skids on the ground, level), then lets the wheels down again and the propellers stop |
+| `26_taxi` | on the wheels W drives it forward on the wheel motors with the propellers off, the up arrow does nothing, W and D turn it right |
+| `27_straddle_container` | parked on the wheels astride a container (magnets clear of its roof), key 3 folds the legs and lowers the magnets onto it; it lifts the container |
 
 The robustness tests (13–17, 19, 22, 23) change the simulator's parameters (`sim = { ... }` in the test).
 
@@ -229,7 +233,7 @@ unit of command than the simulator's compound inertia gave. Thrust follows √th
 modelled. The old gains oscillate with a period of 4 s and growing amplitude on those numbers,
 as in game. `swb.toml` holds the fitted values that still apply to the propeller build: the
 motors' spin-up and dead time (`fan_tau_*`, `fan_delay`: the propellers' shaft speed) and
-`inertia_scale`. The propellers' thrust and blade-pitch response (`prop_thrust_full` 24 kN,
+`inertia_scale`. The propellers' thrust and blade-pitch response (`prop_thrust_full` 70 kN,
 `prop_tau` 0.2 s, `prop_delay` 0.1 s) are the simulator's defaults until a flight log fits them.
 
 ## Flight log
@@ -341,18 +345,23 @@ independent signs pass it. This is another game-versus-simulator fix, not a fan-
 - **Power first**: switch the generator on (key 1) before taking off, or let the low-battery
   start do it, and read the log's `charge` and `valid` columns: if the sensor still drops out
   with a full battery, the cause is something else.
-- **Vectoring sign**: on the wheels, press W: the copter must roll forward. If it rolls back, set
-  "Vector sign" to −1 (mixer chip). Then A/D must turn it left/right on the spot.
-- **Legs**: key 3 must fold the legs outwards. If they swing inwards (into the container's
-  space), set "Leg up" to −0.25 (gear chip).
-- **Hover lift**: the propellers' thrust is not measured. Take off gently: if it leaps up or
-  is slow to lift, set "Hover lift" to the `lift` value it settles at in a hover (the I term finds
-  it after a few seconds).
+- **Driving**: on the wheels W must drive forward and D steer right. If W drives backwards, set
+  "Drive throttle" to −1; if one side's wheels fight the other, a mirrored wheel turns the other
+  way in game: say so, its motor needs the opposite throttle. If it is too slow, the Small
+  Electric Motors are weak for 3 t: Medium ones fit in their place.
+- **Legs**: key 3 must start the propellers and fold the legs outwards. If they swing inwards
+  (into the container's space), set "Leg up" to −0.25 (gear chip). If the copter lifts off while
+  they fold, lower "Assist lift"; if the legs stall, raise it a little (the game log puts the
+  hover at a collective of 0.08-0.13, "Assist lift" 0.18 gives 0.063).
+- **Hover lift**: take off gently from the skids. If it leaps up or is slow to lift, set
+  "Collective scale" (mixer chip) to 0.35 × the `lift` it settles at / "Hover lift".
+- **Vectoring sign**: in a hover press W: the propellers must tilt forward and it must fly
+  forward. If it pitches up and goes backwards, set "Vector sign" to −1 (mixer chip).
 - **Stability**: hover at 10–20 m. If it swings, lower "Tilt P" (0.15 → 0.1) first, then "Tilt
   D" (0.2 → 0.15). Fly the logger (`swb telemetry`) so the real blade-pitch response can be
   fitted and the simulator calibrated.
 - **Yaw**: if it turns by itself when hovering, the propellers' torque exceeds the yaw loop:
-  raise "Yaw vector" (0.5 → 0.8). If it turns the wrong way for A/D in flight, check "Yaw sign".
+  raise "Yaw vector" (0.5 → 0.8). If it turns the wrong way for the left/right arrows, check "Yaw sign".
 - **Motors**: if the propellers' RPS sags at high collective, the Medium Electric Motors are too
   weak for them: fit Large ones (each 300 kg heavier) or lower the collectives' range.
 - **Power**: hover with a container and watch the battery charge with the generator running.
@@ -361,3 +370,15 @@ independent signs pass it. This is another game-versus-simulator fix, not a fan-
 - **Magnets**: their faces are exactly at a container's roof height when the skids are on
   level ground; on uneven ground land with the copter resting on the container.
 - **Fuel**: fill the tanks at the workbench (the copter is built empty).
+
+## What the seventh flight log showed
+
+The first propeller build of this design taxied on its propellers: W on the ground set every
+collective to 0.15 with the attitude loop off (landed). At 0.15 the copter lifted off by itself,
+accelerating at about 1.2 m/s² while the motors were still spinning up, pitched nose up to about
+90° with nothing holding it, and flipped backwards. So the game's propellers hover this copter
+below a collective of about 0.13 (the other session's build, on a shared motor, hovered at
+0.08), about three times the simulator's thrust then (24 kN at full collective; now 70 kN, the
+part's rated force). The gains were scaled with "Collective scale", taxiing on the propellers was
+dropped for wheel motors, and the propellers now only run on the ground while the legs move, below
+the hover collective.

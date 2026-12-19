@@ -23,7 +23,7 @@ end
 
 function onTick()
   local g = input.getNumber
-  local landed, taxi = input.getBool(1), input.getBool(2)
+  local landed, assist = input.getBool(1), input.getBool(2)
   local s, mv = clamp(P("Vector share", 0.5), 0, 0.9), P("Max vector", 0.4)
   local f, vc, yv, cA, cB = 0, 0, 0, 0, 0
   if not landed then
@@ -42,14 +42,15 @@ function onTick()
   else
     iA, iB = 0, 0
   end
-  if landed and taxi then
-    f, vc, yv = g(9), g(10), g(11)
-  end
-  local on = not landed or taxi
-  -- Collectives: thrust is linear in blade pitch; keep a small floor so every propeller still
-  -- answers the tilt loop.
+  -- On the ground the gear chip can ask for lift that takes the weight off the moving legs.
+  if landed and assist then f = g(9) end
+  local on = not landed or assist
+  -- Collectives: thrust is linear in blade pitch. The loops work in thrust units where 1 is
+  -- about 24 kN per propeller; "Collective scale" maps them onto the real propellers (the game's
+  -- give about 70 kN at full collective). A small floor keeps every propeller answering.
+  local k = P("Collective scale", 0.35)
   for i = 1, 4 do
-    output.setNumber(i, on and clamp(f + cA * FZ[i] - cB * FX[i], 0.03, 1) or 0)
+    output.setNumber(i, on and clamp(k * (f + cA * FZ[i] - cB * FX[i]), 0.01, 1) or 0)
   end
   -- Servo targets (turns). Left servos tilt forward for a right turn, right servos back.
   local vl, vr = clamp(vc + yv, -mv, mv), clamp(vc - yv, -mv, mv)

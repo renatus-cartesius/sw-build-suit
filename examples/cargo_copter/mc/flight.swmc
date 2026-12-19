@@ -28,7 +28,7 @@ microcontroller "Flight" (6 x 6) {
     out bool   landed   at (3, 4)
     out bool   carrying at (4, 4)
 
-    // Tunable in game: lift (fan speed^0.5 share) that holds the empty copter; vertical,
+    // Tunable in game: lift (thrust units, see the mixer) that holds the empty copter; vertical,
     // horizontal and turn speeds; tilt limit (rad); loop gains; independent heading/rate signs.
     property number "Hover lift" = 0.28
     property number "Climb speed" = 4

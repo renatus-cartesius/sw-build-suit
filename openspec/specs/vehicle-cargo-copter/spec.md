@@ -22,6 +22,14 @@ gyro part is allowed.
 - **WHEN** the vehicle compiles
 - **THEN** it contains no part whose id contains `gyro`
 
+### Requirement: Controls
+In flight W/S SHALL set forward speed, A/D sideways speed (rolling the copter), the up/down arrows
+climb rate and the left/right arrows the turn rate.
+
+#### Scenario: Sideways
+- **WHEN** D is held in a hover
+- **THEN** it flies to the right (test 06)
+
 ### Requirement: Thrust vectoring
 Each motor and propeller SHALL sit on a Robotic Pivot whose axis runs along x, so the propeller
 tilts fore and aft with its thrust line through the pivot axis. The mixer SHALL make "Vector
@@ -29,18 +37,32 @@ share" of the forward tilt target by a common propeller tilt and turn the copter
 tilts left and right ("Yaw vector"), within "Max vector"; pitch and roll moments come from
 differential collective.
 
+The loops SHALL work in thrust units (1 ≈ 24 kN per propeller) and the mixer SHALL map them to
+collectives by "Collective scale" (0.35: the game's propellers give about 70 kN at full
+collective), so one number calibrates the copter.
+
 #### Scenario: Forward flight
 - **WHEN** W is held in flight
 - **THEN** the propellers tilt forward and the copter flies at cruise speed (test 04)
 
-### Requirement: Folding wheel gear and taxiing
-Four 5x5 suspension wheels on Robotic Hinges SHALL hold the skids about 0.7 m up when down and
-fold outwards and up on key 3. Landed with the wheels down, W/S and A/D SHALL taxi it by tilting
-the propellers at "Taxi lift"; otherwise the brakes hold it.
+### Requirement: Ground drive on the wheels
+With the wheels down and landed, the copter SHALL drive like a car: a Small Electric Motor on each
+wheel (W/S × "Drive throttle"), both axles steering (A/D, the rear axle opposite), brakes when W/S
+are released, the propellers off and the up arrow held back from the flight chip.
+
+#### Scenario: Driving
+- **WHEN** W is held on the wheels
+- **THEN** it drives forward with the propeller motors off and does not lift with the up arrow (test 26)
+
+### Requirement: Folding the legs with the propellers' help
+Key 3 SHALL toggle the legs. On the ground it SHALL run the propellers at "Assist lift" (below the
+hover collective) for "Assist time" without the attitude loop, so the hinges move the legs without
+the full weight on them; the copter then rests on its skids (or astride a container) and the up
+arrow takes off. In the air key 3 only moves the legs.
 
 #### Scenario: Settling onto a container
-- **WHEN** it stands on its wheels astride a container with the magnets on and the legs fold
-- **THEN** the magnets reach the roof and it lifts the container (test 27; also 25, 26)
+- **WHEN** it stands on its wheels astride a container with the magnets on and key 3 is pressed
+- **THEN** the legs fold, all four magnets connect and it lifts the container (test 27; also 25)
 
 ### Requirement: Container carrying
 It SHALL carry one shipping container (1392 kg) on four Mag-Alls whose faces sit at the roof when

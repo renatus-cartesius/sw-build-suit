@@ -1,40 +1,49 @@
-// Landing gear and taxiing: the gear hotkey, the flight chip's landed flag and the pilot's W/S
-// and A/D in; the four leg hinge targets, the wheel brakes and the taxi commands for the mixer
-// out. The logic is in lua/gear.lua.
+// Landing gear and ground drive: the gear hotkey, the flight chip's landed flag and the pilot's
+// W/S, A/D and up/down arrows in; the four leg hinge targets, the wheel motors' throttle, the
+// steering, the wheel brakes, the folding assist for the mixer and the up/down arrows passed on
+// to the flight chip (held back while driving) out. The logic is in lua/gear.lua.
 
 microcontroller "Gear" (4 x 4) {
     in bool   key    at (0, 0)
     in bool   landed at (1, 0)
     in number ws     at (2, 0)
     in number ad     at (3, 0)
+    in number ud     at (0, 1)
 
-    out number leg_l     at (0, 3)
-    out number leg_r     at (1, 3)
-    out number taxi_lift at (2, 3)
-    out number taxi_vec  at (3, 3)
-    out number taxi_yaw  at (0, 2)
-    out bool   taxi      at (1, 2)
-    out bool   brake     at (2, 2)
-    out bool   down      at (3, 2)
+    out number ud_out  at (1, 1)
+    out number drive   at (2, 1)
+    out number steer_a at (3, 1)
+    out number steer_b at (0, 2)
+    out number leg_l   at (0, 3)
+    out number leg_r   at (1, 3)
+    out number assist_lift at (2, 3)
+    out bool   assist  at (3, 3)
+    out bool   brake   at (1, 2)
+    out bool   down    at (2, 2)
 
     // Tunable in game: hinge target for a retracted leg (turns; flip the sign if the legs fold
-    // inwards), collective while taxiing, propeller tilt for W/S (rad) and for A/D (rad).
+    // inwards), the collective (in the flight chip's lift units) and the time (s) the propellers
+    // take the weight off the legs while they move on the ground, the wheel motors' throttle at
+    // full W/S (flip the sign if W drives backwards) and the steering at full A/D.
     property number "Leg up" = 0.25
-    property number "Taxi lift" = 0.15
-    property number "Taxi vector" = 0.3
-    property number "Taxi yaw" = 0.2
+    property number "Assist lift" = 0.18
+    property number "Assist time" = 4
+    property number "Drive throttle" = 1
+    property number "Steer" = 0.5
 
     script = lua file "../lua/gear.lua" {
-        input ws -> 1   input ad -> 2
+        input ws -> 1   input ad -> 2   input ud -> 3
         input key -> 1   input landed -> 2
     }
 
     leg_l = script.out[1]
     leg_r = script.out[2]
-    taxi_lift = script.out[3]
-    taxi_vec = script.out[4]
-    taxi_yaw = script.out[5]
-    taxi = script.bool[1]
+    assist_lift = script.out[3]
+    drive = script.out[4]
+    steer_a = script.out[5]
+    steer_b = script.out[6]
+    ud_out = script.out[7]
+    assist = script.bool[1]
     brake = script.bool[2]
     down = script.bool[3]
 }

@@ -1,5 +1,5 @@
 // Propeller mixer and fast tilt loop: the flight chip's lift, tilt targets and yaw command, the
-// sensor chip's tilt and rates and the gear chip's taxi commands in; four propeller collectives,
+// sensor chip's tilt and rates and the gear chip's folding assist in; four propeller collectives,
 // four thrust-vector servo targets and the propeller motors' throttle out. The logic (PD on
 // tilt, lead filter, mix, vectoring) is in lua/mixer.lua.
 
@@ -13,10 +13,8 @@ microcontroller "Mixer" (6 x 5) {
     in number b         at (0, 1)
     in number da        at (1, 1)
     in number db        at (2, 1)
-    in bool   taxi      at (3, 1)
-    in number taxi_lift at (4, 1)
-    in number taxi_vec  at (5, 1)
-    in number taxi_yaw  at (0, 2)
+    in bool   assist      at (3, 1)
+    in number assist_lift at (4, 1)
 
     out number c_lf  at (0, 4)
     out number c_rf  at (1, 4)
@@ -49,14 +47,18 @@ microcontroller "Mixer" (6 x 5) {
     // Collective per rad of common propeller tilt, against the pitch moment its push makes
     // (the thrust line runs above the centre of mass).
     property number "Vector trim" = 0
-    // Propeller motor throttle while flying or taxiing (thrust is set by the collectives).
+    // Propeller motor throttle while flying or assisting the legs (thrust is set by the collectives).
     property number "Motor throttle" = 1
+    // Collective per unit of the loops' thrust command (1 = about 24 kN per propeller): the
+    // game's propellers give about 70 kN at full collective, so 0.35. If it hovers with "lift"
+    // well away from "Hover lift", scale this by hover lift / lift.
+    property number "Collective scale" = 0.35
 
     script = lua file "../lua/mixer.lua" {
         input lift -> 1   input tilt_a -> 2   input tilt_b -> 3   input yaw -> 4
         input a -> 5   input b -> 6   input da -> 7   input db -> 8
-        input taxi_lift -> 9   input taxi_vec -> 10   input taxi_yaw -> 11
-        input landed -> 1   input taxi -> 2
+        input assist_lift -> 9
+        input landed -> 1   input assist -> 2
     }
 
     c_lf = script.out[1]

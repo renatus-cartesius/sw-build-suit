@@ -3,17 +3,23 @@ description = "Robustness: the game's blade-pitch response is not calibrated."
 sim = { prop_tau = 0.5 }
 
 [[step]]
+note = "key 3: the propellers take the weight off the legs, which fold; it settles on the skids"
+press = ["pilot.hotkey_3"]
+run = 6
+expect = ["gear.down == 0", "flight.landed == 1"]
+
+[[step]]
 note = "climb"
 set = { "pilot.axis_4" = 1 }
 run = 5
 [[step]]
-note = "D for 3 s"
-set = { "pilot.axis_4" = 0, "pilot.axis_1" = 1 }
+note = "right arrow for 3 s"
+set = { "pilot.axis_4" = 0, "pilot.axis_3" = 1 }
 run = 3
 expect = ["flight.heading > 0.05"]
 [[step]]
 note = "released: settles"
-set = { "pilot.axis_1" = 0 }
+set = { "pilot.axis_3" = 0 }
 run = 12
 [[step]]
 note = "and stays"

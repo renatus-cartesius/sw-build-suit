@@ -69,7 +69,7 @@ function onTick()
     cA, cB = ca + clamp(At - ca, -0.2 * DT, 0.2 * DT), cb + clamp(Bt - cb, -0.2 * DT, 0.2 * DT)
     ca, cb = cA, cB
 
-    -- A/D: turn rate; released, hold heading.
+    -- Turn keys: turn rate; released, hold heading.
     local tr, rt = P("Turn rate", 0.4)
     if math.abs(ad) > 0.05 then
       rt, Yt = ad * tr, nil

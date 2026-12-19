@@ -2,6 +2,12 @@ name = "Hotkey 1 starts the diesel generator; it holds its speed; hotkey 1 stops
 description = "A tap is enough: the starter cranks until the engine runs, then stops by itself; the clutch to the generator closes once the engine is up to speed."
 
 [[step]]
+note = "key 3: the propellers take the weight off the legs, which fold; it settles on the skids"
+press = ["pilot.hotkey_3"]
+run = 6
+expect = ["gear.down == 0", "flight.landed == 1"]
+
+[[step]]
 note = "tap the generator key"
 press = ["pilot.hotkey_1"]
 run = 4

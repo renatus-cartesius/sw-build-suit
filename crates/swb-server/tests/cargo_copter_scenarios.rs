@@ -1,6 +1,6 @@
 //! The cargo copter example's scenario tests (examples/cargo_copter/tests/*.toml) pass in the
 //! simulator: diesel generator, four vectored aircraft propellers on electric motors with the
-//! chips' own stabilisation (no gyro), folding wheel legs, Mag-Alls and a carried container.
+//! chips' own stabilisation (no gyro), folding wheel legs with wheel motors, Mag-Alls and a carried container.
 use std::path::Path;
 use swb_catalog::Catalog;
 
@@ -22,6 +22,7 @@ fn cargo_copter_scenarios_pass() {
     assert_eq!((count("fan_large"), count("fan_small")), (0, 0));
     // Folding gear: four wheels, each on a robotic hinge.
     assert_eq!((count("multibody_robotic_hinge_01_a"), count("wheel_advanced_5_sus")), (4, 4));
+    assert_eq!(count("motor_small"), 4);
     // Diesel generator: a modular engine whose clutch drives the generator.
     assert_eq!(count("generator_large"), 1);
     assert_eq!(count("modular_engine_cylinder_straight"), 20);
@@ -42,6 +43,8 @@ fn cargo_copter_scenarios_pass() {
     // Every propeller shares a power network with exactly one electric motor, and nothing else:
     // the diesel engine only drives the generator, never the propellers.
     assert_eq!(groups.iter().filter(|g| g.len() == 2 && g.contains(&"aircraft_propeller".to_string()) && g.contains(&"motor_medium".to_string())).count(), 4);
+    // Ground drive: every wheel has its own electric motor.
+    assert_eq!(groups.iter().filter(|g| g.len() == 2 && g.contains(&"wheel_advanced_5_sus".to_string()) && g.contains(&"motor_small".to_string())).count(), 4);
     assert!(groups.iter().all(|g| !(g.contains(&"aircraft_propeller".to_string()) && g.iter().any(|p| p.starts_with("modular_engine")))), "an engine drives a propeller");
 
     let mut tests = vec![];

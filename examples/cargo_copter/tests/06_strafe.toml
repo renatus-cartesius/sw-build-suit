@@ -1,4 +1,10 @@
-name = "Right and left arrows fly sideways"
+name = "D and A fly sideways"
+
+[[step]]
+note = "key 3: the propellers take the weight off the legs, which fold; it settles on the skids"
+press = ["pilot.hotkey_3"]
+run = 6
+expect = ["gear.down == 0", "flight.landed == 1"]
 
 [[step]]
 note = "climb"
@@ -6,13 +12,13 @@ set = { "pilot.axis_4" = 1 }
 run = 5
 [[step]]
 note = "right arrow: to the right (+x)"
-set = { "pilot.axis_4" = 0, "pilot.axis_3" = 1 }
+set = { "pilot.axis_4" = 0, "pilot.axis_1" = 1 }
 run = 10
 expect = ["vehicle.x > 15", "abs(vehicle.z) < 12"]
 always = ["vehicle.tilt < 20", "vehicle.y > 4"]
 [[step]]
 note = "left arrow: back to the left"
-set = { "pilot.axis_3" = -1 }
+set = { "pilot.axis_1" = -1 }
 run = 20
 expect = ["vehicle.x < 35"]
 always = ["vehicle.tilt < 20", "vehicle.y > 4"]

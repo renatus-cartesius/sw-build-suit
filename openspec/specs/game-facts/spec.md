@@ -119,12 +119,34 @@ voxels (2.75 x 2.75 x 7.25 m), 1392 kg.
 - **WHEN** a test spawns a container
 - **THEN** it uses `size = [2.75, 2.75, 7.25]`, `mass = 1392`
 
+### Requirement: Aircraft propeller thrust
+Aircraft Propellers on Medium Electric Motors SHALL be modelled with about 70 kN at full collective
+(the part's force_emitter_max_force): a 2.9 t copter on four of them hovered at a collective of
+about 0.08 (shared-motor build) and lifted off at 0.15 while its motors still spun up.
+Source: cargo copter flight logs of 2026-12-16 and 2026-12-19 (`examples/cargo_copter/README.md`,
+"What the seventh flight log showed").
+
+#### Scenario: Collective on the ground
+- **WHEN** a controller runs the propellers on the ground with its attitude loop off
+- **THEN** the collective stays well below the hover value, or the copter lifts off uncontrolled
+
+### Requirement: Robotic joints
+Robotic Hinges and Robotic Pivots (Power) SHALL be driven by electricity and a Rotation Target
+alone (game presets leave their RPS and fluid nodes unconnected, e.g. `starter_boat`, a seat axis
+wired straight to a pivot in `vehicle_72`). A Robotic Hinge (gear ratio 4) SHALL NOT be expected to
+swing a wheel leg under a 3 t vehicle's weight: in game the cargo copter's legs did not move at all
+on the ground. The units of Rotation Target are not verified (the simulator takes turns).
+
+#### Scenario: Folding legs on the ground
+- **WHEN** wheel legs must fold under load
+- **THEN** something takes the weight off them first (the cargo copter's propellers)
+
 ### Requirement: Unmeasured parts
 Aircraft Propellers (catalog max force 70 000, Collective input 0-1), wings, control surfaces and
 jet engines SHALL be treated as uncalibrated until a flight log fits them; their READMEs list the
 in-game checks.
 
 #### Scenario: New propeller build
-- **WHEN** the propeller cargo copter first flies in game
-- **THEN** its log (collectives, tilts, rates) is used to fit `prop_thrust_full`, `prop_tau`,
-  `prop_delay`
+- **WHEN** the propeller cargo copter flies in game
+- **THEN** its log (collectives, tilts, rates) is used to fit `prop_tau` and `prop_delay` and to
+  confirm `prop_thrust_full`
