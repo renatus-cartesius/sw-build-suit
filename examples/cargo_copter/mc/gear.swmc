@@ -26,7 +26,7 @@ microcontroller "Gear" (5 x 4) {
     // arms' angle loop gain (pivot speed per turn of error), the wheel motors' throttle at full
     // W/S (flip the sign if W drives backwards) and the steering at full A/D.
     property number "Arm up" = 0.25
-    property number "Arm gain" = 30
+    property number "Arm gain" = 12
     property number "Drive throttle" = 1
     property number "Steer" = 0.5
 

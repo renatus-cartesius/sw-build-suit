@@ -21,9 +21,9 @@ function onTick()
   output.setNumber(1, landed and ws * P("Drive throttle", 1) or 0)
   output.setNumber(2, s)
   output.setNumber(3, -s)
-  local up, g = low and 0 or P("Arm up", 0.25), P("Arm gain", 30)
+  local up, g = low and 0 or P("Arm up", 0.25), P("Arm gain", 12)
   for i = 1, 4 do
-    local e = up * SIDE[i] - input.getNumber(2 + i)
+    local e = (up * SIDE[i] - input.getNumber(2 + i) + 0.5) % 1 - 0.5
     output.setNumber(3 + i, math.max(-1, math.min(1, g * e)))
   end
   output.setBool(1, landed and math.abs(ws) < 0.05)

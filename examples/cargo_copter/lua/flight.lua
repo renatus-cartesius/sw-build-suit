@@ -77,7 +77,7 @@ function onTick()
       Yt = Yt or Y + dY * 1.2
       rt = clamp(wrap(Yt - Y) * P("Heading gain", 0.3), -tr, tr)
     end
-    u = (rt - dY) * P("Yaw gain", 1)
+    u = (rt - dY) * P("Yaw gain", 0.7)
   end
 
   -- To the mixer chip (which closes the fast tilt loop): lift share, tilt targets, yaw command.

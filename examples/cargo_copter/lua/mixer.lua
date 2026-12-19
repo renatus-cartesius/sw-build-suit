@@ -53,10 +53,10 @@ function onTick()
   -- Servo targets (turns). Left servos tilt forward for a right turn, right servos back. The
   -- Velocity Pivots get a speed: gain x (target - their Current Rotation); landed, they hold 0.
   local vl, vr = clamp(vc + yv, -mv, mv), clamp(vc - yv, -mv, mv)
-  local sg, kv = P("Vector sign", 1) / TAU, P("Vector gain", 20)
+  local sg, kv = P("Vector sign", 1) / TAU, P("Vector gain", 10)
   for i, d in ipairs({ vl, vr, vl, vr }) do
     local t = on and d * SIDE[i] * sg or 0
-    output.setNumber(4 + i, clamp(kv * (t - g(8 + i)), -1, 1))
+    output.setNumber(4 + i, clamp(kv * ((t - g(8 + i) + 0.5) % 1 - 0.5), -1, 1))
   end
   output.setNumber(9, on and P("Motor throttle", 1) or 0)
   output.setNumber(10, on and vl or 0)

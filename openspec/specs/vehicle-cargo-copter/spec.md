@@ -33,7 +33,7 @@ climb rate and the left/right arrows the turn rate.
 ### Requirement: Thrust vectoring
 Each motor and propeller SHALL sit on an electric Velocity Pivot whose axis runs along x, so the
 propeller tilts fore and aft with its thrust line through the pivot axis. The mixer SHALL close
-each pivot's angle loop on its Current Rotation (speed = "Vector gain" × error, within ±1) and
+each pivot's angle loop on its Current Rotation (speed = "Vector gain" × error wrapped to ±0.5 turn, within ±1; gear ratio 4, gain 10: a quarter of the first loop gain, after the ninth log showed the propellers swinging) and
 hold the target at 0 when landed. Robotic Pivots (Power) SHALL NOT be used: without an RPS shaft
 they hang limp (eighth flight log: the rear propellers stalled, the copter flipped nose up). The mixer SHALL make "Vector
 share" of the forward tilt target by a common propeller tilt and turn the copter by opposite

@@ -78,7 +78,7 @@ Front is +z, +x is the pilot's right; 1 voxel = 0.25 m. Mass about 2.9 t empty (
   Medium Electric Motor (placed `up -y`, so its RPS node is on top and touches the propeller's
   power node). The motors run at a fixed throttle ("Motor throttle"); each propeller's thrust is
   set by its collective (0-1).
-- **Thrust vectoring**: each motor and propeller sit on an electric Velocity Pivot (gear ratio 2)
+- **Thrust vectoring**: each motor and propeller sit on an electric Velocity Pivot (gear ratio 4)
   facing outwards from a mount on the deck, so the pivot axis runs along x and the propeller tilts fore and aft.
   The thrust line passes through the pivot axis: tilting makes no moment about it. A common tilt
   pushes the copter forward, opposite tilts left and right turn it (there are no yaw fans).
@@ -152,8 +152,8 @@ with a floor of 0.03 so every propeller answers the tilt loop. Thrust is linear 
 so nothing is squared. "Vector sign" flips the servos if they tilt the wrong way in game;
 "Vector trim" (collective per rad of common tilt) can cancel the pitch moment of the tilted
 push, whose line runs above the centre of mass (0 in the simulator: the integral does it). The
-servo angles become Velocity Pivot speeds: "Vector gain" × (target − Current Rotation), within
-±1; landed, the target is 0.
+servo angles become Velocity Pivot speeds: "Vector gain" × (target − Current Rotation, wrapped
+to ±0.5 turn), within ±1; landed, the target is 0.
 
 **Gear chip** (`lua/gear.lua`): landed it drives: the wheel motors get W/S × "Drive throttle", the
 front wheels A/D × "Steer" and the rear ones the opposite, and the brakes hold it when W/S are
@@ -179,16 +179,16 @@ Chip properties (the microcontrollers' settings in game):
 | Drag tilt | 0.001 | tilt (rad) per (m/s)² of speed |
 | Tilt P / Tilt D / Tilt I | 0.1 / 0.2 / 0.05 | (mixer chip) collective per rad of tilt error / per rad/s of tilt rate / per rad·s of accumulated error |
 | Heading gain | 0.3 | turn rate (rad/s) per rad of heading error, when the left/right arrows are released |
-| Yaw gain | 1 | yaw command per rad/s of turn rate error |
+| Yaw gain | 0.7 | yaw command per rad/s of turn rate error |
 | Lead / Lead filter | 0.3 / 0.1 | (mixer chip) s: the blade-pitch lag compensation on roll and pitch |
 | Vector share | 0.5 | (mixer chip) share of the forward tilt target made by tilting the propellers (0-0.9) |
 | Yaw vector / Max vector | 0.5 / 0.4 | (mixer chip) propeller tilt (rad) per unit of yaw command / limit of every tilt |
 | Vector sign | 1 | (mixer chip) −1 if the propellers tilt backwards for W in game |
 | Vector trim | 0 | (mixer chip) collective per rad of common tilt against its pitch moment |
-| Vector gain | 20 | (mixer chip) vector pivot speed per turn of angle error; lower it if the propellers shake, raise it if they lag |
+| Vector gain | 10 | (mixer chip) vector pivot speed per turn of angle error; lower it if the propellers shake, raise it if they lag |
 | Motor throttle | 1 | (mixer chip) the propeller motors' throttle while flying |
 | Collective scale | 0.35 | (mixer chip) collective per unit of lift: the game's propellers give about 70 kN at full collective. If it settles in a hover with `lift` well away from "Hover lift", multiply this by lift / Hover lift |
-| Arm up / Arm gain | 0.25 / 30 | (gear chip) magnet arms' raised angle (turns; flip the sign if they swing inwards) / pivot speed per turn of angle error |
+| Arm up / Arm gain | 0.25 / 12 | (gear chip) magnet arms' raised angle (turns; flip the sign if they swing inwards) / pivot speed per turn of angle error |
 | Drive throttle / Steer | 1 / 0.5 | (gear chip) wheel motors' throttle at full W (−1 if W drives backwards) / steering at full A/D |
 | Yaw sign | −1 | converts the compass's left-positive heading to the controller's right-positive heading |
 | Yaw rate sign | 1 | the game's yaw-rate channel is already right-positive; do not share "Yaw sign" |
@@ -257,7 +257,8 @@ the PC only (`telemetry\flight_log_cargo.csv`). `swb serve` on the game PC works
 answers `/log_cargo?d=...` itself.
 
 Take off, hover 20 s and touch the controls a little. The columns are the raw sensor's angles, speeds and rates, the battery charge, whether the conditioned sensor is valid,
-the flight chip's commands, the four collectives and the left and right propeller tilts, every 0.1 s: enough to see which axis swings first, at
+the flight chip's commands, the four collectives, the left and right propeller tilt targets and
+the four vector pivots' measured angles (`r_lf` … `r_rr`, turns), every 0.1 s: enough to see which axis swings first, at
 what period, and whether the sensor's signs are as assumed. Take the logger chip out (and its
 wires) for a final build.
 
@@ -398,3 +399,17 @@ alone they are limp (the port crane's README had recorded this). The vector pivo
 propeller assemblies hung at whatever angle gravity and the blades put them, and the leg hinges
 never moved on key 3. The vector servos and the magnet arms are now electric Velocity Pivots, each
 with its angle loop closed in a chip on its Current Rotation, and the wheels are fixed.
+
+## What the ninth flight log showed
+
+The copter drove on its wheels at up to 20 m/s and turned; the propellers swung back and forth on
+their Velocity Pivots while it drove, with their target at 0 (the log had only the targets, not
+the pivots' angles). In the simulator they stand still on the ground: its hinge motor is an ideal
+velocity constraint. A position loop on a velocity joint oscillates when the joint answers faster
+than the simulator assumes or the game adds ticks of delay, so the loops are gentler now: gear
+ratio 4 instead of 2 (twice the force, half the speed) and "Vector gain" 10 instead of 20, a loop
+gain a quarter of the previous one, about the port crane's, which holds in game; the arm loops
+likewise ("Arm gain" 12). Errors wrap to ±0.5 turn in case Current Rotation wraps. The logger now
+records the four pivots' angles. In the simulator the propellers also swung after a turn: the
+yaw rate loop (through the vectoring) was lightly damped, a 4 s yaw pendulum. "Yaw gain" 1 → 0.7
+damps it (the yaw command left after the turn: 0.17 → 0.07).

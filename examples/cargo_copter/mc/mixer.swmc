@@ -50,7 +50,7 @@ microcontroller "Mixer" (6 x 5) {
     // (the thrust line runs above the centre of mass).
     property number "Vector trim" = 0
     // Vector pivots' angle loop: pivot speed per turn of angle error.
-    property number "Vector gain" = 20
+    property number "Vector gain" = 10
     // Propeller motor throttle while flying (thrust is set by the collectives).
     property number "Motor throttle" = 1
     // Collective per unit of the loops' thrust command (1 = about 24 kN per propeller): the

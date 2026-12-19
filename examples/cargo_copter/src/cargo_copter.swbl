@@ -88,35 +88,35 @@ vehicle "Cargo Copter" {
     }
 
     // ------------------------------------------------------------------ propellers
-    // Each corner: a mount on the deck, an electric Velocity Pivot facing outwards (axis along
+    // Each corner: a mount on the deck, an electric Velocity Pivot (gear ratio 4) facing outwards (axis along
     // x; the mixer closes the angle loop on its Current Rotation), and on the pivot a Medium
     // Electric Motor (up -y: its RPS node on top) under an Aircraft Propeller. Not a Robotic Pivot
     // (Power): those take their force from an RPS shaft and hang limp without one.
     // The thrust line passes through the pivot axis, so vectoring makes no pitch moment.
     fill block from (-11, 14, 12) to (-12, 14, 14)
     fill block from (-12, 15, 12) to (-12, 17, 14)
-    vec_lf = multibody_velocity_pivot_a at (-13, 16, 13) up -x paint #555555 { gear_ratio = 2  custom_name = "Vector LF" }
+    vec_lf = multibody_velocity_pivot_a at (-13, 16, 13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LF" }
     on vec_lf {
         m_lf = motor_medium at (-16, 16, 13) up -y paint #555555
         prop_lf = aircraft_propeller at (-16, 18, 13) paint #454545
     }
     fill block from (11, 14, 12) to (12, 14, 14)
     fill block from (12, 15, 12) to (12, 17, 14)
-    vec_rf = multibody_velocity_pivot_a at (13, 16, 13) up +x paint #555555 { gear_ratio = 2  custom_name = "Vector RF" }
+    vec_rf = multibody_velocity_pivot_a at (13, 16, 13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RF" }
     on vec_rf {
         m_rf = motor_medium at (16, 16, 13) up -y paint #555555
         prop_rf = aircraft_propeller at (16, 18, 13) paint #454545
     }
     fill block from (-11, 14, -14) to (-12, 14, -12)
     fill block from (-12, 15, -14) to (-12, 17, -12)
-    vec_lr = multibody_velocity_pivot_a at (-13, 16, -13) up -x paint #555555 { gear_ratio = 2  custom_name = "Vector LR" }
+    vec_lr = multibody_velocity_pivot_a at (-13, 16, -13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LR" }
     on vec_lr {
         m_lr = motor_medium at (-16, 16, -13) up -y paint #555555
         prop_lr = aircraft_propeller at (-16, 18, -13) paint #454545
     }
     fill block from (11, 14, -14) to (12, 14, -12)
     fill block from (12, 15, -14) to (12, 17, -12)
-    vec_rr = multibody_velocity_pivot_a at (13, 16, -13) up +x paint #555555 { gear_ratio = 2  custom_name = "Vector RR" }
+    vec_rr = multibody_velocity_pivot_a at (13, 16, -13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RR" }
     on vec_rr {
         m_rr = motor_medium at (16, 16, -13) up -y paint #555555
         prop_rr = aircraft_propeller at (16, 18, -13) paint #454545
@@ -316,6 +316,10 @@ vehicle "Cargo Copter" {
     wire mix.vec_r  -> log.vec_r
     wire bat.charge -> log.charge
     wire cond.valid -> log.valid
+    wire vec_lf.current_rotation -> log.r_lf
+    wire vec_rf.current_rotation -> log.r_rf
+    wire vec_lr.current_rotation -> log.r_lr
+    wire vec_rr.current_rotation -> log.r_rr
     wire build_rev.constant_number -> display_rev.value_to_display
     wire build_num.constant_number -> display_num.value_to_display
     wire fly.lift   -> mix.lift
