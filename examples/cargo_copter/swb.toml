@@ -2,11 +2,11 @@ name = "cargo_copter"
 
 [sim]
 ground = 0.0
-# Motor spin-up (the propellers' shaft speed) and dead time, as fitted for the fan build's
-# motors (README "Flight log"), and the frame's rotational inertia. The propellers' thrust and
-# blade-pitch response (prop_thrust_full, prop_tau, prop_delay) use the simulator's defaults:
-# not measured in game yet.
-fan_tau_up = 1.0
-fan_tau_down = 1.0
+# The propellers run on Large Electric Motors at a fixed blade pitch; thrust follows each motor's
+# speed. The motor model (torque limit, speed lag `motor_tau`, dead time `fan_delay`) and the
+# propeller's thrust and drag (prop_* in swb_sim::Params) were fitted to the twelfth flight log
+# on Medium motors; the Large motors' response is not measured yet. The dead time is the one
+# fitted for the fan build's motors, and the frame's rotational inertia is scaled as fitted then.
 fan_delay = 0.2
+motor_tau = 0.5
 inertia_scale = 0.65

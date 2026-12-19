@@ -132,15 +132,23 @@ voxels (2.75 x 2.75 x 7.25 m), 1392 kg.
 - **THEN** it uses `size = [2.75, 2.75, 7.25]`, `mass = 1392`
 
 ### Requirement: Aircraft propeller thrust
-Aircraft Propellers on Medium Electric Motors SHALL be modelled with about 70 kN at full collective
-(the part's force_emitter_max_force): a 2.9 t copter on four of them hovered at a collective of
-about 0.08 (shared-motor build) and lifted off at 0.15 while its motors still spun up.
-Source: cargo copter flight logs of 2026-12-16 and 2026-12-19 (`examples/cargo_copter/README.md`,
-"What the seventh flight log showed").
+An Aircraft Propeller's thrust SHALL be treated as limited by the torque of the motor driving it.
+On a Medium Electric Motor (max_motor_force 2000) at full throttle it gave about 12 kN at
+collective 0.01, 10.5 kN at 0.11 and 8 kN at 0.25: the motor bogs down against the blades' drag
+and the propeller slows, so more collective gives less thrust, and an attitude loop on the
+collective pushes the wrong way (the cargo copter flipped nose up in every propeller build, the
+slow propellers being the ones with the higher collective). A copter SHALL set each propeller's
+thrust by its motor's speed at a fixed blade pitch, on a motor strong enough to hold that speed
+(Large Electric Motor, 10 000). Source: cargo copter flight logs of 2026-12-16 to 2026-12-19
+(`examples/cargo_copter/README.md`, "What the eleventh and twelfth flight logs showed").
 
 #### Scenario: Collective on the ground
 - **WHEN** a controller runs the propellers on the ground with its attitude loop off
-- **THEN** the collective stays well below the hover value, or the copter lifts off uncontrolled
+- **THEN** the thrust stays well below the hover value, or the copter lifts off uncontrolled
+
+#### Scenario: Thrust control
+- **WHEN** a controller must vary a propeller's thrust quickly and in one direction
+- **THEN** it varies the motor's throttle, not the collective, unless the motor is known to hold its speed
 
 ### Requirement: Robotic joints
 Robotic Hinges (`multibody_robotic_hinge_01_a`) and Robotic Pivots (Power)
@@ -158,11 +166,11 @@ ratio), `multibody_compact_pivot_robotic_a` (force 200) or `linear_compact_base`
 - **THEN** it is a Velocity Pivot driven by speed = gain × (target − Current Rotation)
 
 ### Requirement: Unmeasured parts
-Aircraft Propellers (catalog max force 70 000, Collective input 0-1), wings, control surfaces and
+Aircraft Propellers on Large Electric Motors, wings, control surfaces and
 jet engines SHALL be treated as uncalibrated until a flight log fits them; their READMEs list the
 in-game checks.
 
 #### Scenario: New propeller build
 - **WHEN** the propeller cargo copter flies in game
-- **THEN** its log (collectives, tilts, rates) is used to fit `prop_tau` and `prop_delay` and to
-  confirm `prop_thrust_full`
+- **THEN** its log (throttles, tilts, rates) is used to fit `motor_tau`, `fan_delay` and the
+  propeller model (`prop_thrust_k`, `prop_torque_k`)

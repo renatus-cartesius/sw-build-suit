@@ -121,3 +121,48 @@ fn test_longer_than_an_hour_is_refused() {
     assert!(rep.failures[0].message.contains("at most 3600 s"), "{:?}", rep.failures[0].message);
     assert_eq!(rep.seconds, 0.0);
 }
+
+/// Steady thrust (N) of an Aircraft Propeller on the given motor at full throttle and the given
+/// collective, from the propeller's shaft speed and the simulator's thrust law.
+fn prop_thrust(cat: &Catalog, motor: &str, collective: f32) -> f32 {
+    let half = if motor == "motor_large" { 2 } else { 1 };
+    let v = swbl(
+        cat,
+        &format!(
+            r#"vehicle "rig" {{
+            fill block from (-6, 0, -6) to (6, 0, 6)
+            t = button_keypad_small at (6, 1, 6) {{ custom_name = "thr" }}
+            c = button_keypad_small at (5, 1, 6) {{ custom_name = "col" }}
+            m = {motor} at (0, {my}, 0) up -y
+            p = aircraft_propeller at (0, {py}, 0)
+            wire t.output -> m.throttle
+            wire c.output -> p.collective
+        }}"#,
+            my = 1 + half,
+            py = 2 + 2 * half
+        ),
+    );
+    let mut w = world(cat, Some(0.0), None);
+    let i = w.spawn(&v, cat, "rig").unwrap();
+    assert!(w.vehicles[i].set_control("thr", 1.0) && w.vehicles[i].set_control("col", collective));
+    w.run(5.0);
+    let s = w.vehicles[i].signals();
+    let get = |k: &str| s.iter().find(|(n, _)| n.ends_with(k)).map(|(_, v)| *v).unwrap();
+    let (rps, pitch) = (get(".rps"), get(".pitch"));
+    let p = Params::from_catalog(cat);
+    p.prop_thrust_k * (p.prop_base_pitch + pitch) * rps * rps
+}
+
+#[test]
+fn medium_motor_bogs_down_with_the_collective() {
+    // The cargo copter's twelfth game log: on Medium Electric Motors at full throttle a
+    // propeller gave about 12 kN at collective 0.01 and 8 kN at 0.25, so the attitude loop,
+    // which raised the collective to push harder, pushed less and flipped the copter.
+    let Some(cat) = cat() else { return };
+    let (lo, mid, hi) = (prop_thrust(&cat, "motor_medium", 0.01), prop_thrust(&cat, "motor_medium", 0.11), prop_thrust(&cat, "motor_medium", 0.25));
+    assert!((lo - 12000.0).abs() < 1500.0 && (hi - 8000.0).abs() < 1500.0, "{lo} {mid} {hi}");
+    assert!(lo > mid && mid > hi, "{lo} {mid} {hi}");
+    // A Large Electric Motor holds its speed: thrust grows with the collective.
+    let (llo, lhi) = (prop_thrust(&cat, "motor_large", 0.01), prop_thrust(&cat, "motor_large", 0.23));
+    assert!(lhi > 1.8 * llo && lhi > 30000.0, "{llo} {lhi}");
+}

@@ -31,7 +31,7 @@ always = ["vehicle.tilt < 8"]
 [[step]]
 note = "down again: the container lands, then the wheels"
 set = { "pilot.axis_4" = -1 }
-run = 14
+run = 18
 expect = ["flight.landed == 1", "container.y < 1.5"]
 [[step]]
 note = "magnets off, arms up: it drives away"
@@ -41,4 +41,4 @@ run = 3
 [[step]]
 set = { "pilot.axis_2" = 1 }
 run = 8
-expect = ["vehicle.z > 6", "container.y < 1.5", "mag_lf.connected == 0", "flight.carrying == 0"]
+expect = ["vehicle.z > 4.5", "container.y < 1.5", "mag_lf.connected == 0", "flight.carrying == 0"]

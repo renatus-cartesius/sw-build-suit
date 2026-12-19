@@ -74,6 +74,10 @@ struct PartSim {
     prop: bool,
     pitch: f32,
     pdelay: std::collections::VecDeque<f32>,
+    /// Propellers: shaft speed (rps). Electric motors: max torque (max_motor_force).
+    omega: f32,
+    wt: f32,
+    torque: f32,
     /// Wing, control surface or fin: plate area (m^2), centre in part-local physics metres, and
     /// whether an input turns it.
     aero: Option<(f32, Vector, bool)>,
@@ -256,6 +260,9 @@ impl VehicleSim {
                 prop: false,
                 pitch: 0.0,
                 pdelay: Default::default(),
+                omega: 0.0,
+                wt: 0.0,
+                torque: 0.0,
                 aero: None,
             };
             match &beh {
@@ -290,7 +297,7 @@ impl VehicleSim {
                     ps.thrust_full = prm.fan_thrust_full * maxf / 10000.0;
                     if p.nodes.iter().any(|n| n.input && n.label.to_lowercase().starts_with("collective")) {
                         ps.prop = true;
-                        ps.thrust_full = prm.prop_thrust_full;
+                        ps.thrust_full = 0.0;
                     }
                     let d = p.vectors.get("force_dir").copied().unwrap_or([0.0, 1.0, 0.0]);
                     ps.min = 0.0;
@@ -298,7 +305,10 @@ impl VehicleSim {
                     ps.max = 0.0;
                     let _ = d;
                 }
-                Behaviour::Motor => ps.max = p.param("max_motor_speed").map(|x| x as f32).unwrap_or(prm.motor_max_rps),
+                Behaviour::Motor => {
+                    ps.max = p.param("max_motor_speed").map(|x| x as f32).unwrap_or(prm.motor_max_rps);
+                    ps.torque = p.param("max_motor_force").map(|x| x as f32).unwrap_or(2000.0);
+                }
                 _ => {}
             }
             part_of.insert(r, parts.len());
@@ -775,6 +785,7 @@ impl VehicleSim {
                 m.insert(format!("{}.spool", ps.name), ps.value);
                 if ps.prop {
                     m.insert(format!("{}.pitch", ps.name), ps.pitch);
+                    m.insert(format!("{}.rps", ps.name), ps.omega);
                 }
             }
             let _ = k;
@@ -819,6 +830,7 @@ impl VehicleSim {
             *net = 0.0;
         }
         let mut new_rps = vec![0.0f32; self.net_rps.len()];
+        let mut net_torque = vec![0.0f32; self.net_rps.len()];
         for pi in 0..self.parts.len() {
             let beh = self.parts[pi].beh.clone();
             let outs = self.outputs(pi, None);
@@ -933,6 +945,7 @@ impl VehicleSim {
                     let rps = throttle * self.parts[pi].max;
                     for &nd in &self.parts[pi].nodes {
                         if let Some(net) = self.power_net[nd] {
+                            net_torque[net] += self.parts[pi].torque;
                             if rps.abs() > new_rps[net].abs() {
                                 new_rps[net] = rps;
                             }
@@ -985,6 +998,7 @@ impl VehicleSim {
                 continue;
             }
             let rps = self.parts[pi].nodes.iter().filter_map(|&nd| self.power_net[nd]).map(|n| self.net_rps[n]).fold(0.0f32, |a, x| if x.abs() > a.abs() { x } else { a });
+            let qmax = self.parts[pi].nodes.iter().filter_map(|&nd| self.power_net[nd]).map(|n| net_torque[n]).fold(0.0f32, f32::max) * prm.motor_torque_scale;
             let mut u = (rps / prm.motor_max_rps).clamp(0.0, 1.0);
             let lag = (prm.fan_delay / DT).round() as usize;
             if lag > 0 {
@@ -995,7 +1009,7 @@ impl VehicleSim {
             let target = u.powf(prm.fan_exponent);
             if self.parts[pi].prop {
                 // The blade pitch follows the collective after `prop_delay`, with lag `prop_tau`.
-                let mut c = self.input_named(pi, "collective").as_num().clamp(0.0, 1.0);
+                let mut c = self.input_named(pi, "collective").as_num().clamp(-1.0, 1.0);
                 let lag = (prm.prop_delay / DT).round() as usize;
                 let ps = &mut self.parts[pi];
                 if lag > 0 {
@@ -1003,6 +1017,16 @@ impl VehicleSim {
                     c = if ps.pdelay.len() > lag { ps.pdelay.pop_front().unwrap_or(c) } else { 0.0 };
                 }
                 ps.pitch += (c - ps.pitch) * (DT / prm.prop_tau.max(DT));
+                // The motor drives the shaft towards its delayed target speed within its torque
+                // limit; the blades' drag torque grows with their angle and the speed squared.
+                let a = prm.prop_base_pitch + ps.pitch;
+                ps.wt += (u * prm.motor_max_rps - ps.wt) * (DT / prm.motor_tau.max(DT));
+                let j = prm.prop_inertia.max(1.0);
+                let drive = (prm.motor_speed_gain * qmax * (ps.wt - ps.omega)).clamp(-qmax, qmax);
+                let drag = prm.prop_torque_k * (prm.prop_drag + a * a) * ps.omega * ps.omega;
+                ps.omega = (ps.omega + (drive - drag) / j * DT).max(0.0);
+                ps.value = ps.omega / prm.motor_max_rps;
+                continue;
             }
             let ps = &mut self.parts[pi];
             let s2 = ps.value * ps.value;
@@ -1057,8 +1081,11 @@ impl VehicleSim {
                 continue;
             }
             // Propellers: thrust grows with the blade pitch the collective has reached.
-            let pitch = if ps.prop { ps.pitch } else { 1.0 };
-            let thrust = ps.thrust_full * ps.value * ps.value * pitch;
+            let thrust = if ps.prop {
+                prm.prop_thrust_k * (prm.prop_base_pitch + ps.pitch) * ps.omega * ps.omega
+            } else {
+                ps.thrust_full * ps.value * ps.value
+            };
             if thrust <= 0.0 {
                 continue;
             }

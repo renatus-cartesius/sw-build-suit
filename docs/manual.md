@@ -181,10 +181,14 @@ bodies and links (`crates/swbl/tests/roundtrip.rs`).
   numbers (`Params.drive`), not yet calibrated against the game.
 - Fans and propellers: force emitters whose spool follows the shaft speed of the motor driving
   them (`fan_tau_up/down`, `fan_delay`; thrust = full × spool²). Ducted fans scale
-  `fan_thrust_full` by their `force_emitter_max_force`; parts with a Collective input (Aircraft
-  Propeller) use `prop_thrust_full` × spool² × blade pitch, the pitch following the collective
-  with `prop_delay` and `prop_tau`. Uncalibrated: the fans were fitted to flight logs, the
-  propellers not yet.
+  `fan_thrust_full` by their `force_emitter_max_force`. Parts with a Collective input (Aircraft
+  Propeller) have a shaft speed w of their own: the motor drives it towards its throttle ×
+  max speed (dead time `fan_delay`, lag `motor_tau`) with a torque limited to its
+  `max_motor_force` × `motor_torque_scale`, the blades' drag `prop_torque_k` × (`prop_drag` +
+  a²) × w² holds it back, thrust = `prop_thrust_k` × a × w², a = `prop_base_pitch` + the blade
+  pitch (which follows the collective with `prop_delay` and `prop_tau`). So a weak motor bogs
+  down and more collective can give less thrust, as in game (cargo copter, twelfth log). Signal
+  `<part>.rps`.
 - Physics sensor: position (ch1–3), the game's Euler angles (ch4 a tilt about the world x axis,
   ch5 heading left-positive, ch6 a roll about the sensor's forward axis), body velocities
   (ch7–9), body angular rates in turns/s (ch10–12; ch11 right-positive), speed, angular speed,

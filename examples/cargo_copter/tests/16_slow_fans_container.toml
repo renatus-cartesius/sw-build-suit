@@ -1,6 +1,6 @@
-name = "Calm with a three times slower blade pitch and a container"
-description = "Robustness: the game's blade-pitch response, inertia and wind are not calibrated; the controller must stay calm when they differ."
-sim = { prop_tau = 0.6 }
+name = "Calm with motors 2.4 times slower than modelled and a container"
+description = "Robustness: the game's motor response, inertia and wind are not calibrated; the controller must stay calm when they differ."
+sim = { motor_tau = 1.2 }
 
 [[object]]
 name = "container"

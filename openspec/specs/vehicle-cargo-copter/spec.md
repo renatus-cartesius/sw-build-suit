@@ -38,11 +38,14 @@ hold the target at 0 when landed. Robotic Pivots (Power) SHALL NOT be used: with
 they hang limp (eighth flight log: the rear propellers stalled, the copter flipped nose up). The mixer SHALL make "Vector
 share" of the forward tilt target by a common propeller tilt and turn the copter by opposite
 tilts left and right ("Yaw vector"), within "Max vector"; pitch and roll moments come from
-differential collective.
+differential motor speed.
 
-The loops SHALL work in thrust units (1 ≈ 24 kN per propeller) and the mixer SHALL map them to
-collectives by "Collective scale" (0.35: the game's propellers give about 70 kN at full
-collective), so one number calibrates the copter.
+### Requirement: Thrust by motor speed
+Each propeller SHALL run on its own Large Electric Motor at a fixed blade pitch ("Blade pitch"
+0.23), its thrust set by that motor's throttle. The loops SHALL work in thrust units (1 ≈ 24 kN
+per propeller) and the mixer SHALL map them to throttles by √("Throttle scale" × command), so one
+number calibrates the copter. Medium motors and collective control SHALL NOT be used: they
+bogged down and more collective gave less thrust (twelfth flight log).
 
 #### Scenario: Forward flight
 - **WHEN** W is held in flight
@@ -89,7 +92,7 @@ Its blade-pitch dead-time margin in the simulator is about 0.2 s; a lighter fram
 
 ### Requirement: Telemetry logger
 The logger chip SHALL send, every 0.1 s, the raw sensor channels (including 15-17), the flight
-chip's commands, the four collectives, the left/right propeller tilts, the battery charge and the
+chip's commands, the four motor throttles, the left/right propeller tilts, the battery charge and the
 sensor's validity to `localhost:8765/log_cargo`.
 
 #### Scenario: Calibrating the propellers

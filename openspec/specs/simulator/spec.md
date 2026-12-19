@@ -28,13 +28,23 @@ the compass in turns (ch15-17). `sensor_glitch_*` injects dropouts (height 0, an
 Force emitters SHALL spool towards the shaft speed of the motor driving them (`fan_delay` dead
 time, `fan_tau_up/down`, `fan_exponent`), thrust = full × spool². Ducted fans use
 `fan_thrust_full × force_emitter_max_force / 10000`. Parts with a Collective input (Aircraft
-Propeller) use `prop_thrust_full × spool² × pitch`, the blade pitch following the collective
-(clamped 0-1) after `prop_delay` with time constant `prop_tau`. Signals: `<part>.spool`, and
-`<part>.pitch` for propellers. Reaction and drag torque are not modelled.
+Propeller) SHALL integrate their shaft speed w: the motor drives it towards throttle × max speed
+(after `fan_delay`, lag `motor_tau`, gain `motor_speed_gain`) with a torque limited to the motor's
+`max_motor_force` × `motor_torque_scale`, against the blades' drag `prop_torque_k × (prop_drag +
+a²) × w²`; thrust = `prop_thrust_k × a × w²`, a = `prop_base_pitch` + the blade pitch, which follows
+the collective (clamped −1..1) after `prop_delay` with time constant `prop_tau`. Fitted to the
+cargo copter's twelfth game log (Medium motor: about 12 kN at collective 0.01, 8 kN at 0.25).
+Signals: `<part>.spool`, and `<part>.pitch` and `<part>.rps` for propellers. Reaction torque on the
+frame is not modelled.
 
-#### Scenario: Collective sets thrust
-- **WHEN** the motor runs at full speed and the collective steps from 0.2 to 0.4
-- **THEN** thrust doubles after the dead time with a 0.2 s lag (defaults 70 kN, 0.1 s, 0.2 s)
+#### Scenario: Weak motor bogs down
+- **WHEN** an Aircraft Propeller on a Medium Electric Motor runs at full throttle
+- **THEN** its thrust falls as the collective rises from 0.01 to 0.25, and on a Large one it rises
+  (test `medium_motor_bogs_down_with_the_collective`)
+
+#### Scenario: Collective sets thrust on a strong motor
+- **WHEN** a Large Electric Motor runs at full speed and the collective steps from 0.01 to 0.23
+- **THEN** the shaft holds its speed and the thrust roughly doubles after the dead time and lag
 
 ### Requirement: Wheels
 Advanced wheels SHALL be raycast suspensions with tyre friction, brakes and steering. Suspension

@@ -1,6 +1,6 @@
-name = "The same with a container and a dead time of 0.25 s"
-description = "The propellers' collective has not been measured in game yet; this keeps margin for 2.5 times the modelled 0.1 s dead time with a container."
-sim = { prop_delay = 0.25 }
+name = "The same with a container and a dead time of 0.45 s"
+description = "With a container (heavier, slower) the dead-time margin is larger: 2.25 times the modelled 0.2 s."
+sim = { fan_delay = 0.45 }
 
 [[object]]
 name = "container"

@@ -30,7 +30,7 @@ microcontroller "Flight" (6 x 6) {
 
     // Tunable in game: lift (thrust units, see the mixer) that holds the empty copter; vertical,
     // horizontal and turn speeds; tilt limit (rad); loop gains; independent heading/rate signs.
-    property number "Hover lift" = 0.28
+    property number "Hover lift" = 0.42
     property number "Climb speed" = 4
     property number "Max speed" = 15
     property number "Side speed" = 5
@@ -38,11 +38,11 @@ microcontroller "Flight" (6 x 6) {
     property number "Accel" = 1.5
     property number "Max tilt" = 0.26
     property number "Stop lead" = 1.5
-    property number "Height gain" = 0.3
-    property number "Lift P" = 0.03
-    property number "Lift D" = 0.01
+    property number "Height gain" = 0.2
+    property number "Lift P" = 0.05
+    property number "Lift D" = 0.04
     property number "Lift I" = 0.002
-    property number "Cargo lift" = 0.12
+    property number "Cargo lift" = 0.14
     property number "Speed gain" = 0.015
     property number "Drag tilt" = 0.001
     property number "Speed I" = 0.003

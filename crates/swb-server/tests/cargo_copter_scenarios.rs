@@ -1,5 +1,5 @@
 //! The cargo copter example's scenario tests (examples/cargo_copter/tests/*.toml) pass in the
-//! simulator: diesel generator, four vectored aircraft propellers on electric motors with the
+//! simulator: diesel generator, four vectored aircraft propellers on Large Electric Motors with the
 //! chips' own stabilisation (no gyro), folding wheel legs with wheel motors, Mag-Alls and a carried container.
 use std::path::Path;
 use swb_catalog::Catalog;
@@ -18,7 +18,7 @@ fn cargo_copter_scenarios_pass() {
     let count = |p: &str| v.components().filter(|(_, c)| c.part == p).count();
     // Stabilised by the chip, not by a gyro.
     assert!(v.components().all(|(_, c)| !c.part.contains("gyro")), "gyro part in the copter");
-    assert_eq!((count("aircraft_propeller"), count("motor_medium")), (4, 4));
+    assert_eq!((count("aircraft_propeller"), count("motor_large")), (4, 4));
     // Every joint is an electric Velocity Pivot (4 vector servos, 4 magnet arms): the Robotic
     // Pivots (Power) and Hinges of the first build need an RPS shaft and hung limp in game.
     assert_eq!(count("multibody_velocity_pivot_a"), 8);
@@ -46,7 +46,7 @@ fn cargo_copter_scenarios_pass() {
     assert!(groups.iter().any(|g| g.contains(&"modular_engine_clutch".to_string()) && g.contains(&"generator_large".to_string())));
     // Every propeller shares a power network with exactly one electric motor, and nothing else:
     // the diesel engine only drives the generator, never the propellers.
-    assert_eq!(groups.iter().filter(|g| g.len() == 2 && g.contains(&"aircraft_propeller".to_string()) && g.contains(&"motor_medium".to_string())).count(), 4);
+    assert_eq!(groups.iter().filter(|g| g.len() == 2 && g.contains(&"aircraft_propeller".to_string()) && g.contains(&"motor_large".to_string())).count(), 4);
     // Ground drive: every wheel has its own electric motor.
     assert_eq!(groups.iter().filter(|g| g.len() == 2 && g.contains(&"wheel_advanced_5_sus".to_string()) && g.contains(&"motor_small".to_string())).count(), 4);
     assert!(groups.iter().all(|g| !(g.contains(&"aircraft_propeller".to_string()) && g.iter().any(|p| p.starts_with("modular_engine")))), "an engine drives a propeller");

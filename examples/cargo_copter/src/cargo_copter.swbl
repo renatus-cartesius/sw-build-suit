@@ -3,10 +3,11 @@
 //
 // Layout: front is +z, up is +y, +x is the pilot's right; 1 voxel = 0.25 m.
 //
-// Lift: four Aircraft Propellers at the corners (x = +-16, z = +-13), each on its own Medium
-// Electric Motor (RPS node touching the propeller's) that runs at a fixed throttle; thrust is
-// set by each propeller's collective. Thrust vectoring: every motor and propeller sit on a
-// Robotic Pivot whose axis runs along x, so the propeller tilts fore and aft: a common tilt
+// Lift: four Aircraft Propellers at the corners (x = +-17, z = +-13), each on its own Large
+// Electric Motor (RPS node touching the propeller's); the blades hold one pitch and each
+// propeller's thrust is set by its motor's throttle (Medium motors bogged down: more collective
+// gave less thrust). Thrust vectoring: every motor and propeller sit on an electric Velocity
+// Pivot whose axis runs along x, so the propeller tilts fore and aft: a common tilt
 // pushes the copter forward without pitching the frame, opposite tilts on the left and right
 // turn it (no yaw fans). Power: the jeep's modular 1x1 diesel engine (from `preset_engines`)
 // only turns a Large Generator through the engine clutch and charges a large battery, which
@@ -15,7 +16,7 @@
 //
 // No gyro: the flight chip stabilises the copter itself from a physics sensor (angles, position,
 // body speeds): PID loops on tilt, vertical speed, height, speed and heading; the mixer chip
-// turns its commands into collectives and servo angles.
+// turns its commands into motor throttles and servo angles.
 //
 // Cargo: two skids, 5 m apart, straddle a container (2.75 m wide); land over it and four Mag-Alls
 // under the deck sit on its roof, 2.75 m above the skids. Landing gear: four wheels on Robotic
@@ -89,7 +90,7 @@ vehicle "Cargo Copter" {
 
     // ------------------------------------------------------------------ propellers
     // Each corner: a mount on the deck, an electric Velocity Pivot (gear ratio 4) facing outwards (axis along
-    // x; the mixer closes the angle loop on its Current Rotation), and on the pivot a Medium
+    // x; the mixer closes the angle loop on its Current Rotation), and on the pivot a Large
     // Electric Motor (up -y: its RPS node on top) under an Aircraft Propeller. Not a Robotic Pivot
     // (Power): those take their force from an RPS shaft and hang limp without one.
     // The thrust line passes through the pivot axis, so vectoring makes no pitch moment.
@@ -97,29 +98,29 @@ vehicle "Cargo Copter" {
     fill block from (-12, 15, 12) to (-12, 17, 14)
     vec_lf = multibody_velocity_pivot_a at (-13, 16, 13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LF" }
     on vec_lf {
-        m_lf = motor_medium at (-16, 16, 13) up -y paint #555555
-        prop_lf = aircraft_propeller at (-16, 18, 13) paint #454545
+        m_lf = motor_large at (-17, 17, 13) up -y paint #555555
+        prop_lf = aircraft_propeller at (-17, 20, 13) paint #454545
     }
     fill block from (11, 14, 12) to (12, 14, 14)
     fill block from (12, 15, 12) to (12, 17, 14)
     vec_rf = multibody_velocity_pivot_a at (13, 16, 13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RF" }
     on vec_rf {
-        m_rf = motor_medium at (16, 16, 13) up -y paint #555555
-        prop_rf = aircraft_propeller at (16, 18, 13) paint #454545
+        m_rf = motor_large at (17, 17, 13) up -y paint #555555
+        prop_rf = aircraft_propeller at (17, 20, 13) paint #454545
     }
     fill block from (-11, 14, -14) to (-12, 14, -12)
     fill block from (-12, 15, -14) to (-12, 17, -12)
     vec_lr = multibody_velocity_pivot_a at (-13, 16, -13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LR" }
     on vec_lr {
-        m_lr = motor_medium at (-16, 16, -13) up -y paint #555555
-        prop_lr = aircraft_propeller at (-16, 18, -13) paint #454545
+        m_lr = motor_large at (-17, 17, -13) up -y paint #555555
+        prop_lr = aircraft_propeller at (-17, 20, -13) paint #454545
     }
     fill block from (11, 14, -14) to (12, 14, -12)
     fill block from (12, 15, -14) to (12, 17, -12)
     vec_rr = multibody_velocity_pivot_a at (13, 16, -13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RR" }
     on vec_rr {
-        m_rr = motor_medium at (16, 16, -13) up -y paint #555555
-        prop_rr = aircraft_propeller at (16, 18, -13) paint #454545
+        m_rr = motor_large at (17, 17, -13) up -y paint #555555
+        prop_rr = aircraft_propeller at (17, 20, -13) paint #454545
     }
 
     // ------------------------------------------------------------------ wheels
@@ -308,10 +309,10 @@ vehicle "Cargo Copter" {
     wire fly.tilt_a -> log.pitch
     wire fly.tilt_b -> log.roll
     wire fly.yaw    -> log.yaw
-    wire mix.c_lf   -> log.c_lf
-    wire mix.c_rf   -> log.c_rf
-    wire mix.c_lr   -> log.c_lr
-    wire mix.c_rr   -> log.c_rr
+    wire mix.t_lf   -> log.c_lf
+    wire mix.t_rf   -> log.c_rf
+    wire mix.t_lr   -> log.c_lr
+    wire mix.t_rr   -> log.c_rr
     wire mix.vec_l  -> log.vec_l
     wire mix.vec_r  -> log.vec_r
     wire bat.charge -> log.charge
@@ -327,10 +328,10 @@ vehicle "Cargo Copter" {
     wire fly.tilt_b -> mix.tilt_b
     wire fly.yaw    -> mix.yaw
     wire fly.landed -> mix.landed
-    wire mix.c_lf -> prop_lf.collective
-    wire mix.c_rf -> prop_rf.collective
-    wire mix.c_lr -> prop_lr.collective
-    wire mix.c_rr -> prop_rr.collective
+    wire mix.pitch -> prop_lf.collective
+    wire mix.pitch -> prop_rf.collective
+    wire mix.pitch -> prop_lr.collective
+    wire mix.pitch -> prop_rr.collective
     wire mix.v_lf -> vec_lf.rotational_speed
     wire vec_lf.current_rotation -> mix.r_lf
     wire mix.v_rf -> vec_rf.rotational_speed
@@ -339,10 +340,10 @@ vehicle "Cargo Copter" {
     wire vec_lr.current_rotation -> mix.r_lr
     wire mix.v_rr -> vec_rr.rotational_speed
     wire vec_rr.current_rotation -> mix.r_rr
-    wire mix.motor -> m_lf.throttle
-    wire mix.motor -> m_rf.throttle
-    wire mix.motor -> m_lr.throttle
-    wire mix.motor -> m_rr.throttle
+    wire mix.t_lf -> m_lf.throttle
+    wire mix.t_rf -> m_rf.throttle
+    wire mix.t_lr -> m_lr.throttle
+    wire mix.t_rr -> m_rr.throttle
     wire seat.hotkey_3 -> gear.key
     wire fly.landed    -> gear.landed
     wire seat.axis_2   -> gear.ws

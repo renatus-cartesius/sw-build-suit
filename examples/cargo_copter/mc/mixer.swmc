@@ -1,6 +1,6 @@
 // Propeller mixer and fast tilt loop: the flight chip's lift, tilt targets and yaw command, the
-// sensor chip's tilt and rates and the vector pivots' angles in; four propeller collectives,
-// four thrust-vector servo targets and the propeller motors' throttle out. The logic (PD on
+// sensor chip's tilt and rates and the vector pivots' angles in; the four propeller motors'
+// throttles (thrust), the propellers' common blade pitch and four thrust-vector servo speeds out. The logic (PD on
 // tilt, lead filter, mix, vectoring) is in lua/mixer.lua.
 
 microcontroller "Mixer" (6 x 5) {
@@ -18,22 +18,22 @@ microcontroller "Mixer" (6 x 5) {
     in number r_lr      at (5, 1)
     in number r_rr      at (0, 2)
 
-    out number c_lf  at (0, 4)
-    out number c_rf  at (1, 4)
-    out number c_lr  at (2, 4)
-    out number c_rr  at (3, 4)
+    out number t_lf  at (0, 4)
+    out number t_rf  at (1, 4)
+    out number t_lr  at (2, 4)
+    out number t_rr  at (3, 4)
     out number v_lf  at (4, 4)
     out number v_rf  at (5, 4)
     out number v_lr  at (0, 3)
     out number v_rr  at (1, 3)
-    out number motor at (2, 3)
+    out number pitch at (2, 3)
     out number vec_l at (3, 3)
     out number vec_r at (4, 3)
 
-    // Tunable in game: tilt loop gains (collective per rad of tilt error, per rad/s of tilt rate,
-    // per rad s of accumulated error).
-    property number "Tilt P" = 0.1
-    property number "Tilt D" = 0.2
+    // Tunable in game: tilt loop gains (thrust units per rad of tilt error, per rad/s of tilt
+    // rate, per rad s of accumulated error).
+    property number "Tilt P" = 0.12
+    property number "Tilt D" = 0.3
     // How far ahead of the blade-pitch lag the roll and pitch commands are pushed (s; 0 = off),
     // and the lead filter's time constant (s).
     property number "Tilt I" = 0.05
@@ -51,12 +51,13 @@ microcontroller "Mixer" (6 x 5) {
     property number "Vector trim" = 0
     // Vector pivots' angle loop: pivot speed per turn of angle error.
     property number "Vector gain" = 10
-    // Propeller motor throttle while flying (thrust is set by the collectives).
-    property number "Motor throttle" = 1
-    // Collective per unit of the loops' thrust command (1 = about 24 kN per propeller): the
-    // game's propellers give about 70 kN at full collective, so 0.35. If it hovers with "lift"
-    // well away from "Hover lift", scale this by hover lift / lift.
-    property number "Collective scale" = 0.35
+    // The propellers' fixed blade pitch (collective) while flying: thrust is set by each motor's
+    // speed. Large Electric Motors hold their speed at this pitch (the Medium ones bogged down).
+    property number "Blade pitch" = 0.23
+    // Throttle^2 per unit of thrust command (1 = 24 kN per propeller): thrust grows with the
+    // motor speed squared, about 33 kN at full throttle and pitch 0.23 in the simulator. If it
+    // hovers with "lift" well away from "Hover lift", scale this by hover lift / lift.
+    property number "Throttle scale" = 0.73
 
     script = lua file "../lua/mixer.lua" {
         input lift -> 1   input tilt_a -> 2   input tilt_b -> 3   input yaw -> 4
@@ -65,15 +66,15 @@ microcontroller "Mixer" (6 x 5) {
         input landed -> 1
     }
 
-    c_lf = script.out[1]
-    c_rf = script.out[2]
-    c_lr = script.out[3]
-    c_rr = script.out[4]
+    t_lf = script.out[1]
+    t_rf = script.out[2]
+    t_lr = script.out[3]
+    t_rr = script.out[4]
     v_lf = script.out[5]
     v_rf = script.out[6]
     v_lr = script.out[7]
     v_rr = script.out[8]
-    motor = script.out[9]
+    pitch = script.out[9]
     vec_l = script.out[10]
     vec_r = script.out[11]
 }

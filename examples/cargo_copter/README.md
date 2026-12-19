@@ -2,7 +2,8 @@
 
 A diesel-electric heavy-lift multicopter that carries one of the game's shipping containers
 (`preset_vehicles_advanced/container.xml`: 11 x 11 x 29 voxels, 2.75 x 2.75 x 7.25 m, 1392 kg)
-under its belly. Four Aircraft Propellers on electric motors lift it; each sits on an electric
+under its belly. Four Aircraft Propellers on Large Electric Motors lift it, each motor's speed
+setting its thrust; each sits on an electric
 servo (Velocity Pivot, the angle loop closed by the mixer chip) that tilts it fore and aft, so the copter pushes forward and turns by **thrust
 vectoring**. The diesel engine is only a generator: it charges the battery the motors run
 from, so the range is set by the fuel tanks, and nothing mechanical links it to the propellers.
@@ -10,21 +11,22 @@ On the ground it is a car: four fixed wheels, each driven by its own electric mo
 steering, the propellers off. It drives astride a container, and key 3 lowers four magnets on
 swinging arms onto the container's roof. **No gyro**: three chips
 stabilise it from a physics sensor. It builds without warnings, and 28 scenario tests pass in the
-simulator (`swb test`); nine of them fly with gusty wind, a slower blade pitch, more dead time or
+simulator (`swb test`); nine of them fly with gusty wind, slower motors, more dead time or
 more inertia than the model, because the game's numbers differ.
 
 The propellers replaced eight Large Ducted Fans (the build the flight-log sections below were
 measured on) for more thrust and a faster response: the fans took about a second to change
-thrust through their motors' spin-up, a propeller's collective much less. **The propellers'
-thrust is fitted to one game log only (the other session's propeller build hovered at a
-collective of about 0.08), their response is not measured** (see "Check in game").
+thrust through their motors' spin-up. The propeller builds steered by the collective until the
+twelfth flight log showed that on Medium motors more collective gave less thrust (below); the
+thrust is now set by each motor's speed. **The propeller and motor model is fitted to that one
+log, and the Large motors' response is not measured** (see "Check in game").
 
 | file | |
 | --- | --- |
 | `src/cargo_copter.swbl` | vehicle: frame, skids, propellers on vector servos, wheels, magnet arms, engine and generator, fuel, magnets, wiring |
 | `mc/sensor.swmc`, `lua/sensor.lua` | sensor chip (6 x 4): the physics sensor with its dropouts filtered out → tilt, rates, height, vertical and body speeds |
 | `mc/flight.swmc`, `lua/flight.lua` | flight chip (6 x 6): the slow loops (height, speed, heading) → lift, tilt targets and the yaw command |
-| `mc/mixer.swmc`, `lua/mixer.lua` | mixer chip (6 x 5): the fast tilt loop (PID + lead filter) and the mix → four collectives, four vector servo speeds (angle loops on their Current Rotation), the motors' throttle |
+| `mc/mixer.swmc`, `lua/mixer.lua` | mixer chip (6 x 5): the fast tilt loop (PID + lead filter) and the mix → four motor throttles, the common blade pitch, four vector servo speeds (angle loops on their Current Rotation) |
 | `mc/gear.swmc`, `lua/gear.lua` | gear chip (5 x 4): ground drive (wheel motors, steering, brakes) and the magnet arms (key 3; angle loops on their Current Rotation) |
 | `mc/logger.swmc`, `lua/logger.lua` | logger chip (6 x 3): sends telemetry to `swb telemetry` on the game PC (see below) |
 | `mc/generator.swmc`, `lua/generator.lua` | generator chip (4 x 3): starter, speed governor, clutch |
@@ -69,15 +71,17 @@ switch the magnets off.
 
 ## Layout
 
-Front is +z, +x is the pilot's right; 1 voxel = 0.25 m. Mass about 2.9 t empty (without fuel),
-4.3 t with a container.
+Front is +z, +x is the pilot's right; 1 voxel = 0.25 m. Mass about 4.1 t empty (without fuel),
+5.5 t with a container.
 
 - **Frame**: a deck 4.25 m above the skids' soles: a centre plate, side beams and cross beams.
   Two skids 5 m apart on struts leave a 4.5 m gap for a 2.75 m wide container.
-- **Lift**: four Aircraft Propellers (thrust up) at x = ±4 m, z = ±3.25 m. Each sits on its own
-  Medium Electric Motor (placed `up -y`, so its RPS node is on top and touches the propeller's
-  power node). The motors run at a fixed throttle ("Motor throttle"); each propeller's thrust is
-  set by its collective (0-1).
+- **Lift**: four Aircraft Propellers (thrust up) at x = ±4.25 m, z = ±3.25 m. Each sits on its own
+  Large Electric Motor (placed `up -y`, so its RPS node is on top and touches the propeller's
+  power node). All blades hold one pitch ("Blade pitch"); each propeller's thrust is set by its
+  motor's throttle, thrust growing with the motor speed squared. Medium motors bogged down under
+  the propellers' drag (twelfth flight log); a Large one has five times the torque and is
+  300 kg heavier.
 - **Thrust vectoring**: each motor and propeller sit on an electric Velocity Pivot (gear ratio 4)
   facing outwards from a mount on the deck, so the pivot axis runs along x and the propeller tilts fore and aft.
   The thrust line passes through the pivot axis: tilting makes no moment about it. A common tilt
@@ -141,17 +145,18 @@ can read zero when the vehicle is upside down.
   is left-positive but the game's yaw-rate channel is right-positive, so "Yaw sign" and "Yaw rate
   sign" convert them independently.
 
-**Mixer chip** (`lua/mixer.lua`): PID on the tilt error ("Tilt P" 0.1, "Tilt D" 0.2, "Tilt
+**Mixer chip** (`lua/mixer.lua`): PID on the tilt error ("Tilt P" 0.12, "Tilt D" 0.3, "Tilt
 I" 0.05: the integral holds an off-centre load, such as a container hung askew, and the
 propellers' torque), with the P and D part through a lead filter (1 + 0.3 s·s) / (1 + 0.1 s·s)
-("Lead", "Lead filter") against the blade-pitch lag. A share of the forward tilt target ("Vector
+("Lead", "Lead filter") against the motors' lag. A share of the forward tilt target ("Vector
 share" 0.5) is made by tilting the propellers instead of the frame: the frame aims for the rest,
 the propellers tilt by share × target. The yaw command tilts the left propellers forward and the
 right ones back ("Yaw vector" rad per unit, all tilts within "Max vector" 0.4 rad). Each
-collective is lift + pitch × its side along the copter (±1) + roll × its side across (±0.8),
-with a floor of 0.03 so every propeller answers the tilt loop. Thrust is linear in blade pitch,
-so nothing is squared. "Vector sign" flips the servos if they tilt the wrong way in game;
-"Vector trim" (collective per rad of common tilt) can cancel the pitch moment of the tilted
+propeller's thrust command is lift + pitch × its side along the copter (±1) + roll × its side
+across (±0.8), in units of 24 kN, with a floor of 0.02 so every motor answers the tilt loop; its
+motor's throttle is √("Throttle scale" × command), since thrust grows with the motor speed
+squared. The blades hold "Blade pitch" in flight and 0 on the ground. "Vector sign" flips the servos if they tilt the wrong way in game;
+"Vector trim" (thrust units per rad of common tilt) can cancel the pitch moment of the tilted
 push, whose line runs above the centre of mass (0 in the simulator: the integral does it). The
 servo angles become Velocity Pivot speeds: "Vector gain" × (target − Current Rotation, wrapped
 to ±0.5 turn), within ±1; landed, the target is 0.
@@ -166,29 +171,29 @@ Chip properties (the microcontrollers' settings in game):
 
 | property | default | |
 | --- | --- | --- |
-| Hover lift | 0.28 | lift (thrust units: 1 ≈ 24 kN per propeller) that holds the empty copter; the I term adds up to 0.3 |
-| Cargo lift | 0.12 | added while the magnets hold something (a 1392 kg container) |
+| Hover lift | 0.42 | lift (thrust units: 1 ≈ 24 kN per propeller) that holds the empty copter; the I term adds up to 0.3 |
+| Cargo lift | 0.14 | added while the magnets hold something (a 1392 kg container) |
 | Climb speed | 4 | m/s |
 | Max speed / Side speed | 15 / 5 | m/s |
 | Accel | 1.5 | m/s² of the speed set points |
 | Max tilt | 0.26 | rad (15°) |
 | Turn rate | 0.4 | rad/s |
 | Stop lead | 1.5 | s: how far ahead the height hold aims when the arrows are released |
-| Height gain | 0.3 | climb speed (m/s) per metre of height error |
-| Lift P / D / I | 0.03 / 0.01 / 0.002 | climb speed loop (D was 0.03 with the fans; with the faster propellers it made the height oscillate) |
+| Height gain | 0.2 | climb speed (m/s) per metre of height error |
+| Lift P / D / I | 0.05 / 0.04 / 0.002 | climb speed loop (the motors lag more than the blade pitch did) |
 | Speed gain / Speed I | 0.015 / 0.003 | tilt (rad) per m/s of speed error |
 | Drag tilt | 0.001 | tilt (rad) per (m/s)² of speed |
-| Tilt P / Tilt D / Tilt I | 0.1 / 0.2 / 0.05 | (mixer chip) collective per rad of tilt error / per rad/s of tilt rate / per rad·s of accumulated error |
+| Tilt P / Tilt D / Tilt I | 0.12 / 0.3 / 0.05 | (mixer chip) thrust units per rad of tilt error / per rad/s of tilt rate / per rad·s of accumulated error |
 | Heading gain | 0.3 | turn rate (rad/s) per rad of heading error, when the left/right arrows are released |
 | Yaw gain | 0.7 | yaw command per rad/s of turn rate error |
-| Lead / Lead filter | 0.3 / 0.1 | (mixer chip) s: the blade-pitch lag compensation on roll and pitch |
+| Lead / Lead filter | 0.3 / 0.1 | (mixer chip) s: the motor lag compensation on roll and pitch |
 | Vector share | 0.5 | (mixer chip) share of the forward tilt target made by tilting the propellers (0-0.9) |
 | Yaw vector / Max vector | 0.5 / 0.4 | (mixer chip) propeller tilt (rad) per unit of yaw command / limit of every tilt |
 | Vector sign | 1 | (mixer chip) −1 if the propellers tilt backwards for W in game |
 | Vector trim | 0 | (mixer chip) collective per rad of common tilt against its pitch moment |
 | Vector gain | 10 | (mixer chip) vector pivot speed per turn of angle error; lower it if the propellers shake, raise it if they lag |
-| Motor throttle | 1 | (mixer chip) the propeller motors' throttle while flying |
-| Collective scale | 0.35 | (mixer chip) collective per unit of lift: the game's propellers give about 70 kN at full collective. If it settles in a hover with `lift` well away from "Hover lift", multiply this by lift / Hover lift |
+| Blade pitch | 0.23 | (mixer chip) the propellers' collective in flight |
+| Throttle scale | 0.73 | (mixer chip) throttle² per unit of thrust command; if it settles in a hover with `lift` well away from "Hover lift", multiply this by Hover lift / lift |
 | Arm up / Arm gain | 0.25 / 12 | (gear chip) magnet arms' raised angle (turns; flip the sign if they swing inwards) / pivot speed per turn of angle error |
 | Drive throttle / Steer | 1 / 0.5 | (gear chip) wheel motors' throttle at full W (−1 if W drives backwards) / steering at full A/D |
 | Yaw sign | −1 | converts the compass's left-positive heading to the controller's right-positive heading |
@@ -216,12 +221,12 @@ Flight chip outputs echoed for instruments and tests: `vspeed`, `heading` (turns
 | `11_heavy_hover` | with a container: 20 s steady hover, level |
 | `12_long_haul` | with the generator running: carries a container about 500 m at cruise speed at a steady height |
 | `13_gusty_wind`, `14_gusty_wind_container` | gusty 12 m/s cross wind (to 19 m/s) |
-| `15_slow_fans`, `16_slow_fans_container` | the blade pitch answering 2.5× / 3× as slowly as the model (`prop_tau`) |
-| `17_worst_case` | slower blade pitch, 1.5× inertia, gusty wind and a container |
+| `15_slow_fans`, `16_slow_fans_container` | the motors answering 2× / 2.4× as slowly as the model (`motor_tau`) |
+| `17_worst_case` | 1.5× inertia, gusty wind and a container |
 | `18_turn_settles`, `19_turn_settles_slow` | after a turn with the right arrow the heading settles within 0.03 turns and stays; the first build swung ±25° about it forever |
 | `20_sensor_dropout` | the sensor drops out for 12 s every 30 s (height 0, roll and pitch ±π): it hovers on, level |
 | `21_generator_auto` | a battery at 0.3 starts the generator by itself, which then holds its speed |
-| `22_dead_time`, `23_dead_time_container` | the blade-pitch dead time raised to 0.15 s, and 0.25 s with a container: no growing swing |
+| `22_dead_time`, `23_dead_time_container` | the motors' dead time raised to 0.25 s, and 0.45 s with a container: no growing swing |
 | `24_hover_turned` | hover at 75° while the Euler output jumps through its ±π branch: direct tilt stays valid |
 | `25_gear` | the magnet arms rise at spawn (left and right outwards), key 3 lowers them straight down and raises them again |
 | `26_taxi` | on the wheels W drives it forward on the wheel motors with the propellers off, the brakes stop it, W and D turn it right |
@@ -238,8 +243,7 @@ unit of command than the simulator's compound inertia gave. Thrust follows √th
 modelled. The old gains oscillate with a period of 4 s and growing amplitude on those numbers,
 as in game. `swb.toml` holds the fitted values that still apply to the propeller build: the
 motors' spin-up and dead time (`fan_tau_*`, `fan_delay`: the propellers' shaft speed) and
-`inertia_scale`. The propellers' thrust and blade-pitch response (`prop_thrust_full` 70 kN,
-`prop_tau` 0.2 s, `prop_delay` 0.1 s) are the simulator's defaults until a flight log fits them.
+`inertia_scale`. The propeller and motor model is fitted to the twelfth flight log (below).
 
 ## Flight log
 
@@ -259,17 +263,20 @@ the PC only (`telemetry\flight_log_cargo.csv`). `swb serve` on the game PC works
 answers `/log_cargo?d=...` itself.
 
 Take off, hover 20 s and touch the controls a little. The columns are the raw sensor's angles, speeds and rates, the battery charge, whether the conditioned sensor is valid,
-the flight chip's commands, the four collectives, the left and right propeller tilt targets and
+the flight chip's commands, the four motor throttles (`t_lf` … `t_rr`), the left and right propeller tilt targets and
 the four vector pivots' measured angles (`r_lf` … `r_rr`, turns), every 0.1 s: enough to see which axis swings first, at
 what period, and whether the sensor's signs are as assumed. Take the logger chip out (and its
 wires) for a final build.
 
 ## In the simulator
 
-The simulator models the propellers as force emitters: thrust = `prop_thrust_full` × (shaft
-spool)² × blade pitch, the shaft spool following the motor throttle (lag and dead time fitted for
-the fan build's motors), the blade pitch following the collective with `prop_delay` and
-`prop_tau`. It models the vector servos and magnet arms as Bullet hinge motors driven at the
+The simulator models each propeller's shaft speed w as a state: its motor drives it towards
+throttle × 10 rps (after the dead time `fan_delay` and a lag `motor_tau`) with a torque limited
+to the motor's max_motor_force (2000 Medium, 10 000 Large), the blades' drag torque
+`prop_torque_k` × (`prop_drag` + a²) × w² holds it back, and the thrust is `prop_thrust_k` × a ×
+w², a = `prop_base_pitch` + the blade pitch. Fitted to the twelfth flight log: a propeller on a
+Medium motor gives about 12 kN at collective 0.01 and 8 kN at 0.25 (simulator test
+`medium_motor_bogs_down_with_the_collective`); on a Large motor 33 kN at 0.23. It models the vector servos and magnet arms as Bullet hinge motors driven at the
 Velocity Pivots' speed with their rated force, the wheels and their motors, the rigid frame with Bullet's compound inertia scaled
 to match, air drag, wind, the Mag-Alls, and the engine (starter, governor, clutch). It does not
 model **electricity** (the battery never runs down), fuel use, the motors' power draw, the
@@ -361,17 +368,21 @@ independent signs pass it. This is another game-versus-simulator fix, not a fan-
 - **Magnet arms**: at spawn they must swing up and outwards. If they swing inwards, set "Arm up"
   to −0.25 (gear chip). Key 3 must bring them straight down; over a container the magnets
   should touch its roof (the `mag_*` connected lights).
-- **Hover lift**: take off gently from the skids. If it leaps up or is slow to lift, set
-  "Collective scale" (mixer chip) to 0.35 × the `lift` it settles at / "Hover lift".
+- **Hover lift**: take off gently. If it leaps up or is slow to lift, set "Throttle scale" (mixer
+  chip) to 0.73 × "Hover lift" / the `lift` it settles at. The four propellers must spin at the
+  same speed in a level hover; if the front or rear ones spin visibly faster and it pitches, say so.
+- **Electricity**: four Large motors draw far more than the Medium ones; watch `charge` in the
+  log with the generator on. If it falls in a hover, the generator cannot keep up.
 - **Vectoring sign**: in a hover press W: the propellers must tilt forward and it must fly
   forward. If it pitches up and goes backwards, set "Vector sign" to −1 (mixer chip).
-- **Stability**: hover at 10–20 m. If it swings, lower "Tilt P" (0.1 → 0.07) first, then "Tilt
-  D" (0.2 → 0.15). Fly the logger (`swb telemetry`) so the real blade-pitch response can be
+- **Stability**: hover at 10–20 m. If it swings, lower "Tilt P" (0.12 → 0.09) first, then "Lead"
+  (0.3 → 0.15). Fly the logger (`swb telemetry`) so the real blade-pitch response can be
   fitted and the simulator calibrated.
 - **Yaw**: if it turns by itself when hovering, the propellers' torque exceeds the yaw loop:
   raise "Yaw vector" (0.5 → 0.8). If it turns the wrong way for the left/right arrows, check "Yaw sign".
-- **Motors**: if the propellers' RPS sags at high collective, the Medium Electric Motors are too
-  weak for them: fit Large ones (each 300 kg heavier) or lower the collectives' range.
+- **Blade pitch**: 0.23 is the simulator's choice (Large motors hold their speed there). If a
+  propeller visibly slows at full throttle, lower it (0.15) and raise "Throttle scale" by the
+  same factor.
 - **Power**: hover with a container and watch the battery charge with the generator running.
   If it falls, the generator cannot keep up: raise "Generator RPS", or fit a bigger engine
   (`preset_engines`' 3x3).
@@ -436,3 +447,24 @@ chip got the same change.
 Why the rear propellers looked still: the mixer had cut their collectives to the 0.01 floor while
 the nose rose. Why the front ones turned before the up arrow is not in the log (the propellers'
 speed is not logged): the motors' throttle and every collective were 0 until then.
+
+## What the eleventh and twelfth flight logs showed
+
+Both builds, with the propellers on their vector pivots and then (briefly) fixed to the frame,
+flipped nose up on takeoff, and in both the front propellers spun faster than the rear ones. The
+twelfth log made it plain: the mixer cut the front collectives to the 0.01 floor and raised the
+rear ones to 0.2-0.3, and the nose rose faster and faster. Fitting the accelerations (mass 2982 kg,
+arm 3.25 m) gives about 12 kN per propeller at collective 0.01, 10.5 kN at 0.11 and 8 kN at 0.25:
+on a Medium Electric Motor more collective gave *less* thrust. The motor (2000 torque) cannot hold
+its speed against the blades' drag; the propeller slows, which is why the rear ones, at the
+higher collective, turned slowly. Every correction the tilt loop made pushed the wrong way, so
+the joints were not the cause and the build went back to its vector pivots.
+
+The simulator could not show it: it set the shaft speed from the throttle alone, whatever the
+load, and the thrust grew with the collective. It now integrates the shaft speed against the
+motor's torque limit and the blades' drag (see "In the simulator"), fitted to this log; with the
+old controller the copter there climbs away and tips over. The copter now runs Large Electric
+Motors (five times the torque) at a fixed blade pitch and sets each propeller's thrust by its
+motor's throttle, a monotonic control whatever the blades do. The tilt and height loops were
+retuned for the motors' lag. Why the front propellers turned right after spawn, with every
+throttle and collective at 0, is still not known.

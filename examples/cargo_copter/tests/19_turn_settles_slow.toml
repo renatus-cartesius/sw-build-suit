@@ -1,6 +1,6 @@
-name = "After a turn the heading settles, with the blade pitch 2.5 times slower than modelled"
-description = "Robustness: the game's blade-pitch response is not calibrated."
-sim = { prop_tau = 0.5 }
+name = "After a turn the heading settles, with the motors twice as slow as modelled"
+description = "Robustness: the game's motor response is not calibrated."
+sim = { motor_tau = 1.0 }
 
 [[step]]
 note = "climb"

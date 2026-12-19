@@ -40,12 +40,27 @@ pub struct Params {
     /// Dead time (s) between a motor command and the fan starting to respond (chips, motor).
     pub fan_delay: f32,
     pub fan_exponent: f32,
-    /// Aircraft propellers (force emitters with a Collective input): thrust at full shaft speed
-    /// and collective 1, N (thrust = full x spool^2 x collective), the collective's response
-    /// time constant (s) and its dead time (s). 70 kN is the part's force_emitter_max_force and
-    /// matches a game log: a 2.9 t copter on four of them hovered at collective 0.08-0.1.
-    /// The response times are not measured.
-    pub prop_thrust_full: f32,
+    /// Aircraft propellers (force emitters with a Collective input) on electric motors. The
+    /// shaft speed w (rps) is a state: the motor drives it towards throttle x max speed with
+    /// a torque limited to its max_motor_force x `motor_torque_scale` (the speed loop's time
+    /// below), the propeller's drag torque
+    /// `prop_torque_k` x (`prop_drag` + a^2) x w^2 holds it back, and the thrust is
+    /// `prop_thrust_k` x a x w^2 (N), a = `prop_base_pitch` + the blade pitch, which follows
+    /// the collective with dead time `prop_delay` and lag `prop_tau`. The motor's torque is
+    /// `motor_speed_gain` x its limit per rps of error from its speed target, which follows the
+    /// throttle with lag `motor_tau` (s) after dead time `fan_delay` (a stiff speed servo until
+    /// the torque limit); `prop_inertia` is the shaft's inertia (torque units per
+    /// rps/s), which sets the spin-up time. Fitted to the cargo copter's twelfth game log:
+    /// on Medium Electric Motors at full throttle a propeller gave about 12 kN at collective
+    /// 0.01, 10.5 kN at 0.11 and 8 kN at 0.25, its motor bogging down as the collective rose.
+    pub prop_thrust_k: f32,
+    pub prop_torque_k: f32,
+    pub prop_base_pitch: f32,
+    pub prop_drag: f32,
+    pub prop_inertia: f32,
+    pub motor_torque_scale: f32,
+    pub motor_speed_gain: f32,
+    pub motor_tau: f32,
     pub prop_tau: f32,
     pub prop_delay: f32,
     /// Shaft RPS of an electric motor at throttle 1, when the part gives no `max_motor_speed`.
@@ -105,7 +120,14 @@ impl Default for Params {
             fan_tau_down: 1.0,
             fan_delay: 0.0,
             fan_exponent: 0.5,
-            prop_thrust_full: 70000.0,
+            prop_thrust_k: 823.0,
+            prop_torque_k: 430.0,
+            prop_base_pitch: 0.17,
+            prop_drag: 0.025,
+            prop_inertia: 500.0,
+            motor_torque_scale: 1.0,
+            motor_speed_gain: 4.0,
+            motor_tau: 0.3,
             prop_tau: 0.2,
             prop_delay: 0.1,
             motor_max_rps: 10.0,

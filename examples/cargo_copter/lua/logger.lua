@@ -1,5 +1,5 @@
 -- Cargo Copter flight logger: `swb telemetry` on the game PC writes flight_log_cargo.csv.
-local COLS = 'tick,y,roll,yaw,pitch,vx,vy,vz,wroll,wyaw,wpitch,tilt_z,tilt_x,compass,lift,pitch_cmd,roll_cmd,yaw_cmd,c_lf,c_rf,c_lr,c_rr,vec_l,vec_r,charge,r_lf,r_rf,r_lr,r_rr,valid'
+local COLS = 'tick,y,roll,yaw,pitch,vx,vy,vz,wroll,wyaw,wpitch,tilt_z,tilt_x,compass,lift,pitch_cmd,roll_cmd,yaw_cmd,t_lf,t_rf,t_lr,t_rr,vec_l,vec_r,charge,r_lf,r_rf,r_lr,r_rr,valid'
 local n, busy, wait, first = 0, false, 0, true
 function onTick()
   n = n + 1

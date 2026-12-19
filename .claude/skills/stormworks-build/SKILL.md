@@ -86,6 +86,11 @@ quirks) and the requirements per capability: `openspec/specs/` (start with
   (the decompiler writes it); an explicit identity can turn it inside out (engine blocks) or make
   it vanish (wheels). Copy clusters from a fresh decompile so these marks come along.
 - SWBL `for` loops iterate numbers/tuples, not part names: unroll wires to named parts.
+- **Propellers and motors**: an Aircraft Propeller's thrust is limited by its motor's torque. On
+  a Medium Electric Motor more collective gave *less* thrust (the motor bogs down), and the cargo
+  copter flipped in every build until this was found. Set thrust by each motor's throttle at a
+  fixed blade pitch, on a motor that holds its speed (Large), and check the simulator's
+  `<prop>.rps` stays near throttle x 10 rps.
 - **Arms and heavy loads** (`examples/port_crane`): measure each joint's sign in the simulator
   (drive one joint at a time, watch a Mag-All's `.x/.y/.z`) before writing kinematics. Pivots on
   one axis facing each other need opposite targets. **Robotic Pivot (Power) and Robotic Hinge

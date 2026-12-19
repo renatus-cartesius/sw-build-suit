@@ -1,6 +1,6 @@
-name = "Slow blade pitch, 1.5x inertia, gusty wind and a container"
-description = "Robustness: the game's blade-pitch response, inertia and wind are not calibrated; the controller must stay calm when they differ."
-sim = { prop_tau = 0.4, wind_speed = 12, wind_gust = 0.6, inertia_scale = 1.5 }
+name = "1.5x inertia, gusty wind and a container"
+description = "Robustness: the game's motor response, inertia and wind are not calibrated; the controller must stay calm when they differ."
+sim = { wind_speed = 12, wind_gust = 0.6, inertia_scale = 1.5 }
 
 [[object]]
 name = "container"
