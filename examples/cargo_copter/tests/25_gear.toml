@@ -1,25 +1,17 @@
-name = "Key 3 folds the legs on the ground with the propellers' help, and lets them down again"
-description = """
-The leg hinges cannot swing the wheels under the copter's weight, so on the ground key 3 runs the
-propellers at "Assist lift" for "Assist time": the wheels unload, the legs fold and the copter
-settles on its skids. Key 3 again lifts it back onto the wheels the same way, and the propellers
-stop."""
+name = "The magnet arms rise at spawn, key 3 lowers them straight down and raises them again"
 
 [[step]]
-note = "on the wheels: skids about 0.7 m up, propellers off"
-run = 2
-expect = ["gear.down == 1", "vehicle.y > 0.6", "wheel_lf.contact == 1", "wheel_rr.contact == 1", "mixer.motor == 0"]
+note = "at spawn the arms swing up and out: left and right opposite ways"
+run = 3
+expect = ["gear.lowered == 0", "arm_lf.current_rotation < -0.2", "arm_lr.current_rotation < -0.2", "arm_rf.current_rotation > 0.2", "arm_rr.current_rotation > 0.2", "mag_lf.y > 3.1"]
 [[step]]
-note = "fold: the propellers run while the legs move"
+note = "key 3: straight down"
 press = ["pilot.hotkey_3"]
-run = 2
-expect = ["gear.assist == 1", "mixer.motor > 0", "flight.landed == 1"]
-always = ["vehicle.y < 2"]
+run = 3
+expect = ["gear.lowered == 1", "abs(arm_lf.current_rotation) < 0.02", "abs(arm_rf.current_rotation) < 0.02", "mag_lf.y < 3.0"]
+always = ["vehicle.tilt < 2"]
 [[step]]
-run = 4
-expect = ["gear.down == 0", "gear.assist == 0", "vehicle.y < 0.3", "wheel_lf.contact == 0", "wheel_rr.contact == 0", "leg_lf.current_rotation > 0.2", "leg_rf.current_rotation < -0.2", "vehicle.tilt < 1", "flight.landed == 1"]
-[[step]]
-note = "down again: back on the wheels, propellers off"
+note = "key 3 again: up"
 press = ["pilot.hotkey_3"]
-run = 6
-expect = ["gear.down == 1", "vehicle.y > 0.6", "wheel_lf.contact == 1", "wheel_rf.contact == 1", "vehicle.tilt < 1", "mixer.motor == 0"]
+run = 3
+expect = ["gear.lowered == 0", "arm_lf.current_rotation < -0.2", "arm_rf.current_rotation > 0.2"]

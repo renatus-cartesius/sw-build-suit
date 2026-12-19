@@ -43,15 +43,15 @@ function onTick()
       H = H or y + vy * P("Stop lead", 1.5)
       w = clamp((H - y) * P("Height gain", 0.3), -vc, vc)
     end
-    -- Speeds up at 2 m/s/s, slows at once.
+    -- Speeds up at 2 m/s/s.
     vyt = (math.abs(w) > math.abs(vyt) or w * vyt < 0) and ramp(vyt, w, 2 * DT) or w
     local ev = vyt - vy
     iV = clamp(iV + ev * P("Lift I", 0.002) * DT, -0.1, 0.3)
     f = P("Hover lift", 0.28) + (input.getBool(2) and P("Cargo lift", 0.12) or 0)
     f = f + ev * P("Lift P", 0.03) - acc * P("Lift D", 0.01) + iV
     f = clamp(f / math.max(0.7, math.cos(A) * math.cos(B)), 0.08, 0.8)
-    -- Landed: descent held, not sinking, 2 s.
-    gnd = (ud < -0.1 and vy > -0.2) and gnd + 1 or 0
+    -- Landed: told to sink, not sinking, 2 s.
+    gnd = (ud < -0.1 and vyt < -1 and vy > -0.2) and gnd + 1 or 0
     landed = gnd > 120
 
     -- Speed set points ramp at "Accel". Tilt targets: accel and drag feedforward + PI.

@@ -18,10 +18,14 @@ fn cargo_copter_scenarios_pass() {
     let count = |p: &str| v.components().filter(|(_, c)| c.part == p).count();
     // Stabilised by the chip, not by a gyro.
     assert!(v.components().all(|(_, c)| !c.part.contains("gyro")), "gyro part in the copter");
-    assert_eq!((count("aircraft_propeller"), count("motor_medium"), count("multibody_robotic_pivot_01_a")), (4, 4, 4));
+    assert_eq!((count("aircraft_propeller"), count("motor_medium")), (4, 4));
+    // Every joint is an electric Velocity Pivot (4 vector servos, 4 magnet arms): the Robotic
+    // Pivots (Power) and Hinges of the first build need an RPS shaft and hung limp in game.
+    assert_eq!(count("multibody_velocity_pivot_a"), 8);
+    assert_eq!((count("multibody_robotic_pivot_01_a"), count("multibody_robotic_hinge_01_a")), (0, 0));
     assert_eq!((count("fan_large"), count("fan_small")), (0, 0));
-    // Folding gear: four wheels, each on a robotic hinge.
-    assert_eq!((count("multibody_robotic_hinge_01_a"), count("wheel_advanced_5_sus")), (4, 4));
+    // Fixed wheels, each with its own motor.
+    assert_eq!(count("wheel_advanced_5_sus"), 4);
     assert_eq!(count("motor_small"), 4);
     // Diesel generator: a modular engine whose clutch drives the generator.
     assert_eq!(count("generator_large"), 1);

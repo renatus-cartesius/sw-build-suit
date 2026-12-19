@@ -131,15 +131,19 @@ Source: cargo copter flight logs of 2026-12-16 and 2026-12-19 (`examples/cargo_c
 - **THEN** the collective stays well below the hover value, or the copter lifts off uncontrolled
 
 ### Requirement: Robotic joints
-Robotic Hinges and Robotic Pivots (Power) SHALL be driven by electricity and a Rotation Target
-alone (game presets leave their RPS and fluid nodes unconnected, e.g. `starter_boat`, a seat axis
-wired straight to a pivot in `vehicle_72`). A Robotic Hinge (gear ratio 4) SHALL NOT be expected to
-swing a wheel leg under a 3 t vehicle's weight: in game the cargo copter's legs did not move at all
-on the ground. The units of Rotation Target are not verified (the simulator takes turns).
+Robotic Hinges (`multibody_robotic_hinge_01_a`) and Robotic Pivots (Power)
+(`multibody_robotic_pivot_01_a`) SHALL be treated as shaft-powered: they take their force from an
+RPS input and hang limp on electricity alone. Evidence: the port crane (its README), and the cargo
+copter's propeller build, whose leg hinges never moved and whose vector pivots flopped (the rear
+propellers stalled and the copter flipped nose up; seventh and eighth flight logs). A joint that
+must move or hold under load on electric power alone SHALL be an electric one:
+`multibody_velocity_pivot_a` (Rotational Speed in, Current Rotation out, force 1000 × gear
+ratio), `multibody_compact_pivot_robotic_a` (force 200) or `linear_compact_base` (Slider Speed,
+10 kN), with any angle loop closed in a chip on the Current Rotation, as the port crane does.
 
-#### Scenario: Folding legs on the ground
-- **WHEN** wheel legs must fold under load
-- **THEN** something takes the weight off them first (the cargo copter's propellers)
+#### Scenario: Servo on electric power
+- **WHEN** a part must turn to an angle and hold it with only a battery
+- **THEN** it is a Velocity Pivot driven by speed = gain × (target − Current Rotation)
 
 ### Requirement: Unmeasured parts
 Aircraft Propellers (catalog max force 70 000, Collective input 0-1), wings, control surfaces and

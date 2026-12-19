@@ -1,12 +1,6 @@
 name = "Up arrow takes off; released, it holds its height, level and in place"
 
 [[step]]
-note = "key 3: the propellers take the weight off the legs, which fold; it settles on the skids"
-press = ["pilot.hotkey_3"]
-run = 6
-expect = ["gear.down == 0", "flight.landed == 1"]
-
-[[step]]
 note = "on the ground, propellers off"
 run = 1
 expect = ["flight.landed == 1", "flight.lift == 0", "vehicle.y < 1.2"]

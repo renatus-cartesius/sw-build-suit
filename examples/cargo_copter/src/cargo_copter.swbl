@@ -62,74 +62,85 @@ vehicle "Cargo Copter" {
         fill block from (10, 1, z) to (10, 13, z) paint #333333
     }
 
-    // Magnets under the deck: faces 2.75 m above the skids' soles, inside a container's roof.
-    mag_lf = magall at (-4, 13, 12) up -y paint #555555 { custom_name = "Mag LF" }
-    mag_rf = magall at (4, 13, 12) up -y paint #555555 { custom_name = "Mag RF" }
-    mag_lr = magall at (-4, 13, -12) up -y paint #555555 { custom_name = "Mag LR" }
-    mag_rr = magall at (4, 13, -12) up -y paint #555555 { custom_name = "Mag RR" }
+    // Magnet arms under the deck: an electric Velocity Pivot (axis along z) on the deck, a 0.5 m
+    // arm down to a Mag-All. Built (angle 0) with the arms hanging straight down: the magnets'
+    // faces are then at a container's roof while the copter stands on its wheels. Raised, the
+    // arms swing a quarter turn outwards and the magnets clear the roof by about 1 m.
+    arm_lf = multibody_velocity_pivot_a at (-4, 12, 11) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm LF" }
+    on arm_lf {
+        block at (-4, 11, 12) paint #555555
+        mag_lf = magall at (-4, 10, 12) up -y paint #555555 { custom_name = "Mag LF" }
+    }
+    arm_rf = multibody_velocity_pivot_a at (4, 12, 11) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm RF" }
+    on arm_rf {
+        block at (4, 11, 12) paint #555555
+        mag_rf = magall at (4, 10, 12) up -y paint #555555 { custom_name = "Mag RF" }
+    }
+    arm_lr = multibody_velocity_pivot_a at (-4, 12, -13) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm LR" }
+    on arm_lr {
+        block at (-4, 11, -12) paint #555555
+        mag_lr = magall at (-4, 10, -12) up -y paint #555555 { custom_name = "Mag LR" }
+    }
+    arm_rr = multibody_velocity_pivot_a at (4, 12, -13) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm RR" }
+    on arm_rr {
+        block at (4, 11, -12) paint #555555
+        mag_rr = magall at (4, 10, -12) up -y paint #555555 { custom_name = "Mag RR" }
+    }
 
     // ------------------------------------------------------------------ propellers
-    // Each corner: a mount on the deck, a Robotic Pivot facing outwards (axis along x), and on
-    // the pivot a Medium Electric Motor (up -y: its RPS node on top) under an Aircraft Propeller.
+    // Each corner: a mount on the deck, an electric Velocity Pivot facing outwards (axis along
+    // x; the mixer closes the angle loop on its Current Rotation), and on the pivot a Medium
+    // Electric Motor (up -y: its RPS node on top) under an Aircraft Propeller. Not a Robotic Pivot
+    // (Power): those take their force from an RPS shaft and hang limp without one.
     // The thrust line passes through the pivot axis, so vectoring makes no pitch moment.
     fill block from (-11, 14, 12) to (-12, 14, 14)
     fill block from (-12, 15, 12) to (-12, 17, 14)
-    vec_lf = multibody_robotic_pivot_01_a at (-13, 16, 13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LF" }
+    vec_lf = multibody_velocity_pivot_a at (-13, 16, 13) up -x paint #555555 { gear_ratio = 2  custom_name = "Vector LF" }
     on vec_lf {
         m_lf = motor_medium at (-16, 16, 13) up -y paint #555555
         prop_lf = aircraft_propeller at (-16, 18, 13) paint #454545
     }
     fill block from (11, 14, 12) to (12, 14, 14)
     fill block from (12, 15, 12) to (12, 17, 14)
-    vec_rf = multibody_robotic_pivot_01_a at (13, 16, 13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RF" }
+    vec_rf = multibody_velocity_pivot_a at (13, 16, 13) up +x paint #555555 { gear_ratio = 2  custom_name = "Vector RF" }
     on vec_rf {
         m_rf = motor_medium at (16, 16, 13) up -y paint #555555
         prop_rf = aircraft_propeller at (16, 18, 13) paint #454545
     }
     fill block from (-11, 14, -14) to (-12, 14, -12)
     fill block from (-12, 15, -14) to (-12, 17, -12)
-    vec_lr = multibody_robotic_pivot_01_a at (-13, 16, -13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LR" }
+    vec_lr = multibody_velocity_pivot_a at (-13, 16, -13) up -x paint #555555 { gear_ratio = 2  custom_name = "Vector LR" }
     on vec_lr {
         m_lr = motor_medium at (-16, 16, -13) up -y paint #555555
         prop_lr = aircraft_propeller at (-16, 18, -13) paint #454545
     }
     fill block from (11, 14, -14) to (12, 14, -12)
     fill block from (12, 15, -14) to (12, 17, -12)
-    vec_rr = multibody_robotic_pivot_01_a at (13, 16, -13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RR" }
+    vec_rr = multibody_velocity_pivot_a at (13, 16, -13) up +x paint #555555 { gear_ratio = 2  custom_name = "Vector RR" }
     on vec_rr {
         m_rr = motor_medium at (16, 16, -13) up -y paint #555555
         prop_rr = aircraft_propeller at (16, 18, -13) paint #454545
     }
 
-    // ------------------------------------------------------------------ landing gear
-    // Robotic Hinges (axis along z) on brackets outside the skids' end struts; on each a 5x5
-    // suspension wheel straight under the hinge axis; down, the wheels hold the skids about 0.75 m
-    // up (the sim: 0.7 m).
-    // Folded, the legs swing outwards and up.
-    fill block from (-11, 7, 15) to (-12, 7, 15)
-    leg_lf = multibody_robotic_hinge_01_a at (-13, 7, 15) up -y paint #555555 { gear_ratio = 4  custom_name = "Leg LF" }
-    on leg_lf {
-        wheel_lf = wheel_advanced_5_sus at (-13, 0, 15) paint #333333 { custom_name = "Wheel LF" }
-        wm_lf = motor_small at (-12, 0, 15) up +x paint #555555
-    }
-    fill block from (11, 7, 15) to (12, 7, 15)
-    leg_rf = multibody_robotic_hinge_01_a at (13, 7, 15) up -y paint #555555 { gear_ratio = 4  custom_name = "Leg RF" }
-    on leg_rf {
-        wheel_rf = wheel_advanced_5_sus at (13, 0, 15) paint #333333 { custom_name = "Wheel RF"  c_t = 2 }
-        wm_rf = motor_small at (12, 0, 15) up -x paint #555555
-    }
-    fill block from (-11, 7, -15) to (-12, 7, -15)
-    leg_lr = multibody_robotic_hinge_01_a at (-13, 7, -15) up -y paint #555555 { gear_ratio = 4  custom_name = "Leg LR" }
-    on leg_lr {
-        wheel_lr = wheel_advanced_5_sus at (-13, 0, -15) paint #333333 { custom_name = "Wheel LR" }
-        wm_lr = motor_small at (-12, 0, -15) up +x paint #555555
-    }
-    fill block from (11, 7, -15) to (12, 7, -15)
-    leg_rr = multibody_robotic_hinge_01_a at (13, 7, -15) up -y paint #555555 { gear_ratio = 4  custom_name = "Leg RR" }
-    on leg_rr {
-        wheel_rr = wheel_advanced_5_sus at (13, 0, -15) paint #333333 { custom_name = "Wheel RR"  c_t = 2 }
-        wm_rr = motor_small at (12, 0, -15) up -x paint #555555
-    }
+    // ------------------------------------------------------------------ wheels
+    // Fixed 5x5 suspension wheels on brackets outside the skids' end struts hold the skids about
+    // 0.7 m up; each has a Small Electric Motor on its inner axle end. Both axles steer.
+    fill block from (-11, 7, 15) to (-13, 7, 15)
+    fill block from (-13, 5, 15) to (-13, 6, 15)
+    wheel_lf = wheel_advanced_5_sus at (-13, 0, 15) paint #333333 { custom_name = "Wheel LF" }
+    wm_lf = motor_small at (-12, 0, 15) up +x paint #555555
+    fill block from (11, 7, 15) to (13, 7, 15)
+    fill block from (13, 5, 15) to (13, 6, 15)
+    wheel_rf = wheel_advanced_5_sus at (13, 0, 15) paint #333333 { custom_name = "Wheel RF"  c_t = 2 }
+    wm_rf = motor_small at (12, 0, 15) up -x paint #555555
+    fill block from (-11, 7, -15) to (-13, 7, -15)
+    fill block from (-13, 5, -15) to (-13, 6, -15)
+    wheel_lr = wheel_advanced_5_sus at (-13, 0, -15) paint #333333 { custom_name = "Wheel LR" }
+    wm_lr = motor_small at (-12, 0, -15) up +x paint #555555
+    fill block from (11, 7, -15) to (13, 7, -15)
+    fill block from (13, 5, -15) to (13, 6, -15)
+    wheel_rr = wheel_advanced_5_sus at (13, 0, -15) paint #333333 { custom_name = "Wheel RR"  c_t = 2 }
+    wm_rr = motor_small at (12, 0, -15) up -x paint #555555
 
     // ------------------------------------------------------------------ cab
     seat = seat at (-2, 16, 17) {
@@ -312,16 +323,18 @@ vehicle "Cargo Copter" {
     wire fly.tilt_b -> mix.tilt_b
     wire fly.yaw    -> mix.yaw
     wire fly.landed -> mix.landed
-    wire gear.assist      -> mix.assist
-    wire gear.assist_lift -> mix.assist_lift
     wire mix.c_lf -> prop_lf.collective
     wire mix.c_rf -> prop_rf.collective
     wire mix.c_lr -> prop_lr.collective
     wire mix.c_rr -> prop_rr.collective
-    wire mix.v_lf -> vec_lf.rotation_target
-    wire mix.v_rf -> vec_rf.rotation_target
-    wire mix.v_lr -> vec_lr.rotation_target
-    wire mix.v_rr -> vec_rr.rotation_target
+    wire mix.v_lf -> vec_lf.rotational_speed
+    wire vec_lf.current_rotation -> mix.r_lf
+    wire mix.v_rf -> vec_rf.rotational_speed
+    wire vec_rf.current_rotation -> mix.r_rf
+    wire mix.v_lr -> vec_lr.rotational_speed
+    wire vec_lr.current_rotation -> mix.r_lr
+    wire mix.v_rr -> vec_rr.rotational_speed
+    wire vec_rr.current_rotation -> mix.r_rr
     wire mix.motor -> m_lf.throttle
     wire mix.motor -> m_rf.throttle
     wire mix.motor -> m_lr.throttle
@@ -330,8 +343,7 @@ vehicle "Cargo Copter" {
     wire fly.landed    -> gear.landed
     wire seat.axis_2   -> gear.ws
     wire seat.axis_1   -> gear.ad
-    wire seat.axis_4   -> gear.ud
-    wire gear.ud_out   -> fly.ud
+    wire seat.axis_4   -> fly.ud
     // Ground drive: every wheel has its own small motor; both axles steer, the rear the other
     // way round (a plain wheel turns left for +1, a mirrored right-hand one right).
     wire gear.drive -> wm_lf.throttle
@@ -342,10 +354,15 @@ vehicle "Cargo Copter" {
     wire gear.steer_a -> wheel_rf.steering
     wire gear.steer_a -> wheel_lr.steering
     wire gear.steer_b -> wheel_rr.steering
-    wire gear.leg_l -> leg_lf.rotation_target
-    wire gear.leg_l -> leg_lr.rotation_target
-    wire gear.leg_r -> leg_rf.rotation_target
-    wire gear.leg_r -> leg_rr.rotation_target
+    // Magnet arms: the chip closes each arm's angle loop on its Current Rotation.
+    wire gear.arm_lf -> arm_lf.rotational_speed
+    wire arm_lf.current_rotation -> gear.r_lf
+    wire gear.arm_rf -> arm_rf.rotational_speed
+    wire arm_rf.current_rotation -> gear.r_rf
+    wire gear.arm_lr -> arm_lr.rotational_speed
+    wire arm_lr.current_rotation -> gear.r_lr
+    wire gear.arm_rr -> arm_rr.rotational_speed
+    wire arm_rr.current_rotation -> gear.r_rr
     wire gear.brake -> wheel_lf.brake
     wire gear.brake -> wheel_rf.brake
     wire gear.brake -> wheel_lr.brake
@@ -376,20 +393,20 @@ vehicle "Cargo Copter" {
     wire bat.electric_store -> radiator.electric
     wire bat.electric_store -> m_lf.electric
     wire bat.electric_store -> vec_lf.electric
-    wire bat.electric_store -> leg_lf.electric
+    wire bat.electric_store -> arm_lf.electric
     wire bat.electric_store -> wm_lf.electric
     wire bat.electric_store -> wm_rf.electric
     wire bat.electric_store -> wm_lr.electric
     wire bat.electric_store -> wm_rr.electric
     wire bat.electric_store -> m_rf.electric
     wire bat.electric_store -> vec_rf.electric
-    wire bat.electric_store -> leg_rf.electric
+    wire bat.electric_store -> arm_rf.electric
     wire bat.electric_store -> m_lr.electric
     wire bat.electric_store -> vec_lr.electric
-    wire bat.electric_store -> leg_lr.electric
+    wire bat.electric_store -> arm_lr.electric
     wire bat.electric_store -> m_rr.electric
     wire bat.electric_store -> vec_rr.electric
-    wire bat.electric_store -> leg_rr.electric
+    wire bat.electric_store -> arm_rr.electric
     wire bat.electric_store -> mag_lf.electric
     wire bat.electric_store -> mag_rf.electric
     wire bat.electric_store -> mag_lr.electric

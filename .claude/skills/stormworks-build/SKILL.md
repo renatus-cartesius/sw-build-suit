@@ -88,9 +88,11 @@ quirks) and the requirements per capability: `openspec/specs/` (start with
 - SWBL `for` loops iterate numbers/tuples, not part names: unroll wires to named parts.
 - **Arms and heavy loads** (`examples/port_crane`): measure each joint's sign in the simulator
   (drive one joint at a time, watch a Mag-All's `.x/.y/.z`) before writing kinematics. Pivots on
-  one axis facing each other need opposite targets. **Robotic Pivot (Power) has no force of
-  its own in game** (it takes it from an RPS shaft): an arm built of them folded under its
-  weight. Use electric Velocity Pivots with a PI position servo in the chip on each joint's
+  one axis facing each other need opposite targets. **Robotic Pivot (Power) and Robotic Hinge
+  have no force of their own in game** (they take it from an RPS shaft): an arm built of them
+  folded under its weight, and the cargo copter's propeller servos flopped (it flipped) and its
+  leg hinges never moved. Before using any joint, check whether it has an RPS node; if it does
+  and nothing turns that node, do not use it. Use electric Velocity Pivots with a PI position servo in the chip on each joint's
   Current Rotation, and level a wrist from the measured joint angles, not the computed ones. Light parts (1 kg blocks) carrying
   a heavy load make the joints soft: build spreaders and wrists of weight blocks. Soft
   suspension lets the whole vehicle lean under a load (`stiffness_factor = 1`).

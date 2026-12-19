@@ -11,5 +11,9 @@
 - [x] First game flight (log 7): taxiing on the propellers lifted off and flipped; thrust fitted
       to 70 kN, "Collective scale" added, ground drive on wheel motors, assisted leg folding,
       A/D and left/right arrows swapped
+- [x] Second game flight (log 8): only the front propellers lifted, it flipped nose up; the
+      Robotic Pivots (Power) and Hinges need an RPS shaft. Vector servos and magnet arms are now
+      Velocity Pivots with chip angle loops, the wheels fixed, the legs and folding assist gone
 - [ ] Fly again with `swb telemetry`; fit `prop_tau`, `prop_delay`; confirm the hover collective
-- [ ] Check in game: vector sign, leg fold direction, propeller torque against the yaw loop
+- [ ] Check in game: all four propellers upright at spawn, vector sign, magnet arm direction,
+      propeller torque against the yaw loop

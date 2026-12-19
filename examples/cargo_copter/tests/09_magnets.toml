@@ -1,10 +1,10 @@
 name = "Hotkey 2 toggles the magnets; with nothing below they hold nothing"
 
 [[step]]
-note = "key 3: the propellers take the weight off the legs, which fold; the skids settle astride the container"
+note = "standing on its wheels astride the container: key 3 lowers the magnet arms"
 press = ["pilot.hotkey_3"]
-run = 6
-expect = ["gear.down == 0", "flight.landed == 1"]
+run = 3
+expect = ["gear.lowered == 1", "abs(arm_lf.current_rotation) < 0.02", "abs(arm_rr.current_rotation) < 0.02"]
 
 [[step]]
 press = ["pilot.hotkey_2"]

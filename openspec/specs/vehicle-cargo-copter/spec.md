@@ -31,8 +31,11 @@ climb rate and the left/right arrows the turn rate.
 - **THEN** it flies to the right (test 06)
 
 ### Requirement: Thrust vectoring
-Each motor and propeller SHALL sit on a Robotic Pivot whose axis runs along x, so the propeller
-tilts fore and aft with its thrust line through the pivot axis. The mixer SHALL make "Vector
+Each motor and propeller SHALL sit on an electric Velocity Pivot whose axis runs along x, so the
+propeller tilts fore and aft with its thrust line through the pivot axis. The mixer SHALL close
+each pivot's angle loop on its Current Rotation (speed = "Vector gain" × error, within ±1) and
+hold the target at 0 when landed. Robotic Pivots (Power) SHALL NOT be used: without an RPS shaft
+they hang limp (eighth flight log: the rear propellers stalled, the copter flipped nose up). The mixer SHALL make "Vector
 share" of the forward tilt target by a common propeller tilt and turn the copter by opposite
 tilts left and right ("Yaw vector"), within "Max vector"; pitch and roll moments come from
 differential collective.
@@ -46,27 +49,29 @@ collective), so one number calibrates the copter.
 - **THEN** the propellers tilt forward and the copter flies at cruise speed (test 04)
 
 ### Requirement: Ground drive on the wheels
-With the wheels down and landed, the copter SHALL drive like a car: a Small Electric Motor on each
-wheel (W/S × "Drive throttle"), both axles steering (A/D, the rear axle opposite), brakes when W/S
-are released, the propellers off and the up arrow held back from the flight chip.
+The four wheels SHALL be fixed (no joints). Landed, the copter SHALL drive like a car: a Small
+Electric Motor on each wheel (W/S × "Drive throttle"), both axles steering (A/D, the rear axle
+opposite), brakes when W/S are released, the propellers off. The up arrow takes off from the
+wheels; the copter counts as landed again only after the down arrow has commanded a descent,
+it has touched down and stopped sinking for 2 s.
 
 #### Scenario: Driving
 - **WHEN** W is held on the wheels
-- **THEN** it drives forward with the propeller motors off and does not lift with the up arrow (test 26)
+- **THEN** it drives forward with the propeller motors off; released, the brakes stop it (test 26)
 
-### Requirement: Folding the legs with the propellers' help
-Key 3 SHALL toggle the legs. On the ground it SHALL run the propellers at "Assist lift" (below the
-hover collective) for "Assist time" without the attitude loop, so the hinges move the legs without
-the full weight on them; the copter then rests on its skids (or astride a container) and the up
-arrow takes off. In the air key 3 only moves the legs.
+### Requirement: Lowering the magnets
+Each Mag-All SHALL hang 0.5 m under an electric Velocity Pivot (axis along z) on the deck's
+underside. Key 3 SHALL toggle the arms: up (±"Arm up", outwards on both sides, the state at
+spawn) or straight down, where the magnets' faces meet the roof of a container under the copter
+standing on its wheels. The gear chip SHALL close each arm's angle loop on its Current Rotation.
 
-#### Scenario: Settling onto a container
-- **WHEN** it stands on its wheels astride a container with the magnets on and key 3 is pressed
-- **THEN** the legs fold, all four magnets connect and it lifts the container (test 27; also 25)
+#### Scenario: Picking up a container on the wheels
+- **WHEN** it stands on its wheels astride a container, key 3 is pressed and the magnets are on
+- **THEN** all four magnets connect and it lifts the container (test 27; also 25)
 
 ### Requirement: Container carrying
-It SHALL carry one shipping container (1392 kg) on four Mag-Alls whose faces sit at the roof when
-the skids are on the ground, hover level with it and fly it at least 500 m with the generator
+It SHALL carry one shipping container (1392 kg) on four Mag-Alls whose faces, lowered, sit at the
+roof when the wheels are on the ground, hover level with it and fly it at least 500 m with the generator
 running.
 
 #### Scenario: Long haul

@@ -23,7 +23,7 @@ end
 
 function onTick()
   local g = input.getNumber
-  local landed, assist = input.getBool(1), input.getBool(2)
+  local landed = input.getBool(1)
   local s, mv = clamp(P("Vector share", 0.5), 0, 0.9), P("Max vector", 0.4)
   local f, vc, yv, cA, cB = 0, 0, 0, 0, 0
   if not landed then
@@ -34,7 +34,7 @@ function onTick()
     -- Fast tilt loop: PD towards the targets; A > 0 nose down, B < 0 right side down.
     -- The integral holds an off-centre load (a container hung askew) and the propellers'
     -- torque; "Vector trim" cancels the pitch moment of the tilted propellers' push.
-    local kp, kd, ki = P("Tilt P", 0.15), P("Tilt D", 0.2), P("Tilt I", 0.05) / 60
+    local kp, kd, ki = P("Tilt P", 0.1), P("Tilt D", 0.2), P("Tilt I", 0.05) / 60
     local eA, eB = g(5) - (1 - s) * g(2), g(6) - g(3)
     iA, iB = clamp(iA + eA * ki, -0.08, 0.08), clamp(iB + eB * ki, -0.08, 0.08)
     cA = lead(1, kp * eA + kd * g(7)) + iA + vc * P("Vector trim", 0)
@@ -42,9 +42,7 @@ function onTick()
   else
     iA, iB = 0, 0
   end
-  -- On the ground the gear chip can ask for lift that takes the weight off the moving legs.
-  if landed and assist then f = g(9) end
-  local on = not landed or assist
+  local on = not landed
   -- Collectives: thrust is linear in blade pitch. The loops work in thrust units where 1 is
   -- about 24 kN per propeller; "Collective scale" maps them onto the real propellers (the game's
   -- give about 70 kN at full collective). A small floor keeps every propeller answering.
@@ -52,10 +50,14 @@ function onTick()
   for i = 1, 4 do
     output.setNumber(i, on and clamp(k * (f + cA * FZ[i] - cB * FX[i]), 0.01, 1) or 0)
   end
-  -- Servo targets (turns). Left servos tilt forward for a right turn, right servos back.
+  -- Servo targets (turns). Left servos tilt forward for a right turn, right servos back. The
+  -- Velocity Pivots get a speed: gain x (target - their Current Rotation); landed, they hold 0.
   local vl, vr = clamp(vc + yv, -mv, mv), clamp(vc - yv, -mv, mv)
-  local sg = P("Vector sign", 1) / TAU
-  for i, d in ipairs({ vl, vr, vl, vr }) do output.setNumber(4 + i, on and d * SIDE[i] * sg or 0) end
+  local sg, kv = P("Vector sign", 1) / TAU, P("Vector gain", 20)
+  for i, d in ipairs({ vl, vr, vl, vr }) do
+    local t = on and d * SIDE[i] * sg or 0
+    output.setNumber(4 + i, clamp(kv * (t - g(8 + i)), -1, 1))
+  end
   output.setNumber(9, on and P("Motor throttle", 1) or 0)
   output.setNumber(10, on and vl or 0)
   output.setNumber(11, on and vr or 0)

@@ -3,12 +3,6 @@ description = "Robustness: the game's blade-pitch response, inertia and wind are
 sim = { prop_tau = 0.5 }
 
 [[step]]
-note = "key 3: the propellers take the weight off the legs, which fold; it settles on the skids"
-press = ["pilot.hotkey_3"]
-run = 6
-expect = ["gear.down == 0", "flight.landed == 1"]
-
-[[step]]
 note = "climb"
 set = { "pilot.axis_4" = 1 }
 run = 6
