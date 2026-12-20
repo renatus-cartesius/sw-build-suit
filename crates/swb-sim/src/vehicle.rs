@@ -76,6 +76,7 @@ struct PartSim {
     pdelay: std::collections::VecDeque<f32>,
     /// Propellers: shaft speed (rps). Electric motors: max torque (max_motor_force).
     omega: f32,
+    replay_rps: Option<f32>,
     wt: f32,
     torque: f32,
     /// Wing, control surface or fin: plate area (m^2), centre in part-local physics metres, and
@@ -123,6 +124,8 @@ pub struct VehicleSim {
     /// Power network id per node (power nodes only).
     power_net: Vec<Option<usize>>,
     net_rps: Vec<f32>,
+    prop_meters: Vec<(usize, usize)>,
+    motor_meters: Vec<(usize, usize)>,
     joints: Vec<JointSim>,
     pub(crate) magalls: Vec<MagAllSim>,
     pub controls: BTreeMap<String, f32>,
@@ -261,6 +264,7 @@ impl VehicleSim {
                 pitch: 0.0,
                 pdelay: Default::default(),
                 omega: 0.0,
+                replay_rps: None,
                 wt: 0.0,
                 torque: 0.0,
                 aero: None,
@@ -341,7 +345,7 @@ impl VehicleSim {
 
         // ---- drivetrain (engines, shafts, wheels)
         let info: Vec<(CompRef, usize, String)> = parts.iter().map(|p| (p.comp, p.body, p.name.clone())).collect();
-        let drive = crate::drivetrain::Drivetrain::build(v, cat, &info, &prm.drive);
+        let drive = crate::drivetrain::Drivetrain::build(v, cat, &info, &prm.drive, prm.gearbox_a_fast > 0.0);
 
         // ---- rigid bodies
         let mut solid: Vec<Vec<([i32; 3], usize)>> = vec![vec![]; v.bodies.len()];
@@ -564,6 +568,25 @@ impl VehicleSim {
             }
         }
         let net_rps = vec![0.0; net_ids.len()];
+        // Each meter on a propeller shaft reads actual speed, including coast-down.
+        let mut prop_meters = Vec::new();
+        let mut motor_meters = Vec::new();
+        for meter in parts.iter().filter(|p| p.id == "torque_meter") {
+            let Some(net) = meter.nodes.iter().find_map(|&n| power_net[n]) else { continue };
+            let on_shaft = |p: &PartSim| p.nodes.iter().any(|&n| power_net[n] == Some(net));
+            let (pi, meters) = if let Some(pi) = parts.iter().position(|p| p.prop && on_shaft(p)) {
+                (pi, &mut prop_meters)
+            } else if let Some(pi) = parts.iter().position(|p| p.beh == Behaviour::Motor && on_shaft(p)) {
+                (pi, &mut motor_meters)
+            } else {
+                continue;
+            };
+            for &n in &meter.nodes {
+                if nodes[n].ty == NodeType::Number && nodes[n].key.starts_with("rps") {
+                    meters.push((pi, n));
+                }
+            }
+        }
 
         // ---- joints
         let mut joints = vec![];
@@ -673,6 +696,8 @@ impl VehicleSim {
             src,
             power_net,
             net_rps,
+            prop_meters,
+            motor_meters,
             joints,
             magalls,
             controls,
@@ -729,6 +754,17 @@ impl VehicleSim {
             }
             None => false,
         }
+    }
+
+    /// Supply one measured propeller speed for the next physics tick only.
+    /// This bypasses shaft dynamics for replay while preserving pitch, forces and feedback.
+    pub fn replay_propeller_rps(&mut self, name: &str, speed: f32) -> bool {
+        if !speed.is_finite() || speed < 0.0 {
+            return false;
+        }
+        let Some(p) = self.parts.iter_mut().find(|p| p.prop && p.name == name) else { return false };
+        p.replay_rps = Some(speed);
+        true
     }
 
     /// Every output signal as `part.node` -> number (bools 0/1). Composites are left out.
@@ -830,6 +866,7 @@ impl VehicleSim {
             *net = 0.0;
         }
         let mut new_rps = vec![0.0f32; self.net_rps.len()];
+        let mut net_throttle = vec![0.0f32; self.net_rps.len()];
         let mut net_torque = vec![0.0f32; self.net_rps.len()];
         for pi in 0..self.parts.len() {
             let beh = self.parts[pi].beh.clone();
@@ -948,6 +985,7 @@ impl VehicleSim {
                             net_torque[net] += self.parts[pi].torque;
                             if rps.abs() > new_rps[net].abs() {
                                 new_rps[net] = rps;
+                                net_throttle[net] = throttle;
                             }
                         }
                     }
@@ -980,6 +1018,21 @@ impl VehicleSim {
         if !self.drive.is_empty() {
             let view = LogicView { parts: &self.parts, nodes: &self.nodes, vals: &self.vals, src: &self.src };
             self.drive.step(phys, &self.bodies, cfg.ground, &prm.drive, &view);
+            // Reflect the electric speed target and torque limit across a gearbox.
+            // Direct drives have already populated their own power networks.
+            for &(prop, motor, ratio) in &self.drive.geared_props {
+                let throttle = self.input_named(motor, "throttle").as_num().clamp(-1.0, 1.0);
+                let rps = throttle * self.parts[motor].max * ratio;
+                for &nd in &self.parts[prop].nodes {
+                    if let Some(net) = self.power_net[nd] {
+                        net_torque[net] += self.parts[motor].torque / ratio.abs();
+                        if rps.abs() > self.net_rps[net].abs() {
+                            self.net_rps[net] = rps;
+                            net_throttle[net] = throttle * ratio.signum();
+                        }
+                    }
+                }
+            }
             for e in &self.drive.engines {
                 let rps = e.omega / TAU;
                 for &p in &e.rps_parts {
@@ -1000,6 +1053,10 @@ impl VehicleSim {
             let rps = self.parts[pi].nodes.iter().filter_map(|&nd| self.power_net[nd]).map(|n| self.net_rps[n]).fold(0.0f32, |a, x| if x.abs() > a.abs() { x } else { a });
             let qmax = self.parts[pi].nodes.iter().filter_map(|&nd| self.power_net[nd]).map(|n| net_torque[n]).fold(0.0f32, f32::max) * prm.motor_torque_scale;
             let mut u = (rps / prm.motor_max_rps).clamp(0.0, 1.0);
+            if prm.prop_accel > 0.0 && self.parts[pi].prop {
+                u = self.parts[pi].nodes.iter().filter_map(|&nd| self.power_net[nd])
+                    .map(|n| net_throttle[n]).fold(0.0, f32::max);
+            }
             let lag = (prm.fan_delay / DT).round() as usize;
             if lag > 0 {
                 let ps = &mut self.parts[pi];
@@ -1017,6 +1074,24 @@ impl VehicleSim {
                     c = if ps.pdelay.len() > lag { ps.pdelay.pop_front().unwrap_or(c) } else { 0.0 };
                 }
                 ps.pitch += (c - ps.pitch) * (DT / prm.prop_tau.max(DT));
+                if let Some(measured) = ps.replay_rps.take() {
+                    ps.omega = measured;
+                    ps.value = measured / prm.motor_max_rps;
+                    continue;
+                }
+                if prm.prop_accel > 0.0 {
+                    ps.wt += (u - ps.wt) * (DT / prm.motor_tau.max(DT));
+                    // In the single-motor acceleration model a speed-increasing
+                    // gearbox raises the output limit but reduces available torque.
+                    let ratio = self.drive.geared_props.iter()
+                        .find(|&&(prop, _, _)| prop == pi)
+                        .map_or(1.0, |&(_, _, r)| r.abs());
+                    let loss = prm.prop_coast + prm.prop_coast_cubic * ps.omega * ps.omega;
+                    let accel = ps.wt * prm.prop_accel / ratio - loss * ps.omega;
+                    ps.omega = (ps.omega + accel * DT).clamp(0.0, prm.motor_max_rps * ratio);
+                    ps.value = ps.omega / prm.motor_max_rps;
+                    continue;
+                }
                 // The motor drives the shaft towards its delayed target speed within its torque
                 // limit; the blades' drag torque grows with their angle and the speed squared.
                 let a = prm.prop_base_pitch + ps.pitch;
@@ -1032,6 +1107,18 @@ impl VehicleSim {
             let s2 = ps.value * ps.value;
             let tau = if target > s2 { prm.fan_tau_up } else { prm.fan_tau_down };
             ps.value = (ps.value + (target - s2) / tau * DT).max(0.0);
+        }
+
+        for &(pi, node) in &self.prop_meters {
+            self.vals[node] = Value::Num(self.parts[pi].omega);
+        }
+
+        // The meter upstream of the gearbox reads actual rotor speed divided
+        // by the engaged ratio, even after the motor command drops to zero.
+        for &(motor, node) in &self.motor_meters {
+            if let Some(&(prop, _, ratio)) = self.drive.geared_props.iter().find(|&&(_, m, _)| m == motor) {
+                self.vals[node] = Value::Num(self.parts[prop].omega / ratio);
+            }
         }
 
         // Joint motors (Bullet hinge/slider motors; position targets become a velocity towards
