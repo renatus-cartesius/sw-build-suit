@@ -1,0 +1,12 @@
+name = "A second press cancels both shaft pulses and scheduled takeoff"
+[[step]]
+run = 4
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 1
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 1
+[[step]]
+run = 16
+always = ["flight.landed == 1", "mixer.t_lf == 0", "mixer.t_rf == 0", "mixer.t_lr == 0", "mixer.t_rr == 0"]

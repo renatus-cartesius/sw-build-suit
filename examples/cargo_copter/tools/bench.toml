@@ -1,0 +1,36 @@
+name = "Ground stand cycles LF RF LR RR all, stops and aborts"
+[[step]]
+set = { "pilot.axis_4" = 1, "pilot.axis_2" = 1 }
+run = 3
+expect = ["vehicle.speed < 0.1", "mixer.pitch == 0"]
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 4
+expect = ["aircraft_propeller_1.rps > 1", "aircraft_propeller_2.rps < 0.1", "aircraft_propeller_3.rps < 0.1", "aircraft_propeller_4.rps < 0.1"]
+[[step]]
+run = 6
+expect = ["aircraft_propeller_1.rps < 0.1", "aircraft_propeller_2.rps > 1", "aircraft_propeller_3.rps < 0.1", "aircraft_propeller_4.rps < 0.1"]
+always = ["flight.landed == 1", "vehicle.tilt < 5"]
+[[step]]
+run = 6
+expect = ["aircraft_propeller_1.rps < 0.1", "aircraft_propeller_2.rps < 0.1", "aircraft_propeller_3.rps > 1", "aircraft_propeller_4.rps < 0.1"]
+always = ["flight.landed == 1", "vehicle.tilt < 5"]
+[[step]]
+run = 6
+expect = ["aircraft_propeller_1.rps < 0.1", "aircraft_propeller_2.rps < 0.1", "aircraft_propeller_3.rps < 0.1", "aircraft_propeller_4.rps > 1"]
+always = ["flight.landed == 1", "vehicle.tilt < 5"]
+[[step]]
+run = 6
+expect = ["aircraft_propeller_1.rps > 1", "aircraft_propeller_2.rps > 1", "aircraft_propeller_3.rps > 1", "aircraft_propeller_4.rps > 1"]
+always = ["flight.landed == 1", "vehicle.tilt < 5"]
+[[step]]
+run = 5
+expect = ["mixer.pitch == 0", "mixer.t_lf == 0", "mixer.t_rf == 0", "mixer.t_lr == 0", "mixer.t_rr == 0"]
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 3
+expect = ["mixer.t_lf > 0.29"]
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 0.2
+expect = ["mixer.pitch == 0", "mixer.t_lf == 0"]

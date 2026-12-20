@@ -1,0 +1,27 @@
+name = "Ground shaft check pulses each motor once and stays off in flight"
+[[step]]
+run = 3
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 0.4
+expect = ["mixer.t_lf > 0.19", "mixer.t_lr == 0", "aircraft_propeller_1.rps > 0.5", "aircraft_propeller_3.rps < 0.1"]
+[[step]]
+run = 2
+expect = ["mixer.t_rf > 0.19", "aircraft_propeller_2.rps > 0.5", "aircraft_propeller_3.rps < 0.1"]
+[[step]]
+run = 2
+expect = ["mixer.t_lr > 0.19", "aircraft_propeller_3.rps > 0.5", "aircraft_propeller_4.rps < 0.1"]
+[[step]]
+run = 2
+expect = ["mixer.t_rr > 0.19", "aircraft_propeller_4.rps > 0.5"]
+[[step]]
+run = 2
+expect = ["mixer.t_lf == 0", "mixer.t_rf == 0", "mixer.t_lr == 0", "mixer.t_rr == 0"]
+always = ["flight.landed == 1", "mixer.pitch == 0"]
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 4
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 1
+expect = ["flight.landed == 0", "mixer.pitch > 0.2", "vehicle.y > 4"]

@@ -1,0 +1,14 @@
+name = "Release climb after two seconds, hold level for 40 seconds without pilot input"
+[[step]]
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 2
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 8
+always = ["vehicle.tilt < 6", "vehicle.y < 20", "flight.landed == 0"]
+[[step]]
+run = 40
+always = ["vehicle.tilt < 4", "vehicle.y > 2", "vehicle.y < 20", "flight.landed == 0", "aircraft_propeller_1.rps < 19"]
+expect = ["abs(flight.vspeed) < 0.5", "vehicle.speed < 1", "abs(vehicle.z) < 5"]

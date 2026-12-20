@@ -1,0 +1,30 @@
+microcontroller "Flight Panel" (5 x 4) {
+    in composite phys at (0, 0)
+    in number altitude at (3, 0)
+    in number heading at (4, 0)
+    in number lf at (0, 1)
+    in number rf at (1, 1)
+    in number lr at (2, 1)
+    in number rr at (3, 1)
+    in number aux at (4, 1)
+    in number generation at (0, 2)
+    in number diesel at (1, 2)
+    in bool running at (2, 2)
+    in bool carrying at (3, 2)
+    in bool landed at (4, 2)
+    in number vertical at (0, 3)
+    out video video at (1, 3)
+    out number lowest at (2, 3)
+    out bool power at (3, 3)
+    in bool valid at (4, 3)
+    script = lua file "../lua/dashboard.lua" {
+        input phys
+        input altitude -> 4 input heading -> 5
+        input lf -> 6 input rf -> 14 input lr -> 15 input rr -> 16 input aux -> 10
+        input generation -> 11 input diesel -> 12 input vertical -> 13
+        input running -> 1 input carrying -> 2 input landed -> 3 input valid -> 4
+    }
+    video = script.video
+    lowest = script.out[1]
+    power = script.bool[1]
+}
