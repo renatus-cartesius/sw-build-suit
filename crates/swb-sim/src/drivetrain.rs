@@ -191,6 +191,9 @@ pub struct Drivetrain {
     prop_shafts: Vec<(usize, usize)>,
     /// Propeller part, electric motor part, and signed output/input speed ratio.
     pub(crate) geared_props: Vec<(usize, usize, f32)>,
+    /// Every electric motor that turns a propeller: propeller part, motor part, propeller speed
+    /// over motor speed, and whether a gearbox lies between them.
+    pub(crate) prop_drive: Vec<(usize, usize, f32, bool)>,
     clutches: Vec<ShaftClutch>,
     pub(crate) wheels: Vec<Wheel>,
     /// Per shaft: inertia and speed (rad/s).
@@ -422,7 +425,7 @@ impl Drivetrain {
             }
         }
         let n = shaft_j.len();
-        Drivetrain { engines, electric_motors, gearboxes, prop_shafts, geared_props: vec![], clutches, wheels, shaft_j, shaft_w: vec![0.0; n] }
+        Drivetrain { engines, electric_motors, gearboxes, prop_shafts, geared_props: vec![], prop_drive: vec![], clutches, wheels, shaft_j, shaft_w: vec![0.0; n] }
     }
 
     /// Groups of shafts joined by gearboxes: per shaft (group, factor k) with ω_shaft = k·ω_group.
@@ -472,10 +475,15 @@ impl Drivetrain {
         }
         let (group, k, ng) = self.groups(inp);
         self.geared_props.clear();
+        self.prop_drive.clear();
         for &(part, shaft) in &self.prop_shafts {
             for motor in &self.electric_motors {
-                if shaft != motor.shaft && group[shaft] == group[motor.shaft] {
-                    self.geared_props.push((part, motor.part, k[shaft] / k[motor.shaft]));
+                if group[shaft] == group[motor.shaft] {
+                    let ratio = k[shaft] / k[motor.shaft];
+                    self.prop_drive.push((part, motor.part, ratio, shaft != motor.shaft));
+                    if shaft != motor.shaft {
+                        self.geared_props.push((part, motor.part, ratio));
+                    }
                 }
             }
         }

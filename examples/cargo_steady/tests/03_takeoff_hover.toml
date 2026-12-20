@@ -1,0 +1,18 @@
+name = "Up arrow takes off; released, it holds its height, level and in place"
+
+[[step]]
+note = "on the ground, propellers off"
+run = 1
+expect = ["flight.landed == 1", "flight.lift == 0", "vehicle.y < 1.2"]
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 5
+expect = ["flight.landed == 0", "vehicle.y > 5", "flight.vspeed > 2"]
+always = ["vehicle.tilt < 5"]
+[[step]]
+note = "release: hold the height"
+set = { "pilot.axis_4" = 0 }
+run = 10
+expect = ["abs(flight.vspeed) < 0.5", "vehicle.speed < 1.6", "flight.lift > 0", "vehicle.y > 0"]
+always = ["vehicle.tilt < 3"]

@@ -1,0 +1,11 @@
+name = "A low battery starts the diesel generator by itself; it keeps running while the battery stays low"
+description = "In game the physics sensor dropped out when the electrics ran low; the flight chip also ignores such dropouts, but the generator should not wait for the pilot."
+sim = { battery_charge = 0.3 }
+
+[[step]]
+note = "no key pressed: the charge is 0.3"
+run = 8
+expect = ["generator.on == 1", "generator.running == 1", "generator.starter == 0"]
+[[step]]
+run = 10
+expect = ["engine_1.rps > 10.5", "engine_1.rps < 13.5", "generator.clutch == 1"]

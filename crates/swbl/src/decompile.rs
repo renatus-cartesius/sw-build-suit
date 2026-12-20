@@ -204,6 +204,10 @@ pub fn decompile(v: &Vehicle, cat: &Catalog, name: &str) -> Decompiled {
         writeln!(out, "    // Some parts are not in the catalog (removed from the game).").unwrap();
         writeln!(out, "    allow unknown_parts\n").unwrap();
     }
+    if lacks_editor_defaults(v, cat) {
+        writeln!(out, "    // Some parts lack attributes the editor writes (blade_pitch, hotkey modes): keep the game's defaults.").unwrap();
+        writeln!(out, "    allow game_defaults\n").unwrap();
+    }
     let overlaps = count_overlaps(v, cat);
     if overlaps > 0 {
         writeln!(out, "    // The source has {overlaps} overlapping voxels (parts whose shape changed since it was saved).").unwrap();
@@ -443,6 +447,19 @@ fn props_of(ctx: &Ctx, c: &Component) -> Vec<(String, String)> {
         out.push((format!("c_{k}"), literal(val)));
     }
     out
+}
+
+/// True when a part lacks an attribute the compiler would otherwise default (see `allow
+/// game_defaults`): a propeller's or rotor's `blade_pitch`, or a seat's `hotkey_0`-`hotkey_5`.
+fn lacks_editor_defaults(v: &Vehicle, cat: &Catalog) -> bool {
+    v.components().any(|(_, c)| {
+        let Some(p) = cat.part(&c.part) else { return false };
+        let pitch = p.props.contains_key("blade_pitch")
+            && p.param("force_emitter_default_pitch").is_some_and(|d| d != 0.0)
+            && c.prop("blade_pitch").is_none();
+        let hotkeys = p.props.contains_key("hotkey_0") && (0..6).any(|k| c.prop(&format!("hotkey_{k}")).is_none());
+        pitch || hotkeys
+    })
 }
 
 fn count_overlaps(v: &Vehicle, cat: &Catalog) -> usize {

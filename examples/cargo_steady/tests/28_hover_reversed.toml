@@ -1,0 +1,28 @@
+name = "Turned about to face backwards it hovers and flies as steadily as at the start heading"
+description = "The tenth flight log: parked facing about 165 degrees, the copter flipped nose up at takeoff. The physics sensor's rate channels 10 and 12 turn with the heading; read as body rates, the tilt loop's damping changed sign facing backwards. The sensor chip now takes tilt rates from the tilt channels themselves."
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 5
+[[step]]
+note = "turn right half a turn"
+set = { "pilot.axis_4" = 0, "pilot.axis_3" = 1 }
+run = 8
+always = ["vehicle.tilt < 10"]
+[[step]]
+note = "hold"
+set = { "pilot.axis_3" = 0 }
+run = 10
+expect = ["abs(flight.heading) > 0.35", "vehicle.speed < 1.5", "vehicle.y > 6"]
+always = ["vehicle.tilt < 8"]
+[[step]]
+note = "W: forward, then stop"
+set = { "pilot.axis_2" = 1 }
+run = 10
+always = ["vehicle.tilt < 25", "vehicle.y > 5"]
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 15
+expect = ["vehicle.speed < 3"]
+always = ["vehicle.tilt < 25", "vehicle.y > 5"]

@@ -1,0 +1,48 @@
+// Ground and cargo chip: the arms key, the flight chip's landed flag, the pilot's W/S and A/D and
+// the four magnet arms' angles in; the wheel motors' throttle, the steering, the wheel brakes and
+// the magnet arms' speeds out. The logic is in lua/gear.lua.
+
+microcontroller "Gear" (5 x 4) {
+    in bool   key    at (0, 0)
+    in bool   landed at (1, 0)
+    in number ws     at (2, 0)
+    in number ad     at (3, 0)
+    in number r_lf   at (4, 0)
+    in number r_rf   at (0, 1)
+    in number r_lr   at (1, 1)
+    in number r_rr   at (2, 1)
+
+    out number drive   at (3, 1)
+    out number steer_a at (4, 1)
+    out number steer_b at (0, 2)
+    out number arm_lf  at (1, 2)
+    out number arm_rf  at (2, 2)
+    out number arm_lr  at (3, 2)
+    out number arm_rr  at (4, 2)
+    out bool   brake   at (0, 3)
+    out bool   lowered at (1, 3)
+
+    // Tunable in game: the arms' raised angle (turns; flip the sign if they swing inwards), the
+    // arms' angle loop gain (pivot speed per turn of error), the wheel motors' throttle at full
+    // W/S (flip the sign if W drives backwards) and the steering at full A/D.
+    property number "Arm up" = 0.25
+    property number "Arm gain" = 12
+    property number "Drive throttle" = 1
+    property number "Steer" = 0.5
+
+    script = lua file "../lua/gear.lua" {
+        input ws -> 1   input ad -> 2
+        input r_lf -> 3   input r_rf -> 4   input r_lr -> 5   input r_rr -> 6
+        input key -> 1   input landed -> 2
+    }
+
+    drive = script.out[1]
+    steer_a = script.out[2]
+    steer_b = script.out[3]
+    arm_lf = script.out[4]
+    arm_rf = script.out[5]
+    arm_lr = script.out[6]
+    arm_rr = script.out[7]
+    brake = script.bool[1]
+    lowered = script.bool[2]
+}

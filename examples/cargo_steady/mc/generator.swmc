@@ -1,0 +1,40 @@
+// Generator engine controller: hotkey and engine speed in; manifold throttles, clutch, starters
+// and radiator fan out. The logic is in lua/generator.lua.
+
+microcontroller "Generator" (4 x 3) {
+    in bool   key     at (0, 0)
+    in number rps     at (1, 0)
+    in number charge  at (2, 0)
+
+    out number air        at (0, 2)
+    out number fuel       at (1, 2)
+    out number clutch     at (2, 2)
+    out number engine_rps at (3, 2)
+    out bool   starter    at (0, 1)
+    out bool   cooling    at (1, 1)
+    out bool   running    at (2, 1)
+    out bool   on         at (3, 1)
+
+    // Tunable in game: the engine speed the governor holds; throttle while cranking; fuel
+    // throttle per air throttle; how fast the clutch closes (per second) once the engine runs; the
+    // battery charge (0-1) below which it starts by itself.
+    property number "Generator RPS" = 12
+    property number "Crank throttle" = 0.2
+    property number "Fuel ratio" = 0.5
+    property number "Clutch rate" = 0.3
+    property number "Auto start charge" = 0.5
+
+    script = lua file "../lua/generator.lua" {
+        input rps -> 1   input charge -> 2
+        input key -> 1
+    }
+
+    air = script.out[1]
+    fuel = script.out[2]
+    clutch = script.out[3]
+    engine_rps = script.out[4]
+    starter = script.bool[1]
+    cooling = script.bool[2]
+    running = script.bool[3]
+    on = script.bool[4]
+}

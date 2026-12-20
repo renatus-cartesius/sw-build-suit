@@ -72,6 +72,9 @@ pub struct Params {
     pub prop_delay: f32,
     /// Shaft RPS of an electric motor at throttle 1, when the part gives no `max_motor_speed`.
     pub motor_max_rps: f32,
+    /// Propellers on electric motors (the game's model): the share of a motor's step towards
+    /// 20 rps that its electric network supplies (0.758 measured on a full battery).
+    pub motor_supply: f32,
     /// Wind: mean speed (m/s), the compass heading it blows towards (degrees, 0 = north = +z,
     /// 90 = east = +x), and gusts as a fraction of the mean speed (a fixed mix of slow and fast
     /// swells, so runs repeat). Wind pushes vehicle bodies through air drag on their speed
@@ -143,6 +146,7 @@ impl Default for Params {
             prop_tau: 0.2,
             prop_delay: 0.1,
             motor_max_rps: 10.0,
+            motor_supply: 0.758,
             wind_speed: 0.0,
             wind_heading: 90.0,
             wind_gust: 0.0,

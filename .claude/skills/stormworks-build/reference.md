@@ -8,6 +8,7 @@ import "../mc/drivetrain.swmc" as drivetrain   // paths relative to this file
 vehicle "Jeep" {
     paint default = #4B5320
     allow overlaps                      // only for copied game layouts
+    allow game_defaults                 // decompiled: no editor defaults (blade_pitch 0, push hotkeys)
 
     fill block from (-4, -1, -14) to (4, -1, 1)          // a box of parts
     fill trans_straight from (0, -4, -9) to (0, -4, -4) facing +x paint #454545

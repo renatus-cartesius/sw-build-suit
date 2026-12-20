@@ -1,0 +1,5 @@
+name = "cargo_steady"
+
+[sim]
+ground = 0.0
+inertia_scale = 0.65

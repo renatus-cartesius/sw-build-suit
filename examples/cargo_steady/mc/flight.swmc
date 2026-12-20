@@ -1,0 +1,72 @@
+// Flight controller: the pilot's seat and a physics sensor in; lift, tilt targets and the yaw command
+// for the mixer chip (target tilts, not commands), and the magnets, out. No gyro: the PID loops are in lua/flight.lua.
+
+microcontroller "Flight" (6 x 6) {
+    in number    a       at (0, 0)
+    in number    b       at (1, 0)
+    in number    yaw_in  at (2, 0)
+    in number    dyaw    at (3, 0)
+    in number    height  at (0, 1)
+    in number    vy_in   at (1, 1)
+    in number    vx_in   at (2, 1)
+    in number    vz_in   at (3, 1)
+    in bool      valid   at (4, 1)
+    in number    ad      at (0, 2)
+    in number    ws      at (1, 2)
+    in number    lr      at (2, 2)
+    in number    ud      at (3, 2)
+    in bool      mag_key at (4, 2)
+    in bool      holding at (5, 2)
+
+    out number lift     at (0, 5)
+    out number tilt_a   at (1, 5)
+    out number tilt_b   at (2, 5)
+    out number yaw      at (3, 5)
+    out number vspeed   at (4, 5)
+    out number heading  at (5, 5)
+    out bool   magnet   at (2, 4)
+    out bool   landed   at (3, 4)
+    out bool boost at (5, 4)
+    out bool   carrying at (4, 4)
+
+    // Tunable in game: lift (thrust units, see the mixer) that holds the empty copter; vertical,
+    // horizontal and turn speeds; tilt limit (rad); loop gains; independent heading/rate signs.
+    property number "Hover lift" = 0.5
+    property number "Climb speed" = 3.8
+    property number "Max speed" = 15
+    property number "Side speed" = 5
+    property number "Turn rate" = 0.4
+    property number "Accel" = 1.5
+    property number "Max tilt" = 0.26
+    property number "Stop lead" = 0.9
+    property number "Height gain" = 0.2
+    property number "Lift P" = 0.05
+    property number "Lift D" = 0.01
+    property number "Lift I" = 0.01
+    property number "Cargo lift" = 0.2
+    property number "Speed gain" = 0.015
+    property number "Drag tilt" = 0.001
+    property number "Speed I" = 0.003
+    property number "Heading gain" = 0.3
+    property number "Yaw gain" = 0.57
+    property number "Yaw sign" = -1
+    property number "Yaw rate sign" = 1
+
+    script = lua file "../lua/flight.lua" {
+        input a -> 1   input b -> 2   input yaw_in -> 3
+        input dyaw -> 6   input height -> 7   input vy_in -> 8   input vx_in -> 9   input vz_in -> 10
+        input ad -> 11   input ws -> 12   input lr -> 13   input ud -> 14
+        input mag_key -> 1   input holding -> 2   input valid -> 3
+    }
+
+    lift = script.out[1]
+    tilt_a = script.out[2]
+    tilt_b = script.out[3]
+    yaw = script.out[4]
+    vspeed = script.out[5]
+    heading = script.out[6]
+    magnet = script.bool[1]
+    landed = script.bool[2]
+    carrying = script.bool[3]
+    boost = script.bool[4]
+}

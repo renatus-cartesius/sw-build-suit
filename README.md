@@ -74,7 +74,8 @@ there; the lessons are in their READMEs.
 | --- | --- |
 | [`examples/jeep`](examples/jeep) | a four-wheel-drive car with the game's modular diesel engine, a five-speed gearbox, an automatic clutch controller and an instrument display; 12 tests |
 | [`examples/port_crane`](examples/port_crane) | an all-electric wheeled crane whose robotic arm, with inverse kinematics, moves the game's shipping container with magnets; 14 tests including a full pick-and-place |
-| [`examples/cargo_copter`](examples/cargo_copter) | a diesel-electric eight-fan heavy-lift multicopter that carries a container, stabilised by its own PID chips (no gyro), robust to wind, slow fans and sensor dropouts, tuned from a real flight log; 21 tests |
+| [`examples/cargo_copter`](examples/cargo_copter) | a diesel-electric eight-fan heavy-lift multicopter that carries a container, stabilised by its own PID chips (no gyro), robust to wind, slow fans and sensor dropouts, tuned from a real flight log; 21 tests (superseded by Cargo Steady) |
+| [`examples/cargo_steady`](examples/cargo_steady) | the cargo copter on the game's real propeller physics (thrust by collective), checked on the simulator and on the game's own engine; 30 tests |
 | [`examples/bizjet`](examples/bizjet) | **experimental**: an eight-seat jet with a fly-by-wire flight computer; the simulator's aerodynamics for it are new and uncalibrated; 9 tests |
 | [`examples/quad.swbl`](examples/quad.swbl), [`pivot_arm.swbl`](examples/pivot_arm.swbl) | small starters |
 
@@ -90,6 +91,7 @@ swb catalog import "<Stormworks install dir>"           # 759 parts and the game
 swb catalog learn "<Stormworks install dir>/rom/data" vehicles   # editor properties
 
 swb test examples/jeep                    # run a project's scenario tests
+swb test examples/cargo_steady --engine game --site 15959,23.5,-3173   # the same tests in the game itself (docs/game-engine.md)
 swb build examples/quad.swbl -o out       # SWBL -> game XML (out/vehicles, out/microprocessors)
 swb serve                                 # the simulator and project server, http://127.0.0.1:8770/
 ```

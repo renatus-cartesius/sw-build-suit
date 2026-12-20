@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Game engine: `swb test --engine game [--site x,y,z] [--port]` runs scenario tests in the game's
+  dedicated server under Wine, ticked in lockstep (about 5.5× real time) by an agent DLL that
+  replaces `steam_api64.dll` and a harness addon (`crates/swb-gamehost`, `docs/game-engine.md`).
+- Simulator: Aircraft Propellers and electric motors follow the game's rules read from
+  `server64.exe` (blade pitch + collective, thrust from the blades' share of the shaft speed,
+  motors towards 20 rps scaled by `motor_supply`, gearbox alternation); new propeller signals
+  `rps`, `net_rps`, `inflow`, `thrust`. Seat axes ramp by `axis_sensitivity` and hotkeys honour
+  push/toggle mode, as in the game.
+- SWBL: writes the editor's defaults (`blade_pitch = 0` on propellers and main rotors, push-button
+  seat hotkeys); `allow game_defaults` turns this off, and the decompiler writes it where needed.
+- `swb test --csv DIR`: every tick of the traced signals per test; traces are otherwise sampled
+  every 0.1 s.
+- `examples/cargo_steady`: the cargo copter on thrust by collective, passing its flight tests on
+  both engines; `examples/cargo_copter` is superseded. The jeep's and port crane's Rust tests list
+  their seat-ramp near misses as known gaps.
+
 - Cargo copter: four Aircraft Propellers on electric motors (the diesel only charges the battery)
   with thrust vectoring on Robotic Pivots, folding wheel legs on Robotic Hinges (taxiing,
   settling astride a container), a new mixer (PID, collectives, servo targets) and gear chip;

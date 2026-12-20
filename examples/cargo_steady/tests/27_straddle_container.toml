@@ -1,0 +1,44 @@
+name = "Parked on its wheels astride a container, key 3 lowers the magnets onto its roof; it lifts it, sets it down and lets go"
+description = """
+The skids and wheels pass either side of the container. Raised, the magnet arms clear its roof;
+lowered, they hang straight down and the magnets sit on the roof."""
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1400
+
+[[step]]
+note = "the arms rise at spawn"
+run = 3
+[[step]]
+note = "arms raised, magnets on: nothing to hold"
+press = ["pilot.hotkey_2"]
+run = 2
+expect = ["gear.lowered == 0", "mag_lf.connected == 0", "flight.carrying == 0"]
+[[step]]
+note = "key 3: the magnets come down onto the roof"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.lowered == 1", "mag_lf.connected == 1", "mag_rf.connected == 1", "mag_lr.connected == 1", "mag_rr.connected == 1", "flight.carrying == 1"]
+[[step]]
+note = "lift it"
+set = { "pilot.axis_4" = 1 }
+run = 6
+expect = ["container.y > 3.5", "flight.carrying == 1"]
+always = ["vehicle.tilt < 8"]
+[[step]]
+note = "down again: the container lands, then the wheels"
+set = { "pilot.axis_4" = -1 }
+run = 18
+expect = ["flight.landed == 1", "container.y < 1.5"]
+[[step]]
+note = "magnets off, arms up: it drives away"
+set = { "pilot.axis_4" = 0 }
+press = ["pilot.hotkey_2", "pilot.hotkey_3"]
+run = 3
+[[step]]
+set = { "pilot.axis_2" = 1 }
+run = 8
+expect = ["vehicle.z > 4.5", "container.y < 1.5", "mag_lf.connected == 0", "flight.carrying == 0"]

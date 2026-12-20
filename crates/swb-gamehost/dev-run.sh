@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Development launcher: prepares out/gamehost/work from the installed game and runs server64.exe
-# under Wine with the swb-gamehost agent in place of steam_api64.dll. Nothing from the game is
-# copied into the repository: the work folder lives under out/ (ignored by git).
+# under Wine with the swb-gamehost agent in place of steam_api64.dll and the harness addon
+# (addon/) loaded. Nothing from the game is copied into the repository: the work folder lives
+# under out/ (ignored by git). `swb test --engine game` does the same preparation itself.
 #
 #   crates/swb-gamehost/dev-run.sh [seconds]     # default: run until killed
 set -euo pipefail
@@ -35,11 +36,16 @@ if [ ! -f "$APPDATA_DIR/server_config.xml" ]; then
 	<authorized/>
 	<blacklist/>
 	<whitelist/>
-	<playlists/>
+	<playlists>
+		<path path="data/missions/swb_harness"/>
+	</playlists>
 	<mods/>
 </server_data>
 EOF
 fi
+
+mkdir -p "$APPDATA_DIR/data/vehicles" "$APPDATA_DIR/data/missions/swb_harness"
+cp "$ROOT/crates/swb-gamehost/addon/"{playlist.xml,script.lua} "$APPDATA_DIR/data/missions/swb_harness/"
 
 cd "$WORK"
 if [ -n "${1:-}" ]; then

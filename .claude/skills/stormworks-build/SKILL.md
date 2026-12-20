@@ -86,11 +86,19 @@ quirks) and the requirements per capability: `openspec/specs/` (start with
   (the decompiler writes it); an explicit identity can turn it inside out (engine blocks) or make
   it vanish (wheels). Copy clusters from a fresh decompile so these marks come along.
 - SWBL `for` loops iterate numbers/tuples, not part names: unroll wires to named parts.
-- **Propellers and motors**: the game's Aircraft Propellers are not understood. In every cargo
-  copter build the rear ones gave far less thrust than the front ones whatever they were told,
-  and the front ones turned with no command (`examples/cargo_copter/STATUS.md`). Before trusting
-  an attitude loop on several propellers, test each one alone in game and log their speeds
-  (Torque Meter); read `openspec/specs/game-facts/spec.md` first.
+- **Propellers and motors**: the simulator now uses the game's own propeller and motor rules
+  (`openspec/specs/game-facts/spec.md`, "Aircraft propeller thrust", "Electric motors"). Pitch is
+  `blade_pitch + collective`; `swbl` writes `blade_pitch = 0`, so the collective is the pitch. A
+  motor at throttle 1 holds about 19.8 rps under any load (Medium motors in Cargo Steady): control thrust by the collective
+  (about 17 kN · p² per propeller at 1:1), not by motor throttle. Motors on one battery share its
+  supply. `examples/cargo_steady` is the working pattern, verified on the game engine.
+- **Seats**: the game ramps seat axes (1% of the way per tick at the default sensitivity 0.1);
+  set `e_axis_sensitivity` to `<axis_sensitivity x="1" y="1" z="1" w="1"/>` on a seat whose chip
+  wants crisp inputs. `swbl` writes the hotkeys as push buttons (`hotkey_N = "1"`); set one to
+  `"0"` for a toggle.
+- **Check on the game engine**: `swb test . --engine game --site 15959,23.5,-3173` runs the same
+  tests in the game's dedicated server (`docs/game-engine.md`). Run it before handing a vehicle
+  over; a test that passes on the simulator and fails there is a simulator gap to report.
 - **Hand-over**: keep the example's `STATUS.md` current (state, open problems, next steps,
   telemetry layout) so another agent can continue without the conversation.
 - **Arms and heavy loads** (`examples/port_crane`): measure each joint's sign in the simulator

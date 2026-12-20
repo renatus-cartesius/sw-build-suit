@@ -1,0 +1,11 @@
+name = "S flies backwards"
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 5
+[[step]]
+set = { "pilot.axis_4" = 0, "pilot.axis_2" = -1 }
+run = 12
+expect = ["vehicle.forward_speed < -6", "vehicle.z < -28"]
+always = ["vehicle.tilt < 22", "vehicle.y > 4"]

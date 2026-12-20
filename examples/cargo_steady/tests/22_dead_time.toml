@@ -1,0 +1,26 @@
+name = "Calm with a motor dead time of 0.25 s: no growing swing"
+description = "The Large motors' dead time has not been measured in game (the fan build's motors showed 0.2 s, one log 0.5 s). This keeps margin for 1.25 times the modelled 0.2 s; at 0.3 s it swings to about 35 degrees after stopping."
+sim = { fan_delay = 0.25 }
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 6
+always = ["vehicle.tilt < 12"]
+[[step]]
+note = "hover"
+set = { "pilot.axis_4" = 0 }
+run = 20
+expect = ["vehicle.y > 8", "vehicle.speed < 2.5"]
+always = ["vehicle.tilt < 12"]
+[[step]]
+note = "forward, then stop"
+set = { "pilot.axis_2" = 1 }
+run = 15
+expect = ["vehicle.z > 15"]
+always = ["vehicle.tilt < 34", "vehicle.y > 5"]
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 40
+expect = ["vehicle.speed < 4"]
+always = ["vehicle.tilt < 34", "vehicle.y > 5"]

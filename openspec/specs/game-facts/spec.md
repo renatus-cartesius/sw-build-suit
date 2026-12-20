@@ -132,31 +132,41 @@ voxels (2.75 x 2.75 x 7.25 m), 1392 kg.
 - **THEN** it uses `size = [2.75, 2.75, 7.25]`, `mass = 1392`
 
 ### Requirement: Aircraft propeller thrust
-Aircraft Propellers SHALL be treated as uncalibrated. What the cargo copter's logs show, in every
-propeller build (Robotic Pivots, Velocity Pivots, fixed to the frame; Medium and Large Electric
-Motors; thrust by collective and by motor throttle): the propellers at the vehicle's front (+z)
-gave far more thrust than those at the rear whatever they were commanded (session 20: front
-throttles 0.12, rear 1.0, nose still rising, doubling every 0.3 s), the front ones turned right
-after the vehicle loaded with every throttle and collective at 0, and four Large motors at
-throttle 0.68 gave about half the thrust the simulator expects. The cause is not known; the
-build is symmetric in the XML. A reading of the twelfth log, that on a Medium motor more
-collective gives less thrust (about 12 kN at 0.01, 8 kN at 0.25) because the motor bogs down,
-fitted its numbers but is NOT verified: the Large-motor build flipped the same way.
-Source: cargo copter flight logs of 2026-12-16 to 2026-12-19 (`examples/cargo_copter/STATUS.md`).
+Aircraft Propellers SHALL be modelled as the game computes them (`force_emitter` tick, read in
+`server64.exe` and checked live; formula in `crates/swb-gamehost/re/README.md`): the blade pitch
+is `clamp(blade_pitch + collective, −1, 1)`; the blades take a speed `e` from the shaft network
+that grows with shaft speed, pitch and axial inflow and saturates, and the thrust is
+`e · I · 1500 · efficiency` (I = 0.125 · blades · max_force / 1000, 35 for the 4-blade
+propeller). The propeller is a drag on its shaft: it never drives it. With an electric motor at full
+throttle (Medium, through a 1:1 gearbox, in Cargo Steady) the shaft holds about 19.8 rps whatever the load, so the collective sets the thrust:
+about 17 kN · p² per propeller at 1:1. The blades spin as a separate body: no steady reaction
+torque reaches the frame.
+A part saved without `blade_pitch` takes `force_emitter_default_pitch` (1 for aircraft
+propellers and main rotors, 0 for the tail rotor), so pitch = 1 + collective: full thrust from
+spawn. This, with motors competing for one battery's supply, is the most likely reason every
+earlier propeller cargo copter flipped; `swbl` now writes `blade_pitch="0"`.
+Source: decompiled `force_emitter` tick, live read e = 0.08185 at p 0.5 and 19.89 rps (formula:
+0.0818); prop rig on the game engine against the simulator (shaft speeds within 0.2 rps).
 
-#### Scenario: A new propeller vehicle
-- **WHEN** a vehicle relies on several Aircraft Propellers sharing the load
-- **THEN** a ground test in game first checks each propeller turns only on its own command, and
-  the log carries each propeller's speed (Torque Meter) before the attitude loop is trusted
+#### Scenario: Collective sets thrust
+- **WHEN** an electric motor at throttle 1 drives an Aircraft Propeller with `blade_pitch` 0
+- **THEN** the shaft runs near 19.8 rps and the thrust follows the collective squared
+  (`examples/cargo_steady`, tests 03 and hover on both engines)
 
-#### Scenario: Collective on the ground
-- **WHEN** a controller runs the propellers on the ground with its attitude loop off
-- **THEN** the thrust stays well below the hover value, or the copter lifts off uncontrolled
+#### Scenario: Missing blade_pitch
+- **WHEN** a vehicle file has no `blade_pitch` on an aircraft propeller
+- **THEN** the propeller runs at pitch 1 plus the collective
 
 ### Requirement: Electric motors
 Electric motors SHALL be taken from the catalog: Small max_motor_force 400, Medium 2000, Large
-10 000, each max_motor_speed 10 (rps at throttle 1); mass 5, 100, 400 kg; sizes 1, 3x3x3, 5x5x5.
-They have Throttle, Electric and an RPS power node only: no speed output. A Torque Meter
+10 000 (catalog `max_motor_speed` 10, but in the game a motor at throttle 1 runs its shaft
+towards 20 rps, see below); mass 5, 100, 400 kg; sizes 1, 3x3x3, 5x5x5.
+They have Throttle, Electric and an RPS power node only: no speed output. Each tick the motor
+moves its speed S towards ±20 rps by `clamp((±20 − S)·|throttle|, ±2·|throttle|)` scaled by the
+electric supply factor f (the share of the demand the battery network delivers, about 0.758),
+then `S = 0.995·S`; it adds its definition's `force_emitter_max_force` (Small 2, Medium 60,
+Large 250) to the shaft network's inertia. Motors on one battery share its supply. Through a
+gearbox, torque moves on alternate ticks (half the mean rate). A Torque Meter
 (`torque_meter`: one power node, RPS and Torque number outputs) reads a power network's speed.
 The game's AI aircraft drive their propellers from a Medium motor through two 1x1 gearboxes.
 Source: game definitions, `missions/default_ai_aircraft/vehicle_49.xml`.
@@ -206,11 +216,60 @@ ratio), `multibody_compact_pivot_robotic_a` (force 200) or `linear_compact_base`
 - **THEN** it is a Velocity Pivot driven by speed = gain × (target − Current Rotation)
 
 ### Requirement: Unmeasured parts
-Aircraft Propellers, wings, control surfaces and
+Wings, control surfaces and
 jet engines SHALL be treated as uncalibrated until a flight log fits them; their READMEs list the
 in-game checks.
 
-#### Scenario: New propeller build
-- **WHEN** the propeller cargo copter flies in game
-- **THEN** once all four propellers are shown to work, its log (throttles, propeller speeds, tilts,
-  rates) is used to fit `motor_tau`, `fan_delay` and the propeller model (`prop_*`)
+#### Scenario: New wing
+- **WHEN** a winged vehicle flies in game
+- **THEN** its log (speeds, angles, control inputs) or a game-engine test fits the plate model
+
+### Requirement: Seat axes ramp
+A seat's axis outputs SHALL be taken as moving towards the pressed value by
+`value += (target − value) · s²` per tick, s being the axis sensitivity from the seat's
+`<axis_sensitivity x y z w>` element (0.1 when absent: 1% of the remaining way per tick, 45%
+after one second). A controller that needs crisp inputs sets the sensitivity to 1.
+Source: seat update in `server64.exe` (`crates/swb-gamehost/re/README.md`, "Seats").
+
+#### Scenario: Default sensitivity
+- **WHEN** a pilot holds an arrow key on a seat without `axis_sensitivity`
+- **THEN** the axis output reaches 0.45 after one second, not 1
+
+### Requirement: Seat hotkey modes
+Seat hotkeys 1-6 SHALL be push buttons only when the seat element has `hotkey_N="1"`
+(N = 0-5); absent or 0 they toggle on every press. The game's seats save `"1"`.
+Source: `server64.exe` seat update; cargo copter generator and magnet tests on the game engine.
+
+#### Scenario: Compiled seat
+- **WHEN** `swbl` compiles a seat without hotkey settings
+- **THEN** it writes `hotkey_0` to `hotkey_5` = 1, and the simulator treats them as push buttons
+
+### Requirement: Height and vertical speed on the ground
+A controller SHALL NOT detect a landing from the vertical speed alone: standing on its wheels in
+the game, the cargo copter's vertical speed wanders by about ±0.5 m/s. Height above the ground it
+took off from (the physics sensor's height minus the height when landed) is reliable.
+Source: Cargo Steady test 08 on the game engine.
+
+#### Scenario: Touchdown
+- **WHEN** the copter sinks onto the ground
+- **THEN** it counts as landed once within 0.6 m of its takeoff height (test 08, both engines)
+
+### Requirement: Microcontroller script size
+A microcontroller's Lua script SHALL be at most 4096 characters; `swb` refuses a longer one.
+Source: game editor limit.
+
+#### Scenario: Long script
+- **WHEN** a script grows past 4096 characters
+- **THEN** `swb build` and `swb test` fail with its length
+
+### Requirement: Open differences between game and simulator
+The following SHALL be treated as not matched yet: Cargo Steady yaws about 20% slower in the game
+for the same vectoring command (peak 0.36 against 0.46 turns/s, test 07); the game vehicle is
+heavier (3405 kg against 3194 kg; fluids); a diesel generator holds 10.3 rps in the game where
+the simulator gives more (test 02); the jeep and the port crane steer and pull away more slowly
+in the game (jeep test 07: x 3.7 m in game, 9.8 m in the simulator).
+Source: game-engine runs of 2026-12-20.
+
+#### Scenario: Yaw test
+- **WHEN** `examples/cargo_steady` test 07 runs on the game engine
+- **THEN** it fails by turning 0.124 of a turn instead of more than 0.14

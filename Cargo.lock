@@ -1450,6 +1450,7 @@ dependencies = [
  "serde",
  "serde_json",
  "swb-catalog",
+ "swb-gamehost",
  "swb-server",
  "swb-sim",
  "swb-store",
@@ -1482,6 +1483,9 @@ name = "swb-gamehost"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "swb-catalog",
+ "swb-sim",
+ "swb-vehicle",
 ]
 
 [[package]]

@@ -1,0 +1,17 @@
+name = "Low traction charge sounds an intermittent warning only in flight"
+sim = { battery_charge = 0.30 }
+
+[[step]]
+run = 5.1
+expect = ["logger.low == 0"]
+
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 2
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 3
+expect = ["logger.low == 1", "flight.landed == 0"]
+[[step]]
+run = 1
+expect = ["logger.low == 0"]

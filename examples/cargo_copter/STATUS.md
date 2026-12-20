@@ -5,6 +5,16 @@ Where the work stands, what is known and what is not, and how to continue. Read 
 `openspec/specs/vehicle-cargo-copter/spec.md` (requirements). General game and simulator facts
 live in `openspec/specs/game-facts/spec.md` and `openspec/specs/simulator/spec.md`.
 
+## Superseded by `examples/cargo_steady` (2026-12-20)
+
+The game's propeller and motor rules were read from `server64.exe` and checked on the game
+engine (`openspec/specs/game-facts/spec.md`, "Aircraft propeller thrust"). The builds below
+most likely flipped because the compiled propellers had no `blade_pitch` and so ran at pitch 1
+plus the collective, with the motors competing for one battery's supply. Cargo Steady now lives in
+`examples/cargo_steady` as its own project, flies on thrust by collective, and passes its flight
+tests on both engines. This project's scenario tests assume the old propeller model and no
+longer pass; the notes below are history.
+
 ## Cargo Steady build 88, revision 83
 
 The latest recording is attributed to build 87 by test order. At tick 3324

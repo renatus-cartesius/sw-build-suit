@@ -7,3 +7,6 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+swb-catalog.workspace = true
+swb-sim.workspace = true
+swb-vehicle.workspace = true
