@@ -185,9 +185,57 @@ fn check(c: &Cond, sig: &BTreeMap<String, f32>) -> Result<(bool, f32), String> {
     Ok((ok, a))
 }
 
-/// Runs one test on a vehicle.
-pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog, cfg: SimConfig) -> TestReport {
-    let mut rep = TestReport {
+/// Ticks between trace samples: 6 (0.1 s) by default; `swb test --csv` sets 1 to keep every tick.
+pub static TRACE_EVERY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(6);
+
+/// A simulation a scenario can drive: the Bullet world here, or another engine (the game).
+pub trait Engine {
+    /// Ticks run so far (1/60 s each).
+    fn ticks(&self) -> u64;
+    /// Runs one tick.
+    fn step(&mut self) -> Result<(), String>;
+    /// Sets a control (axis, hotkey, button, lever, keypad) by name; false if there is none.
+    fn set_control(&mut self, name: &str, value: f32) -> bool;
+    fn controls(&self) -> Vec<String>;
+    /// Every signal after the last tick.
+    fn signals(&mut self) -> BTreeMap<String, f32>;
+    /// Lua script errors seen so far.
+    fn script_errors(&self) -> Vec<String>;
+    fn time(&self) -> f64 {
+        self.ticks() as f64 * crate::DT as f64
+    }
+}
+
+/// The Bullet world with the test's vehicle and objects.
+struct SimEngine {
+    w: World,
+    objects: Vec<(String, usize)>,
+}
+
+impl Engine for SimEngine {
+    fn ticks(&self) -> u64 {
+        self.w.tick
+    }
+    fn step(&mut self) -> Result<(), String> {
+        self.w.step();
+        Ok(())
+    }
+    fn set_control(&mut self, name: &str, value: f32) -> bool {
+        self.w.vehicles[0].set_control(name, value)
+    }
+    fn controls(&self) -> Vec<String> {
+        self.w.vehicles[0].control_list().into_iter().map(|c| c.name).collect()
+    }
+    fn signals(&mut self) -> BTreeMap<String, f32> {
+        signals(&self.w, &self.objects)
+    }
+    fn script_errors(&self) -> Vec<String> {
+        self.w.vehicles[0].script_errors.clone()
+    }
+}
+
+fn new_report(file: &str, t: &Test, vehicle_name: &str) -> TestReport {
+    TestReport {
         file: file.to_string(),
         name: t.name.clone().unwrap_or_else(|| file.to_string()),
         vehicle: vehicle_name.to_string(),
@@ -196,31 +244,47 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
         checks: vec![],
         seconds: 0.0,
         trace: BTreeMap::new(),
-    };
-    let fail = |rep: &mut TestReport, step: usize, time: f64, condition: &str, message: String| {
-        rep.ok = false;
-        rep.failures.push(Failure { step, time, condition: condition.to_string(), message });
-    };
-    let total: f64 = t.step.iter().map(|s| s.run.max(0.0)).sum();
-    if total / crate::DT as f64 > crate::MAX_TICKS as f64 {
-        fail(&mut rep, 0, 0.0, "", format!("the steps run {total:.0} s; a test may run at most {} s", crate::MAX_TICKS / 60));
-        return rep;
     }
+}
+
+fn fail(rep: &mut TestReport, step: usize, time: f64, condition: &str, message: String) {
+    rep.ok = false;
+    rep.failures.push(Failure { step, time, condition: condition.to_string(), message });
+}
+
+/// A report for a test that could not start.
+pub fn failed(file: &str, t: &Test, vehicle_name: &str, message: String) -> TestReport {
+    let mut rep = new_report(file, t, vehicle_name);
+    fail(&mut rep, 0, 0.0, "", message);
+    rep
+}
+
+/// Runs one test on a vehicle in the simulator.
+pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog, cfg: SimConfig) -> TestReport {
     let mut cfg = cfg;
     if let Err(e) = cfg.params.set_numbers(&t.sim) {
-        fail(&mut rep, 0, 0.0, "", format!("sim: {e}"));
-        return rep;
+        return failed(file, t, vehicle_name, format!("sim: {e}"));
     }
     let mut w = World::new(cfg);
     if let Err(e) = w.spawn(v, cat, vehicle_name) {
-        fail(&mut rep, 0, 0.0, "", format!("cannot simulate: {e}"));
-        return rep;
+        return failed(file, t, vehicle_name, format!("cannot simulate: {e}"));
     }
     let objects: Vec<(String, usize)> = t
         .object
         .iter()
         .map(|o| (o.name.clone(), w.drop_box(o.at, [o.size[0] / 2.0, o.size[1] / 2.0, o.size[2] / 2.0], o.mass, [0.0; 3])))
         .collect();
+    run_on(&mut SimEngine { w, objects }, file, t, vehicle_name)
+}
+
+/// Runs one test's steps and conditions on an engine whose vehicle (and objects) are in place.
+pub fn run_on(e: &mut dyn Engine, file: &str, t: &Test, vehicle_name: &str) -> TestReport {
+    let mut rep = new_report(file, t, vehicle_name);
+    let total: f64 = t.step.iter().map(|s| s.run.max(0.0)).sum();
+    if total / crate::DT as f64 > crate::MAX_TICKS as f64 {
+        fail(&mut rep, 0, 0.0, "", format!("the steps run {total:.0} s; a test may run at most {} s", crate::MAX_TICKS / 60));
+        return rep;
+    }
     // Parse every condition up front.
     let mut steps = vec![];
     for (si, s) in t.step.iter().enumerate() {
@@ -239,22 +303,15 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
         .flat_map(|c| [&c.left, &c.right])
         .filter_map(|o| if let Operand::Sig(n, _) = o { Some(n.clone()) } else { None })
         .collect();
-    let sample = |w: &World, rep: &mut TestReport| {
-        if w.tick % 6 == 0 {
-            let s = signals(w, &objects);
-            for n in &traced {
-                if let Some(x) = s.get(n) {
-                    rep.trace.entry(n.clone()).or_default().push((w.time(), *x));
-                }
-            }
-        }
-    };
-    let controls: Vec<String> = w.vehicles[0].control_list().into_iter().map(|c| c.name).collect();
+    let t0 = e.ticks();
+    let time = |e: &dyn Engine| (e.ticks() - t0) as f64 * crate::DT as f64;
+    let controls = e.controls();
     for (si, s) in t.step.iter().enumerate() {
         let sn = si + 1;
         for (k, x) in s.set.iter().map(|(k, x)| (k, *x)).chain(s.press.iter().map(|k| (k, 1.0))) {
-            if !w.vehicles[0].set_control(k, x) {
-                fail(&mut rep, sn, w.time(), k, format!("no control `{k}`; controls: {}", controls.join(", ")));
+            if !e.set_control(k, x) {
+                let now = time(e);
+                fail(&mut rep, sn, now, k, format!("no control `{k}`; controls: {}", controls.join(", ")));
                 return rep;
             }
         }
@@ -264,13 +321,26 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
         for k in 0..ticks.max(if s.press.is_empty() { 0 } else { release }) {
             if k == release {
                 for p in &s.press {
-                    w.vehicles[0].set_control(p, 0.0);
+                    e.set_control(p, 0.0);
                 }
             }
-            w.step();
-            sample(&w, &mut rep);
-            if !steps[si].1.is_empty() {
-                let sig = signals(&w, &objects);
+            if let Err(msg) = e.step() {
+                let now = time(e);
+                fail(&mut rep, sn, now, "", msg);
+                rep.seconds = now;
+                return rep;
+            }
+            let now = time(e);
+            let sample = (e.ticks() - t0) % TRACE_EVERY.load(std::sync::atomic::Ordering::Relaxed).max(1) == 0;
+            if sample || !steps[si].1.is_empty() {
+                let sig = e.signals();
+                if sample {
+                    for n in &traced {
+                        if let Some(x) = sig.get(n) {
+                            rep.trace.entry(n.clone()).or_default().push((now, *x));
+                        }
+                    }
+                }
                 for (ci, c) in steps[si].1.iter().enumerate() {
                     if always_failed[ci] {
                         continue;
@@ -279,35 +349,35 @@ pub fn run(file: &str, t: &Test, vehicle_name: &str, v: &Vehicle, cat: &Catalog,
                         Ok((true, _)) => {}
                         Ok((false, a)) => {
                             always_failed[ci] = true;
-                            fail(&mut rep, sn, w.time(), &c.text, format!("broken at t = {:.2} s: value {a}", w.time()));
+                            fail(&mut rep, sn, now, &c.text, format!("broken at t = {now:.2} s: value {a}"));
                         }
-                        Err(e) => {
+                        Err(msg) => {
                             always_failed[ci] = true;
-                            fail(&mut rep, sn, w.time(), &c.text, e);
+                            fail(&mut rep, sn, now, &c.text, msg);
                         }
                     }
                 }
             }
         }
-        let sig = signals(&w, &objects);
+        let now = time(e);
+        let sig = e.signals();
         for c in &steps[si].0 {
             match check(c, &sig) {
                 Ok((ok, a)) => {
                     rep.checks.push((sn, c.text.clone(), a, ok));
                     if !ok {
-                        fail(&mut rep, sn, w.time(), &c.text, format!("value {a} at t = {:.2} s", w.time()));
+                        fail(&mut rep, sn, now, &c.text, format!("value {a} at t = {now:.2} s"));
                     }
                 }
-                Err(e) => fail(&mut rep, sn, w.time(), &c.text, e),
+                Err(msg) => fail(&mut rep, sn, now, &c.text, msg),
             }
         }
-        for e in &w.vehicles[0].script_errors {
-            let e = e.clone();
-            if !rep.failures.iter().any(|f| f.message == e) {
-                fail(&mut rep, sn, w.time(), "script", e);
+        for err in e.script_errors() {
+            if !rep.failures.iter().any(|f| f.message == err) {
+                fail(&mut rep, sn, now, "script", err);
             }
         }
     }
-    rep.seconds = w.time();
+    rep.seconds = time(e);
     rep
 }

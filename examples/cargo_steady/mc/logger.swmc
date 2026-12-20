@@ -1,0 +1,60 @@
+// Flight logger: sends the physics sensor, the flight chip's commands, the propeller collectives
+// the thrust-vector targets, the four vector pivots' measured angles (Current Rotation,
+// turns; on the sensor's unused x/z position channels and 31-32) to `swb telemetry` on the game PC (port 8765), one CSV row every
+// 0.1 s. Nothing flies on it; it only records, so the game's real response can be fitted.
+
+microcontroller "Logger" (6 x 5) {
+    in composite phys  at (0, 0)
+    in number    lift  at (1, 0)
+    in number    pitch at (2, 0)
+    in number    roll  at (3, 0)
+    in number    yaw   at (4, 0)
+    in number    c_lf  at (5, 0)
+    in number    c_rf  at (0, 1)
+    in number    c_lr  at (1, 1)
+    in number    c_rr  at (2, 1)
+    in bool paired at (3, 1)
+    out bool low at (4, 1)
+    in number    charge at (5, 1)
+    in bool      valid at (0, 2)
+    in number    ud  at (1, 2)
+    in number    charge_rf  at (2, 2)
+    in number    charge_lr  at (3, 2)
+    in number    charge_rr  at (4, 2)
+
+    in number rps_lf at (0, 3)
+    in number rps_rf at (1, 3)
+    in number rps_lr at (2, 3)
+    in number rps_rr at (3, 3)
+    in number ws at (4, 3)
+    in number lr at (5, 3)
+    in bool landed at (5, 2)
+    in bool boost at (5, 4)
+    in number motor_lf at (4, 4)
+    in bool mag_lf at (0, 4)
+    in bool mag_rf at (1, 4)
+    in bool mag_lr at (2, 4)
+    in bool mag_rr at (3, 4)
+    script = lua file "../lua/logger.lua" {
+        input boost -> 8
+        input motor_lf -> 28
+        input phys
+        input mag_rr -> 7
+        input mag_lr -> 6
+        input mag_rf -> 5
+        input mag_lf -> 4
+        input landed -> 2
+        input lr -> 6
+        input ws -> 4
+        input rps_rr -> 19
+        input rps_lr -> 18
+        input rps_rf -> 14
+        input rps_lf -> 13
+        input lift -> 20   input pitch -> 21   input roll -> 22   input yaw -> 23
+        input c_lf -> 24   input c_rf -> 25   input c_lr -> 26   input c_rr -> 27
+        input paired -> 3  input charge -> 30
+        input ud -> 1   input charge_rf -> 3   input charge_lr -> 31   input charge_rr -> 32
+        input valid -> 1
+    }
+    low = script.bool[1]
+}

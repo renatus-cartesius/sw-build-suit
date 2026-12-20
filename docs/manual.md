@@ -238,14 +238,20 @@ slower fans `sim = { fan_tau_up = 1.0, fan_tau_down = 2.0 }` or a slower blade p
 swb test examples/jeep                 # compile locally and run (parallel, one world per test)
 swb test examples/jeep -v --trace      # every checked value; the named signals every 0.5 s
 swb test --remote examples/jeep        # push, build and test on the server
+swb test examples/jeep --csv out/sim   # also write every tick of the named signals to CSV files
+swb test examples/cargo_steady --engine game --site 15959,23.5,-3173   # on the game's own engine
 ```
+
+`--engine game` runs the same tests in the game's dedicated server under Wine (Linux only; setup,
+limits and comparing the engines: [game-engine.md](game-engine.md)).
 
 The web UI's **Test** button does the same for the open project; `POST /api/projects/{p}/test`
 returns the report (checks, failures, signal traces). Worked examples: `examples/jeep` (twelve
 tests), `examples/port_crane` (an electric container crane; fourteen tests, one moving a
 container), `examples/cargo_copter` (a diesel-electric multicopter that carries a container,
 stabilised by its own PID chip; twenty-one tests, some in wind or with slower fans) and
-`examples/bizjet` (an experimental eight-seat jet; nine tests).
+`examples/bizjet` (an experimental eight-seat jet; nine tests). `examples/cargo_steady` is the
+cargo copter on collective-controlled propellers, verified on both engines.
 
 ### Web UI
 

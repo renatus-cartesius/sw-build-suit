@@ -1,0 +1,45 @@
+name = "1.5x inertia, gusty wind and a container"
+description = "Robustness: the game's motor response, inertia and wind are not calibrated; the controller must stay calm when they differ."
+sim = { wind_speed = 12, wind_gust = 0.6, inertia_scale = 1.5 }
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1400
+
+[[step]]
+note = "standing on its wheels astride the container: key 3 lowers the magnet arms"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.lowered == 1", "abs(arm_lf.current_rotation) < 0.02", "abs(arm_rr.current_rotation) < 0.02"]
+
+[[step]]
+note = "magnets on"
+press = ["pilot.hotkey_2"]
+run = 1
+expect = ["flight.carrying == 1"]
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 6
+always = ["vehicle.tilt < 14"]
+[[step]]
+note = "hover"
+set = { "pilot.axis_4" = 0 }
+run = 20
+expect = ["vehicle.y > 9", "vehicle.speed < 4.0"]
+always = ["vehicle.tilt < 14"]
+[[step]]
+note = "full W"
+set = { "pilot.axis_2" = 1 }
+run = 15
+expect = ["vehicle.z > 15"]
+always = ["vehicle.tilt < 25", "vehicle.y > 8"]
+[[step]]
+note = "released: stops without swinging up"
+set = { "pilot.axis_2" = 0 }
+run = 35
+expect = ["vehicle.speed < 5.5"]
+always = ["vehicle.tilt < 25", "vehicle.y > 8"]

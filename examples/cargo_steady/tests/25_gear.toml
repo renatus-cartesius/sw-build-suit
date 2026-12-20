@@ -1,0 +1,17 @@
+name = "The magnet arms rise at spawn, key 3 lowers them straight down and raises them again"
+
+[[step]]
+note = "at spawn the arms swing up and out: left and right opposite ways"
+run = 3
+expect = ["gear.lowered == 0", "arm_lf.current_rotation < -0.2", "arm_lr.current_rotation < -0.2", "arm_rf.current_rotation > 0.2", "arm_rr.current_rotation > 0.2", "mag_lf.y > 3.1"]
+[[step]]
+note = "key 3: straight down"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.lowered == 1", "abs(arm_lf.current_rotation) < 0.02", "abs(arm_rf.current_rotation) < 0.02", "mag_lf.y < 3.0"]
+always = ["vehicle.tilt < 2"]
+[[step]]
+note = "key 3 again: up"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.lowered == 0", "arm_lf.current_rotation < -0.2", "arm_rf.current_rotation > 0.2"]

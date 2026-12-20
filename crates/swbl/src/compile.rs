@@ -180,6 +180,9 @@ pub struct VehicleCompiler<'a> {
     /// Placed index of the multi-body part whose `on` block we are in.
     on_parent: Option<usize>,
     allow_overlaps: bool,
+    /// `allow game_defaults`: write no editor defaults; attributes the source leaves out load
+    /// with the game's own defaults (decompiled vehicles that lack them).
+    game_defaults: bool,
     allow_unknown: bool,
     nochild: bool,
     unknown_part: swb_catalog::Part,
@@ -259,6 +262,7 @@ impl<'a> VehicleCompiler<'a> {
             body: 0,
             on_parent: None,
             allow_overlaps: false,
+            game_defaults: false,
             allow_unknown: false,
             nochild: false,
             unknown_part: serde_json_free_unknown(),
@@ -299,7 +303,8 @@ impl<'a> VehicleCompiler<'a> {
             Stmt::Allow(what, sp) => match what.as_str() {
                 "overlaps" => self.allow_overlaps = true,
                 "unknown_parts" => self.allow_unknown = true,
-                _ => return self.err(*sp, format!("unknown `allow {what}` (overlaps, unknown_parts)")),
+                "game_defaults" => self.game_defaults = true,
+                _ => return self.err(*sp, format!("unknown `allow {what}` (overlaps, unknown_parts, game_defaults)")),
             },
             Stmt::Let(n, e) => {
                 let v = eval(&self.src, &self.env, e)?;
@@ -632,6 +637,21 @@ impl<'a> VehicleCompiler<'a> {
             c.props.push(("ac".into(), col));
         }
         c.props.push(("sc".into(), surfaces.to_string()));
+        // The editor places propellers and rotors with blade pitch 0 and saves `blade_pitch="0"`
+        // where the definition's default differs. Without the attribute the game loads
+        // `force_emitter_default_pitch` (1 for the aircraft propeller and the main rotors), and
+        // since the effective pitch is clamp(blade_pitch + collective, -1, 1), any collective
+        // >= 0 then means full pitch.
+        if !self.game_defaults && p.props.contains_key("blade_pitch") && p.param("force_emitter_default_pitch").is_some_and(|d| d != 0.0) {
+            c.set_prop("blade_pitch", "0");
+        }
+        // Seat hotkeys: the editor saves `hotkey_N="1"` (push: the output follows the key).
+        // Without it the game makes the hotkey a toggle that flips on every press.
+        if !self.game_defaults && p.props.contains_key("hotkey_0") {
+            for k in 0..6 {
+                c.set_prop(&format!("hotkey_{k}"), "1");
+            }
+        }
         let mut set_here = std::collections::HashSet::new();
         for (k, sp, v) in props {
             let repeat = !set_here.insert(k.clone());

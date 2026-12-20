@@ -1,55 +1,216 @@
 ---
 name: stormworks-build
-description: Create or change a Stormworks vehicle or microcontroller with this suite — SWBL source, Lua, scenario tests, simulation and a game-ready build. Use when asked to build, design, fix or extend a vehicle, car, boat, aircraft, drivetrain, engine setup or microcontroller (chip) for Stormworks, or to write tests for one.
+description: Create, change or test a Stormworks vehicle or microcontroller project with this suite — SWBL source, Lua chips, scenario tests on the simulator and on the game's own engine, and a build on the swb server. Use when asked to build, design, fix, tune or extend a vehicle, car, boat, aircraft, copter, drivetrain, engine setup or microcontroller (chip) for Stormworks, to work on an existing vehicle project under examples/, or to write tests for one. Several agents may work on different projects at once.
 ---
 
 # Building Stormworks vehicles and microcontrollers
 
-The deliverable is a **project that builds without warnings, passes scenario tests in the
-simulator, and can be opened in the web UI** — not just XML. Never hand over a vehicle that has
-not been driven in the simulator. Write every file (SWBL, Lua, TOML, README, comments) in English.
+The deliverable is a **project that builds without warnings, passes its scenario tests on the
+simulator and on the game engine (or names each gap), and is on the swb server** — not just XML.
+Never hand over a vehicle that has not been driven in a test. Write every file (SWBL, Lua, TOML,
+README, comments, TODO and KNOWLEDGE entries) in English, whatever language the chat is in.
 
-Language reference: [reference.md](reference.md). Worked examples: `examples/jeep/` (modular
-engine, 5-speed box, automatic clutch, 12 tests), `examples/port_crane/` (electric drive,
-robotic arm with inverse kinematics, Mag-All spreader, a container moved in the tests) and
-`examples/cargo_copter/` (diesel-electric copter on vectored propellers with folding wheel legs, own PID stabilisation, wind and slow-response
-robustness tests) and `examples/bizjet/` (an experimental eight-seat jet with a fly-by-wire
-chip). Facts about pipes, wheels and gearboxes: `docs/drivetrain.md`. Chip components:
-`docs/mc-components.md`. Facts verified in the game (sensor channels and signs, fan lag, part
-quirks) and the requirements per capability: `openspec/specs/` (start with
-`game-facts/spec.md`); record new in-game facts there.
+## The three rules
 
-## Workflow
+Several agents work on vehicle projects at once, each on its own project, while a main agent
+maintains the suite (`crates/`, `docs/`, `openspec/`, this skill).
 
-1. **Understand the goal** in testable terms: what must work (starts, top speed, climbs,
-   floats, hovers at altitude…) and the controls (seat axes, hotkeys, buttons).
-2. **Find a reference in the game's own files** before designing anything mechanical. Use the
-   current presets (`game-data/Stormworks/rom/data/preset_vehicles_advanced/`:
-   `preset_engines`, `preset_tractor`, …), not mission vehicles (many predate modular engines).
+1. **Stay inside your project folder** (`examples/<project>/`). Create and change files only
+   there. Do not edit the suite (`crates/`, `tools/`, `docs/`, `openspec/`, `catalog/`, this
+   skill, `Cargo.*`), other projects, or shared config; do not run `cargo` (it rebuilds the
+   `swb` binary other agents are using) or `docker`. Scratch files go in your own temp folder or
+   `examples/<project>/out/` (ignored by git). Read anything you like.
+2. **Suite problems go to `TODO.md`** (repository root). When the suite gets in your way — a
+   compiler error you believe is wrong, a part or signal the simulator lacks, a test feature you
+   need, a game-engine limit, a simulator result that contradicts the game — do not patch the
+   suite and do not hack around it silently. Append an entry (format below), work around it
+   inside your project if you can, say so in your project's STATUS.md, and carry on.
+3. **What you learn goes to `KNOWLEDGE.md`** (repository root): facts about the game or its
+   parts, measurements, results of experiments, things that did not work and why, pitfalls in
+   the process. The main agent checks them and moves verified facts into
+   `openspec/specs/game-facts/spec.md` and this skill.
+
+Both files are shared: **append only**, with one shell command, so parallel agents never
+overwrite each other's entries. Never rewrite or reorder them; the main agent curates them.
+
+```sh
+cat >> TODO.md <<'EOF'
+
+## 2026-12-20 · cargo_steady · game engine cannot spawn test objects
+- Need: run tests 10-12 and 27 (a container) with `--engine game`.
+- Seen: "test objects are not supported on the game engine yet".
+- Workaround: those tests run on the simulator only (STATUS.md says so).
+EOF
+
+cat >> KNOWLEDGE.md <<'EOF'
+
+## 2026-12-20 · cargo_steady · vertical speed is noisy on the ground in the game
+- Fact: standing on its wheels the copter's vertical speed wanders about ±0.5 m/s.
+- Source: test 08 on the game engine (`--csv`), compared with the simulator's ±0.05.
+- Confidence: verified in game (game engine).
+- Use: detect a landing by height above the takeoff point, not by vertical speed.
+EOF
+```
+
+Confidence is one of: *verified in game* (game engine run, flight log or in-game trial),
+*simulator only*, or *hypothesis*.
+
+## Project layout
+
+Every project is a folder under `examples/` with its own name, which is also its project name on
+the server (`swb.toml` `name`):
+
+```
+examples/<project>/
+  swb.toml        name, [sim] ground/water and calibrated simulator numbers
+  src/*.swbl      the vehicle(s)
+  mc/*.swmc       microcontrollers;  lua/*.lua  their scripts (4096 characters each at most)
+  tests/*.toml    scenario tests, one per file
+  README.md       what it is, controls, design, chip properties, results on both engines,
+                  what to check by hand in the game
+  STATUS.md       where the work stands: done, open, known gaps (with TODO.md references), next
+                  steps; written so another agent can continue without the conversation
+  out/            build output and CSVs (ignored by git)
+```
+
+Tools: `swb` is `target/release/swb` (built by the main agent). Run every command from the
+project folder. Reference material: [reference.md](reference.md) (SWBL), `docs/manual.md`
+(commands), `docs/game-engine.md` (the game engine), `docs/drivetrain.md` (pipes, wheels,
+gearboxes), `docs/mc-components.md` (chip components), `openspec/specs/game-facts/spec.md`
+(verified game facts: read it before you design), and `KNOWLEDGE.md` (recent findings, not yet
+curated). Worked examples:
+- `examples/jeep/`: modular engine, 5-speed box, automatic clutch.
+- `examples/port_crane/`: electric drive, robotic arm, Mag-All spreader, a moved container.
+- `examples/cargo_steady/`: diesel-electric copter on collective propellers, own stabilisation,
+  landing; checked on both engines.
+- `examples/bizjet/`: experimental jet with a fly-by-wire chip.
+- `examples/cargo_copter/`: superseded history of the copter.
+
+## Developing a new vehicle
+
+1. **Goal in testable terms**: what must work (starts, top speed, climbs, floats, hovers, lands,
+   carries…) and the controls (seat axes, hotkeys, buttons). Ask the user if unclear.
+2. **Check the name is free**: no `examples/<project>/` and no server project of that name
+   (`swb project list`). Then `swb init examples/<project>`, and add `tests/`, `mc/`,
+   `README.md` and `STATUS.md`.
+3. **Find a reference in the game's own files** before designing anything mechanical. Use the
+   current presets (`game-data/Stormworks/rom/data/preset_vehicles_advanced/`: `preset_engines`,
+   `preset_tractor`, …), not mission vehicles (many predate modular engines):
    ```sh
-   swb decompile game-data/.../preset_engines.xml -o /tmp/ref/engines.swbl
-   swb inspect --pipes game-data/.../preset_tractor.xml
+   swb decompile ../../game-data/.../preset_engines.xml -o out/ref/engines.swbl
+   swb inspect --pipes ../../game-data/.../preset_tractor.xml
    ```
-   Copy engine/drivetrain clusters part for part with one fixed offset (a small script that
-   shifts `at (x, y, z)` works), and rename the parts you wire.
-3. **Pick parts** with the catalog; avoid parts marked deprecated:
+   Copy engine/drivetrain clusters part for part with one fixed offset, and rename the parts you
+   wire.
+4. **Pick parts** with the catalog; avoid parts marked deprecated:
    ```sh
    swb catalog search gearbox        # "(deprecated)" = not in the game's editor
    swb catalog show wheel_advanced_5_sus   # size, nodes (names to use in wires), properties
    ```
-4. **Create the project**: `swb init <name>` (or copy `examples/jeep` structure):
-   `swb.toml` (`[sim] ground = 0` / `water = 0`), `src/<name>.swbl`, `mc/*.swmc`, `lua/*.lua`,
-   `tests/*.toml`, `README.md` (controls, chip properties, what to check in game).
-5. **Write the tests first** (see below), then the vehicle, then iterate:
+5. **Write the tests first** ("Developing through tests"), then the vehicle and its chips, one
+   behaviour at a time.
+6. **Iterate on the simulator** (fast, parallel, safe to run any time):
    ```sh
-   swb check src/<name>.swbl          # zero errors AND zero warnings
-   swb build src/<name>.swbl -o out && swb inspect --pipes out/vehicles/<Name>.xml
-   swb test                           # in the project dir; -v values, --trace time series
+   swb check src/<name>.swbl                 # zero errors AND zero warnings
+   swb build src/<name>.swbl -o out
+   swb test .                                # -f <name> one test, -v values, --trace series
+   swb test . -f <name> --csv out/sim        # every tick of the traced signals
    ```
-6. **Deliver on the server**: `swb test --remote` (pushes, builds, tests), then start a session
-   (`swb run <Vehicle>` or the web UI's Run) and give the user the `?session=` link and the
-   build download. Report what passed, what the simulator does not model, and what to check in
-   game.
+7. **Check on the game engine** (slow, one run at a time on this machine; see below):
+   ```sh
+   flock /tmp/swb-game-engine.lock swb test . --engine game --site 15959,23.5,-3173 --csv out/game
+   ```
+   Compare `out/sim/<test>.csv` with `out/game/<test>.csv` where they disagree. A difference you
+   can explain goes to KNOWLEDGE.md; one that needs a simulator fix goes to TODO.md.
+8. **Put it on the server** (`SWB_SERVER` names it; ask the user if it is unset):
+   ```sh
+   swb push . -m "what changed"      # first push creates the project and .swb/ sync state
+   swb test --remote .               # build and test on the server's simulator
+   ```
+   The user installs it in the game with `swb install <project>` on the game PC.
+9. **Hand over**: README and STATUS.md current; report what passed on each engine, the known
+   gaps (with their TODO.md entries), and what to check by hand in the game.
+
+## Working on an existing project
+
+1. Read its README.md and STATUS.md, then the relevant TODO.md and KNOWLEDGE.md entries.
+2. **Baseline first**: run `swb test .` (and the game engine if the change is about game
+   behaviour) before you change anything, and note what already fails. Your change must not make
+   a passing test fail; if a threshold was wrong, say why in the test file and in STATUS.md.
+3. Sync with the server: `swb pull .` if someone may have changed it there. A folder without
+   `.swb/` whose project already exists on the server cannot push (every file conflicts): ask the
+   main agent, or replace the server copy with
+   `tar czf out/p.tgz swb.toml src mc lua tests && swb project import <project> out/p.tgz --replace`
+   only when the folder is the source of truth.
+4. Change, test on both engines, push, update STATUS.md and README.md, report.
+5. Never regenerate a project from another one's tools (for example
+   `examples/cargo_copter/tools/bench.py` overwrites the server's `cargo_steady`).
+
+## The game engine is shared
+
+`swb test --engine game` starts the game's dedicated server under Wine in `out/gamehost/` of the
+repository, with the agent on port 18800. There is one per machine: two runs at once share its
+Wine prefix and work folder, and a second run attaches to the first one's server. Always wrap
+game-engine runs in `flock /tmp/swb-game-engine.lock …` (it waits for the other run), keep them
+short (`-f` the tests you need), and never kill a `server64.exe` you did not start. A run takes
+about 1/5.5 of the simulated time plus ~30 s start-up.
+
+Game-engine limits today: tests with `[[object]]`s or `sim = {…}` parameters fail there by
+design (they run on the simulator only); some simulator-only signals (a Mag-All's position) do
+not exist. Do not count these as vehicle failures; list them as known gaps.
+
+## Developing through tests
+
+Tests are how a vehicle is designed here, not a check at the end. Every behaviour the user asks
+for becomes a test before the parts and chips that make it happen; every bug becomes a test that
+fails before it is fixed. A vehicle is as good as its tests: a behaviour no test checks is not
+known to work.
+
+**The loop**
+1. Write the test for the next behaviour. Run it and watch it **fail for the reason you expect**
+   (the wrong value, not a typo in a signal name).
+2. Make the smallest change in the vehicle or a chip that should make it pass. Run only that
+   test: `swb test . -f <test>`.
+3. When it passes, run the whole suite on the simulator. Nothing that passed may fail now.
+4. At milestones (a new mode works, before a hand-over) run the affected tests on the game
+   engine. Where the engines disagree, compare CSVs before you change anything.
+
+**Targeted tests**
+- **One behaviour per test**, named as a claim a pilot would check: "Down arrow lands it; once
+  down the propellers stop", not "landing test". The file name orders the suite
+  (`01_on_ground`, `02_…`); keep the basic ones first.
+- **Assert the outcome, plus the one or two invariants that prove it happened the right way**:
+  `expect` for the end state of a step, `always` for what must hold throughout (no tilt over 5°,
+  no sink faster than 4.2 m/s, no creep). Prefer physical signals (`vehicle.*`, a part's output)
+  to a chip's own claim about itself; use echoed chip state (`flight.landed`) to pin the mode.
+- **Short**: set up the situation in the fewest steps and seconds that reach it, and give each
+  step just the run time its behaviour needs plus a margin. A suite that runs in seconds gets run
+  after every change; the game engine runs at 5.5× real time, so a 60 s test costs 11 s there.
+- **Thresholds with a reason**: about 70-80 % of what the vehicle achieves, or the user's
+  requirement, whichever is stricter; never moved to make a failing test pass without writing
+  down why (a comment in the test, a line in STATUS.md). A threshold that the game engine proves
+  wrong is changed to the game's value, with the evidence.
+- **Deterministic**: no dependence on another test's state; each test spawns fresh. The simulator's gusts and
+  sensor glitches are fixed functions of time; keep them in their own robustness tests.
+- **Engine-aware**: put tests that need `[[object]]`s or `sim = {…}` in their own files, so
+  the rest of the suite runs on the game engine; say in the test's `description` which engine a
+  test is for if not both.
+- **Cover** start and idle, every mode and gear, each control and hotkey and its direction,
+  stopping and braking, limits (rev limit, height hold, no creep), smoothness (no jumps, no sag
+  below idle), recovery (sensor dropouts, low battery), robustness (wind, slower actuators, dead
+  time: `sim` parameters) and the instruments.
+
+**Debugging a failure**
+- `swb test . -f <test> -v` prints every checked value; `--trace` the named signals every 0.5 s;
+  `--csv out/sim` every tick, one CSV per test. To trace a signal, add it to an `always`
+  condition that cannot fail (`"mixer.pitch > -100"`) while you debug, and remove it after.
+- Expose what a chip computes on spare outputs (lift share, targets, mode) so tests and traces
+  can see inside it; that costs nothing in game.
+- Same test on both engines with `--csv` gives two CSVs with the same columns: the first tick
+  where they part is where the simulator is wrong (TODO.md) or the vehicle relies on something
+  the game does differently (fix the vehicle).
+- Sweeping a tunable: copy the property into a small script that edits the `.swmc` default, runs
+  `swb test . -f <test> --csv out/sweep`, and prints one line per value (keep it in `out/`).
 
 ## Rules learned the hard way
 
@@ -86,13 +247,18 @@ quirks) and the requirements per capability: `openspec/specs/` (start with
   (the decompiler writes it); an explicit identity can turn it inside out (engine blocks) or make
   it vanish (wheels). Copy clusters from a fresh decompile so these marks come along.
 - SWBL `for` loops iterate numbers/tuples, not part names: unroll wires to named parts.
-- **Propellers and motors**: the game's Aircraft Propellers are not understood. In every cargo
-  copter build the rear ones gave far less thrust than the front ones whatever they were told,
-  and the front ones turned with no command (`examples/cargo_copter/STATUS.md`). Before trusting
-  an attitude loop on several propellers, test each one alone in game and log their speeds
-  (Torque Meter); read `openspec/specs/game-facts/spec.md` first.
-- **Hand-over**: keep the example's `STATUS.md` current (state, open problems, next steps,
-  telemetry layout) so another agent can continue without the conversation.
+- **Propellers and motors**: the simulator now uses the game's own propeller and motor rules
+  (`openspec/specs/game-facts/spec.md`, "Aircraft propeller thrust", "Electric motors"). Pitch is
+  `blade_pitch + collective`; `swbl` writes `blade_pitch = 0`, so the collective is the pitch. A
+  motor at throttle 1 holds about 19.8 rps under any load (Medium motors in Cargo Steady): control thrust by the collective
+  (about 17 kN · p² per propeller at 1:1), not by motor throttle. Motors on one battery share its
+  supply. `examples/cargo_steady` is the working pattern, verified on the game engine.
+- **Seats**: the game ramps seat axes (1% of the way per tick at the default sensitivity 0.1);
+  set `e_axis_sensitivity` to `<axis_sensitivity x="1" y="1" z="1" w="1"/>` on a seat whose chip
+  wants crisp inputs. `swbl` writes the hotkeys as push buttons (`hotkey_N = "1"`); set one to
+  `"0"` for a toggle.
+- **The game engine decides**: a test that passes on the simulator and fails on the game
+  engine is a simulator gap: tune the vehicle for the game, and report the gap in TODO.md.
 - **Arms and heavy loads** (`examples/port_crane`): measure each joint's sign in the simulator
   (drive one joint at a time, watch a Mag-All's `.x/.y/.z`) before writing kinematics. Pivots on
   one axis facing each other need opposite targets. **Robotic Pivot (Power) and Robotic Hinge
@@ -113,7 +279,7 @@ quirks) and the requirements per capability: `openspec/specs/` (start with
   a ~10 t vehicle at the slightest throttle. One Medium motor through 9:1 (two 3:1 gearboxes)
   on one axle and a throttle ramp are plenty for 20 km/h; replace the motors' lost mass with
   ballast if the vehicle carries loads out to the side.
-- **Multicopters** (`examples/cargo_copter`): stabilise in a chip (PID on the physics
+- **Multicopters** (`examples/cargo_steady`; history in `examples/cargo_copter`): stabilise in a chip (PID on the physics
   sensor), never with the gyro part. Fans lag (spin-up ~0.5–2 s, spin-down longer, slower at
   low thrust): a first copter tuned for the simulator's fans swung itself over in game.
   **Fly a logger chip in game first** (`swb telemetry`, `examples/cargo_copter/lua/logger.lua`)
@@ -172,6 +338,10 @@ expect = ["engine_1.rps > 15", "engine_1.rps < 18.5"]   # end of step
 always = ["vehicle.speed < 0.3", "abs(engine_1.torque) < 2000"]  # every tick
 ```
 
+- Seat axes ramp in the game (1% a tick at the default sensitivity) and in the simulator; a test
+  holding an axis for a short step measures the ramp, not the vehicle, unless the seat sets
+  `axis_sensitivity` 1. `press` on a hotkey is a 0.25 s push; hotkeys are push buttons unless
+  the seat sets `hotkey_N = "0"`.
 - Controls: `<seat>.axis_1..4` (1 = A/D, 2 = W/S), `<seat>.hotkey_1..6`, buttons/levers by
   name. Part names come from `custom_name` (lowercased, `_`), a chip's name (`"Jeep
   Drivetrain"` → `jeep_drivetrain`), else `<part id>_<n>`. Unknown names fail with the list of
@@ -185,12 +355,7 @@ always = ["vehicle.speed < 0.3", "abs(engine_1.torque) < 2000"]  # every tick
   of `swb_sim::Params`) at the top of a test. A test runs at most an hour of game time.
 - Loose objects (a container to pick up): `[[object]]` with `name`, `at` (centre, game metres),
   `size` (full extents, m) and `mass`; signals `<name>.x/y/z/speed/tilt`.
-- Cover: start/idle, every gear or mode, braking/stopping, reverse, steering direction,
-  limits (rev limit, altitude hold, no creep), smoothness (no jumps, no sag below idle), each
-  hotkey, and the instruments. Set thresholds at ~70–80 % of
-  what the simulator achieves, so tests catch regressions without being brittle.
-- Debug with `swb test -f <name> --trace` or `cargo run --release -p swb-sim --example drive
-  -- <vehicle.xml> <every> <sig,sig> <t:control=value> …` for tick-level traces.
+- What to cover, how to set thresholds and how to debug: "Developing through tests" above.
 
 ## What the simulator does not prove
 

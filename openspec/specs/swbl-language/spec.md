@@ -45,3 +45,18 @@ with cut-outs.
 #### Scenario: Bizjet fuselage
 - **WHEN** `examples/bizjet` compiles
 - **THEN** its fuselage is a hollow loft with door and windows skipped (tests in `crates/swbl/tests/lang.rs`)
+
+### Requirement: Editor defaults
+The compiler SHALL write what the game's editor writes when the source leaves it out:
+`blade_pitch = 0` on parts whose `force_emitter_default_pitch` is not 0 (aircraft propellers,
+main rotors; the game would load pitch 1) and `hotkey_0`-`hotkey_5 = 1` on seats (push buttons;
+the game would load toggles). `allow game_defaults` turns this off; the decompiler writes it for
+vehicles that lack these attributes, so they round-trip exactly.
+
+#### Scenario: Propeller in a new vehicle
+- **WHEN** a source places an `aircraft_propeller` without `blade_pitch`
+- **THEN** its XML has `blade_pitch="0"` and the collective alone sets the pitch
+
+#### Scenario: Game vehicle round trip
+- **WHEN** a game vehicle whose seats lack hotkey modes is decompiled and compiled
+- **THEN** the XML has no hotkey attributes the source did not have (`crates/swbl/tests/roundtrip.rs`)

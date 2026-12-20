@@ -1,0 +1,38 @@
+    // Flight panel in front of the pilot. Port gauge shows the weakest bank.
+    dash = microcontroller dashboard at (5, 15, -5)
+    fill block from (-4, 15, 20) to (0, 17, 20) paint #26333B
+    panel = monitor_2x3 at (-2, 18, 20) facing +y up -z
+    reserve = dial at (-4, 18, 20) facing +y up -z {
+        custom_name = "Min battery %"
+        min_value = 0
+        max_value = 100
+    }
+    climb = dial at (0, 18, 20) facing +y up -z {
+        custom_name = "Vertical m/s"
+        min_value = -5
+        max_value = 5
+    }
+    wire dash.power -> panel.power_switch
+    wire dash.video -> panel.video_signal
+    wire dash.power -> reserve.backlight
+    wire dash.power -> climb.backlight
+    wire dash.lowest -> reserve.value_to_display
+    wire fly.vspeed -> climb.value_to_display
+    wire bat.electric_store -> panel.electric
+    wire bat.electric_store -> reserve.electric
+    wire bat.electric_store -> climb.electric
+    wire sensor.composite -> dash.phys
+    wire cond.height -> dash.altitude
+    wire fly.heading -> dash.heading
+    wire fly.vspeed -> dash.vertical
+    wire cond.valid -> dash.valid
+    wire bat.charge -> dash.aux
+    wire supply_lf_0.charge -> dash.lf
+    wire supply_rf_0.charge -> dash.rf
+    wire supply_lr_0.charge -> dash.lr
+    wire supply_rr_0.charge -> dash.rr
+    wire alt_gen.output -> dash.generation
+    wire gen.engine_rps -> dash.diesel
+    wire gen.running -> dash.running
+    wire fly.carrying -> dash.carrying
+    wire fly.landed -> dash.landed

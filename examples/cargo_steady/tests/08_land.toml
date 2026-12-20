@@ -1,0 +1,21 @@
+name = "Down arrow lands it; once down the propellers stop"
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 5
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 4
+expect = ["vehicle.y > 8"]
+[[step]]
+note = "descend"
+set = { "pilot.axis_4" = -1 }
+run = 12
+expect = ["flight.landed == 1", "vehicle.y < 1.2", "flight.lift == 0"]
+always = ["vehicle.tilt < 5", "flight.vspeed > -4.2"]
+[[step]]
+note = "stays down with the arrow released"
+set = { "pilot.axis_4" = 0 }
+run = 4
+expect = ["flight.landed == 1", "vehicle.y < 1.2", "vehicle.speed < 0.1"]

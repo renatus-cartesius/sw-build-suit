@@ -62,3 +62,10 @@ published constants (`game_constants.xml`) and is calibrated against in-game tel
 - With the airbase ground height (16.765 m), bird1 v2 stays in the game's 19–21 m band; still
   open: the game sat 9 s on the ground before lifting off and flipped at ~42 s (fan model and
   rotational damping need refitting against the logs on the new engine).
+- The game's own engine is the reference: `swb test --engine game` runs the scenario tests in
+  `server64.exe` under Wine, ticked in lockstep by an agent DLL (`crates/swb-gamehost`,
+  `docs/game-engine.md`). Rules read from the binary and checked there replace fitted models:
+  propellers and electric motors (thrust from the blades' share of the shaft speed; motors driving
+  towards 20 rps scaled by the electric supply), shaft networks through gearboxes, the seat-axis
+  ramp and hotkey modes (`crates/swb-gamehost/re/README.md`). Open differences are listed in
+  `openspec/specs/game-facts/spec.md`.

@@ -122,9 +122,9 @@ fn test_longer_than_an_hour_is_refused() {
     assert_eq!(rep.seconds, 0.0);
 }
 
-/// Steady thrust (N) of an Aircraft Propeller on the given motor at full throttle and the given
-/// collective, from the propeller's shaft speed and the simulator's thrust law.
-fn prop_thrust(cat: &Catalog, motor: &str, collective: f32) -> f32 {
+/// Steady shaft speed (rps) and thrust (N) of an Aircraft Propeller on the given motor at full
+/// throttle and the given collective.
+fn prop_steady(cat: &Catalog, motor: &str, collective: f32) -> (f32, f32) {
     let half = if motor == "motor_large" { 2 } else { 1 };
     let v = swbl(
         cat,
@@ -145,25 +145,25 @@ fn prop_thrust(cat: &Catalog, motor: &str, collective: f32) -> f32 {
     let mut w = world(cat, Some(0.0), None);
     let i = w.spawn(&v, cat, "rig").unwrap();
     assert!(w.vehicles[i].set_control("thr", 1.0) && w.vehicles[i].set_control("col", collective));
-    w.run(5.0);
+    w.run(8.0);
     let s = w.vehicles[i].signals();
     let get = |k: &str| s.iter().find(|(n, _)| n.ends_with(k)).map(|(_, v)| *v).unwrap();
-    let (rps, pitch) = (get(".rps"), get(".pitch"));
-    let p = Params::from_catalog(cat);
-    p.prop_thrust_k * (p.prop_base_pitch + pitch) * rps * rps
+    (get(".rps"), get(".thrust"))
 }
 
 #[test]
-fn medium_motor_bogs_down_with_the_collective() {
-    // Pins the propeller model's fit to one reading of the cargo copter's twelfth game log (on
-    // Medium Electric Motors at full throttle about 12 kN at collective 0.01, 8 kN at 0.25). A
-    // later log questioned that reading (game-facts, "Aircraft propeller thrust"); refit both
-    // the params and this test when a log with working propellers exists.
+fn collective_sets_propeller_thrust_on_a_large_motor() {
+    // The game's propeller (crates/swb-gamehost/re/README.md, "Propellers"): `swbl` writes
+    // blade_pitch 0, so the pitch is the collective; a Large motor at full throttle holds the
+    // shaft near 19.8 rps (the prop rig on the game engine) and the thrust grows with pitch².
     let Some(cat) = cat() else { return };
-    let (lo, mid, hi) = (prop_thrust(&cat, "motor_medium", 0.01), prop_thrust(&cat, "motor_medium", 0.11), prop_thrust(&cat, "motor_medium", 0.25));
-    assert!((lo - 12000.0).abs() < 1500.0 && (hi - 8000.0).abs() < 1500.0, "{lo} {mid} {hi}");
-    assert!(lo > mid && mid > hi, "{lo} {mid} {hi}");
-    // A Large Electric Motor holds its speed: thrust grows with the collective.
-    let (llo, lhi) = (prop_thrust(&cat, "motor_large", 0.01), prop_thrust(&cat, "motor_large", 0.23));
-    assert!(lhi > 1.8 * llo && lhi > 30000.0, "{llo} {lhi}");
+    let (rps0, thrust0) = prop_steady(&cat, "motor_large", 0.0);
+    let (rps_half, half) = prop_steady(&cat, "motor_large", 0.5);
+    let (rps_full, full) = prop_steady(&cat, "motor_large", 1.0);
+    assert!(thrust0.abs() < 1.0, "no thrust at pitch 0: {thrust0}");
+    for r in [rps0, rps_half, rps_full] {
+        assert!((18.5..20.5).contains(&r), "shaft speed {rps0} {rps_half} {rps_full}");
+    }
+    assert!((3.0..5.0).contains(&(full / half)), "thrust {half} at 0.5, {full} at 1");
+    assert!((12000.0..22000.0).contains(&full), "thrust at collective 1: {full}");
 }

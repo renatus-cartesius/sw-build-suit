@@ -1,0 +1,19 @@
+name = "On the wheels it drives like a car: W forward on the wheel motors, A/D steer both axles; the propellers stay off"
+
+[[step]]
+note = "W: the wheel motors drive it forward"
+set = { "pilot.axis_2" = 1 }
+run = 8
+expect = ["vehicle.z > 4", "vehicle.forward_speed > 0.9", "abs(vehicle.x) < 1.5", "mixer.pitch == 0", "flight.landed == 1"]
+always = ["vehicle.y < 1.2"]
+[[step]]
+note = "released: the brakes stop it"
+set = { "pilot.axis_2" = 0 }
+run = 4
+expect = ["vehicle.speed < 0.3", "mixer.pitch == 0"]
+[[step]]
+note = "W and D: turns right"
+set = { "pilot.axis_2" = 1, "pilot.axis_1" = 1 }
+run = 8
+expect = ["flight.heading > 0.025", "mixer.pitch == 0"]
+always = ["vehicle.tilt < 6"]

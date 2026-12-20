@@ -19,6 +19,7 @@
 //!
 //! Gearbox convention (unverified in game): `gear_ratio_*` index i means a:b from
 //! [`RATIOS`]; the shaft on RPS A turns at `ω_B · b / a` (A is the slow side for a > b).
+//! Set gearbox_a_fast for the opposite convention when testing shaft direction.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -187,6 +188,12 @@ pub struct Drivetrain {
     pub(crate) engines: Vec<Engine>,
     pub(crate) electric_motors: Vec<ElectricMotor>,
     gearboxes: Vec<Gearbox>,
+    prop_shafts: Vec<(usize, usize)>,
+    /// Propeller part, electric motor part, and signed output/input speed ratio.
+    pub(crate) geared_props: Vec<(usize, usize, f32)>,
+    /// Every electric motor that turns a propeller: propeller part, motor part, propeller speed
+    /// over motor speed, and whether a gearbox lies between them.
+    pub(crate) prop_drive: Vec<(usize, usize, f32, bool)>,
     clutches: Vec<ShaftClutch>,
     pub(crate) wheels: Vec<Wheel>,
     /// Per shaft: inertia and speed (rad/s).
@@ -200,7 +207,7 @@ impl Drivetrain {
     }
 
     /// `parts[i]` = (component, body index, part name).
-    pub(crate) fn build(v: &Vehicle, cat: &Catalog, parts: &[(CompRef, usize, String)], prm: &DriveParams) -> Drivetrain {
+    pub(crate) fn build(v: &Vehicle, cat: &Catalog, parts: &[(CompRef, usize, String)], prm: &DriveParams, gearbox_a_fast: bool) -> Drivetrain {
         let nets = swbl::pipes::networks(v, cat);
         // Shafts: power networks, numbered compactly.
         let mut shaft_of_root: HashMap<usize, usize> = HashMap::new();
@@ -331,15 +338,21 @@ impl Drivetrain {
 
         let mut electric_motors = vec![];
         let mut gearboxes = vec![];
+        let mut prop_shafts = vec![];
         let mut clutches = vec![];
         let mut wheels = vec![];
         for (pi, (comp, body, name)) in parts.iter().enumerate() {
             let c = v.component(*comp);
             let ratio = |k: &str, d: usize| -> (f32, f32) {
                 let i = c.prop(k).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(d);
-                RATIOS.get(i).copied().unwrap_or((1.0, 1.0))
+                let (a, b) = RATIOS.get(i).copied().unwrap_or((1.0, 1.0));
+                if gearbox_a_fast { (b, a) } else { (a, b) }
             };
-            if c.part.starts_with("motor_") {
+            if c.part == "aircraft_propeller" {
+                if let Some(&shaft) = end_shafts(*comp, None).first() {
+                    prop_shafts.push((pi, shaft));
+                }
+            } else if c.part.starts_with("motor_") {
                 if let (Some(p), Some(&shaft)) = (cat.part(&c.part), end_shafts(*comp, None).first()) {
                     let max_rps = p.param("max_motor_speed").unwrap_or(10.0) as f32;
                     let max_torque = p.param("max_motor_force").unwrap_or(400.0) as f32 * prm.electric_motor_torque_scale;
@@ -412,7 +425,7 @@ impl Drivetrain {
             }
         }
         let n = shaft_j.len();
-        Drivetrain { engines, electric_motors, gearboxes, clutches, wheels, shaft_j, shaft_w: vec![0.0; n] }
+        Drivetrain { engines, electric_motors, gearboxes, prop_shafts, geared_props: vec![], prop_drive: vec![], clutches, wheels, shaft_j, shaft_w: vec![0.0; n] }
     }
 
     /// Groups of shafts joined by gearboxes: per shaft (group, factor k) with ω_shaft = k·ω_group.
@@ -461,6 +474,19 @@ impl Drivetrain {
             w.steer = if w.mirror { s } else { -s };
         }
         let (group, k, ng) = self.groups(inp);
+        self.geared_props.clear();
+        self.prop_drive.clear();
+        for &(part, shaft) in &self.prop_shafts {
+            for motor in &self.electric_motors {
+                if group[shaft] == group[motor.shaft] {
+                    let ratio = k[shaft] / k[motor.shaft];
+                    self.prop_drive.push((part, motor.part, ratio, shaft != motor.shaft));
+                    if shaft != motor.shaft {
+                        self.geared_props.push((part, motor.part, ratio));
+                    }
+                }
+            }
+        }
         if std::env::var_os("SWB_DEBUG_DRIVE").is_some() && self.shaft_w.iter().all(|w| *w == 0.0) {
             eprintln!("shafts {} inertia {:?}", self.shaft_j.len(), self.shaft_j);
             for g in &self.gearboxes {

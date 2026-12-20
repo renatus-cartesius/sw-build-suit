@@ -1,0 +1,548 @@
+// Cargo Copter: a diesel-electric heavy-lift multicopter that carries one of the game's shipping
+// containers (11 x 11 x 29 voxels, 1392 kg) under its belly.
+//
+// Layout: front is +z, up is +y, +x is the pilot's right; 1 voxel = 0.25 m.
+//
+// Lift: four Aircraft Propellers at the corners (x = +-17, z = +-13), each on its own Large
+// Electric Motor (RPS node touching the propeller's); the blades hold one pitch and each
+// propeller's thrust is set by its motor's throttle (Medium motors bogged down: more collective
+// gave less thrust). Thrust vectoring: every motor and propeller sit on an electric Velocity
+// Pivot whose axis runs along x, so the propeller tilts fore and aft: a common tilt
+// pushes the copter forward without pitching the frame, opposite tilts on the left and right
+// turn it (no yaw fans). Power: the jeep's modular 1x1 diesel engine (from `preset_engines`)
+// only turns a Large Generator through the engine clutch and charges a large battery, which
+// feeds every motor; nothing mechanical links the engine to the propellers. Fuel: a large and a
+// medium tank, filled at the workbench.
+//
+// No gyro: the flight chip stabilises the copter itself from a physics sensor (angles, position,
+// body speeds): PID loops on tilt, vertical speed, height, speed and heading; the mixer chip
+// turns its commands into motor throttles and servo angles.
+//
+// Cargo: two skids, 5 m apart, straddle a container (2.75 m wide); land over it and four Mag-Alls
+// under the deck sit on its roof, 2.75 m above the skids. Landing gear: four wheels on Robotic
+// Hinges outside the skids hold the skids 0.75 m up; on them it drives like a car (a small motor
+// per wheel, both axles steer, propellers off). Key 3 runs the propellers below hover thrust to
+// take the weight off the legs, they fold and the copter settles on its skids or on a container.
+
+import "../mc/dashboard.swmc" as dashboard
+import "../mc/flight.swmc" as flight
+import "../mc/mixer.swmc" as mixer
+import "../mc/sensor.swmc" as sensorchip
+import "../mc/logger.swmc" as logger
+import "../mc/generator.swmc" as generator
+import "../mc/gear.swmc" as gearchip
+
+vehicle "Cargo Steady" {
+    paint default = #D9D9D9
+
+    // ------------------------------------------------------------------ frame
+    // Deck at y = 14: a centre plate, side beams, and cross beams under the fan motors and the
+    // yaw fans.
+    fill block from (-4, 14, -20) to (4, 14, 20)
+    fill block from (-10, 14, -18) to (-5, 14, -18)
+    fill block from (5, 14, -18) to (10, 14, -18)
+    fill block from (-10, 14, 18) to (-5, 14, 18)
+    fill block from (5, 14, 18) to (10, 14, 18)
+    fill block from (-10, 14, -17) to (-10, 14, 17)
+    fill block from (10, 14, -17) to (10, 14, 17)
+    for z in [-15, -5, 5, 15] {
+        fill block from (-12, 14, z) to (-11, 14, z)
+        fill block from (-9, 14, z) to (-5, 14, z)
+        fill block from (5, 14, z) to (9, 14, z)
+        fill block from (11, 14, z) to (12, 14, z)
+    }
+    for z in [-20, 20] {
+        fill block from (-6, 14, z) to (-5, 14, z)
+        fill block from (5, 14, z) to (6, 14, z)
+    }
+
+    // Skids and struts: the gap between the skids (4.5 m) takes a 2.75 m container.
+    fill block from (-10, 0, -16) to (-10, 0, 16) paint #333333
+    fill block from (10, 0, -16) to (10, 0, 16) paint #333333
+    for z in [-15, 0, 15] {
+        fill block from (-10, 1, z) to (-10, 13, z) paint #333333
+        fill block from (10, 1, z) to (10, 13, z) paint #333333
+    }
+
+    // Magnet arms under the deck: an electric Velocity Pivot (axis along z) on the deck, a 0.5 m
+    // arm down to a Mag-All. Built (angle 0) with the arms hanging straight down: the magnets'
+    // faces are then at a container's roof while the copter stands on its wheels. Raised, the
+    // arms swing a quarter turn outwards and the magnets clear the roof by about 1 m.
+    arm_lf = multibody_velocity_pivot_a at (-4, 12, 11) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm LF" }
+    on arm_lf {
+        block at (-4, 11, 12) paint #555555
+        block at (-4, 10, 12) paint #555555
+        mag_lf = magall at (-4, 9, 12) up -y paint #555555 { custom_name = "Mag LF" }
+    }
+    arm_rf = multibody_velocity_pivot_a at (4, 12, 11) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm RF" }
+    on arm_rf {
+        block at (4, 11, 12) paint #555555
+        block at (4, 10, 12) paint #555555
+        mag_rf = magall at (4, 9, 12) up -y paint #555555 { custom_name = "Mag RF" }
+    }
+    arm_lr = multibody_velocity_pivot_a at (-4, 12, -13) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm LR" }
+    on arm_lr {
+        block at (-4, 11, -12) paint #555555
+        block at (-4, 10, -12) paint #555555
+        mag_lr = magall at (-4, 9, -12) up -y paint #555555 { custom_name = "Mag LR" }
+    }
+    arm_rr = multibody_velocity_pivot_a at (4, 12, -13) facing +y up +z paint #555555 { gear_ratio = 4  custom_name = "Arm RR" }
+    on arm_rr {
+        block at (4, 11, -12) paint #555555
+        block at (4, 10, -12) paint #555555
+        mag_rr = magall at (4, 9, -12) up -y paint #555555 { custom_name = "Mag RR" }
+    }
+
+    // ------------------------------------------------------------------ propellers
+    // Each corner: a mount on the deck, an electric Velocity Pivot (gear ratio 4) facing outwards (axis along
+    // x; the mixer closes the angle loop on its Current Rotation), and on the pivot a Large
+    // Electric Motor (up -y: its RPS node on top) under an Aircraft Propeller. Not a Robotic Pivot
+    // (Power): those take their force from an RPS shaft and hang limp without one.
+    // The thrust line passes through the pivot axis, so vectoring makes no pitch moment.
+    fill block from (-11, 14, 12) to (-12, 14, 14)
+    fill block from (-12, 15, 12) to (-12, 17, 14)
+    vec_lf = multibody_velocity_pivot_a at (-13, 16, 13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LF" }
+    on vec_lf {
+        block at (-15, 16, 13)
+        trans_straight at (-17, 19, 13) up +x
+        m_lf = motor_medium at (-17, 17, 13) up -y paint #555555
+        trans_t at (-17, 20, 13) facing +z
+        input_lf = torque_meter at (-18, 20, 13) up -x
+        box_lf = modular_engine_gearbox_1x1 at (-17, 21, 13) up -y { gear_ratio_1 = 1 gear_ratio_2 = 2 }
+        trans_t at (-17, 22, 13) facing +z
+        meter_lf = torque_meter at (-18, 22, 13) up -x
+        prop_lf = aircraft_propeller at (-17, 23, 13) paint #454545 { blade_pitch = 0 }
+    }
+    fill block from (11, 14, 12) to (12, 14, 14)
+    fill block from (12, 15, 12) to (12, 17, 14)
+    vec_rf = multibody_velocity_pivot_a at (13, 16, 13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RF" }
+    on vec_rf {
+        block at (15, 16, 13)
+        trans_straight at (17, 19, 13) up +x
+        m_rf = motor_medium at (17, 17, 13) up -y paint #555555
+        trans_straight at (17, 20, 13) up +x
+        box_rf = modular_engine_gearbox_1x1 at (17, 21, 13) up -y { gear_ratio_1 = 1 gear_ratio_2 = 2 }
+        trans_t at (17, 22, 13) facing -z
+        meter_rf = torque_meter at (18, 22, 13) up +x
+        prop_rf = aircraft_propeller at (17, 23, 13) paint #454545 { blade_pitch = 0 }
+    }
+    fill block from (-11, 14, -14) to (-12, 14, -12)
+    fill block from (-12, 15, -14) to (-12, 17, -12)
+    vec_lr = multibody_velocity_pivot_a at (-13, 16, -13) up -x paint #555555 { gear_ratio = 4  custom_name = "Vector LR" }
+    on vec_lr {
+        block at (-15, 16, -13)
+        trans_straight at (-17, 19, -13) up +x
+        m_lr = motor_medium at (-17, 17, -13) up -y paint #555555
+        trans_straight at (-17, 20, -13) up +x
+        box_lr = modular_engine_gearbox_1x1 at (-17, 21, -13) up -y { gear_ratio_1 = 1 gear_ratio_2 = 2 }
+        trans_t at (-17, 22, -13) facing +z
+        meter_lr = torque_meter at (-18, 22, -13) up -x
+        prop_lr = aircraft_propeller at (-17, 23, -13) paint #454545 { blade_pitch = 0 }
+    }
+    fill block from (11, 14, -14) to (12, 14, -12)
+    fill block from (12, 15, -14) to (12, 17, -12)
+    vec_rr = multibody_velocity_pivot_a at (13, 16, -13) up +x paint #555555 { gear_ratio = 4  custom_name = "Vector RR" }
+    on vec_rr {
+        block at (15, 16, -13)
+        trans_straight at (17, 19, -13) up +x
+        m_rr = motor_medium at (17, 17, -13) up -y paint #555555
+        trans_straight at (17, 20, -13) up +x
+        box_rr = modular_engine_gearbox_1x1 at (17, 21, -13) up -y { gear_ratio_1 = 1 gear_ratio_2 = 2 }
+        trans_t at (17, 22, -13) facing -z
+        meter_rr = torque_meter at (18, 22, -13) up +x
+        prop_rr = aircraft_propeller at (17, 23, -13) paint #454545 { blade_pitch = 0 }
+    }
+
+    // ------------------------------------------------------------------ wheels
+    // Fixed 5x5 suspension wheels on brackets outside the skids' end struts hold the skids about
+    // 0.7 m up; each has a Small Electric Motor on its inner axle end. Both axles steer.
+    fill block from (-11, 7, 15) to (-13, 7, 15)
+    fill block from (-13, 5, 15) to (-13, 6, 15)
+    wheel_lf = wheel_advanced_5_sus at (-13, 0, 15) paint #333333 { custom_name = "Wheel LF" }
+    wm_lf = motor_small at (-12, 0, 15) up +x paint #555555
+    fill block from (11, 7, 15) to (13, 7, 15)
+    fill block from (13, 5, 15) to (13, 6, 15)
+    wheel_rf = wheel_advanced_5_sus at (13, 0, 15) paint #333333 { custom_name = "Wheel RF"  c_t = 2 }
+    wm_rf = motor_small at (12, 0, 15) up -x paint #555555
+    fill block from (-11, 7, -15) to (-13, 7, -15)
+    fill block from (-13, 5, -15) to (-13, 6, -15)
+    wheel_lr = wheel_advanced_5_sus at (-13, 0, -15) paint #333333 { custom_name = "Wheel LR" }
+    wm_lr = motor_small at (-12, 0, -15) up +x paint #555555
+    fill block from (11, 7, -15) to (13, 7, -15)
+    fill block from (13, 5, -15) to (13, 6, -15)
+    wheel_rr = wheel_advanced_5_sus at (13, 0, -15) paint #333333 { custom_name = "Wheel RR"  c_t = 2 }
+    wm_rr = motor_small at (12, 0, -15) up -x paint #555555
+
+    // ------------------------------------------------------------------ cab
+    seat = seat at (-2, 16, 17) {
+        custom_name = "Pilot"
+        // Axes follow the keys at once (the game's default moves them 1% of the way a tick);
+        // the flight chip ramps its own set points.
+        e_axis_sensitivity = "<axis_sensitivity x=\"1\" y=\"1\" z=\"1\" w=\"1\"/>"
+        hotkey_0_label = "Generator"
+        hotkey_1_label = "Magnets"
+        hotkey_2_label = "Gear"
+        hotkey_3_label = "Shaft check"
+    }
+    fly = microcontroller flight at (-9, 15, 10)
+    mix = microcontroller mixer at (-9, 15, 4)
+    cond = microcontroller sensorchip at (-9, 15, -5)
+    log = microcontroller logger at (-9, 15, -1)
+    gen = microcontroller generator at (5, 15, 7)
+    gear = microcontroller gearchip at (5, 15, 11)
+    // Physics sensor in the middle of the deck, facing forward.
+    sensor = physics_sensor at (0, 15, 3)
+    // Displays at the centre of the deck, face up. Small but symmetric, so the CG stays put.
+    // Look for components named "REV" and "BUILD" in the editor, or look from above in game.
+    build_rev = gate_float_constant at (-1, 15, 0) {
+        custom_name = "SWB Revision"
+        property_output_float_val = 0
+    }
+    build_num = gate_float_constant at (0, 15, 0) {
+        custom_name = "SWB Build"
+        property_output_float_val = 0
+    }
+    display_rev = digital_display at (-2, 15, 0) facing +y {
+        custom_name = "REV"
+        decimal_point_pos = 0
+        min_value = 0
+        max_value = 999999
+    }
+    display_num = digital_display at (1, 15, 0) facing +y {
+        custom_name = "BUILD"
+        decimal_point_pos = 0
+        min_value = 0
+        max_value = 999999
+    }
+
+    // ------------------------------------------------------------------ power
+    supply_lf_3 = battery_medium at (-2, 17, 2)
+    block at (-10, 15, 15)
+    supply_lf_0 = battery_medium at (-10, 16, 15)
+    supply_lf_1 = battery_medium at (-10, 18, 15)
+    supply_lf_2 = battery_medium at (-10, 20, 15)
+    supply_rf_3 = battery_medium at (2, 17, 2)
+    block at (10, 15, 15)
+    supply_rf_0 = battery_medium at (10, 16, 15)
+    supply_rf_1 = battery_medium at (10, 18, 15)
+    supply_rf_2 = battery_medium at (10, 20, 15)
+    supply_lr_3 = battery_medium at (-2, 15, 2)
+    block at (-10, 15, -3)
+    supply_lr_0 = battery_medium at (-10, 16, -3)
+    supply_lr_1 = battery_medium at (-10, 18, -3)
+    supply_lr_2 = battery_medium at (-10, 20, -3)
+    supply_rr_3 = battery_medium at (2, 15, 2)
+    block at (10, 15, -3)
+    supply_rr_0 = battery_medium at (10, 16, -3)
+    supply_rr_1 = battery_medium at (10, 18, -3)
+    supply_rr_2 = battery_medium at (10, 20, -3)
+    alert = buzzer at (0, 15, 14)
+    bat = battery_medium at (0, 19, 2) paint #333333 { custom_name = "Main battery" }
+    // ------------------------------------------------------------------ engine (the jeep's copy of preset_engines' 1x1 engine)
+    modular_engine_coolant_manifold at (0, 19, -2) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, 18, -7) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, 18, -6) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, 18, -5) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, 18, -4) facing -x up +z paint #A7BBA6
+    modular_engine_crankshaft at (0, 18, -3) facing -x up +z paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, 18, -7) rot default paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, 18, -6) rot default paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, 18, -5) rot default paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, 18, -4) rot default paint #A7BBA6
+    modular_engine_cylinder_straight at (-1, 18, -3) rot default paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 19, -7) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 19, -6) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 19, -5) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 19, -4) paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 19, -3) paint #A7BBA6
+    modular_engine_cylinder_straight at (1, 18, -7) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, 18, -6) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, 18, -5) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, 18, -4) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (1, 18, -3) facing -y up +x paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 17, -7) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 17, -6) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 17, -5) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 17, -4) up -y paint #A7BBA6
+    modular_engine_cylinder_straight at (0, 17, -3) up -y paint #A7BBA6
+    modular_engine_drive_belt at (0, 18, -1) facing -y paint #A7BBA6
+    modular_engine_exhaust_manifold_corner at (1, 18, -2) facing -x up +z paint #E1E1E1
+    modular_engine_manifold_corner at (-1, 17, -7) rot default paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 17, -6) rot default paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 17, -5) rot default paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 17, -4) rot default paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 17, -3) rot default paint #A7BBA6
+    modular_engine_manifold_corner at (1, 19, -7) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 19, -6) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 19, -5) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 19, -4) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 19, -3) facing +x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 19, -7) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 19, -6) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 19, -5) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 19, -4) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (-1, 19, -3) facing -x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 17, -7) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 17, -6) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 17, -5) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 17, -4) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_corner at (1, 17, -3) facing -y up +x paint #A7BBA6
+    modular_engine_manifold_t at (0, 17, -2) facing -x up +z paint #A7BBA6
+    trans_angle at (2, 18, -2) rot default paint #E1E1E1
+    trans_angle at (-1, 19, -1) facing +x up +z paint #B42819
+    // Fuel line junction (the preset's elbow, made a T-corner): manifold, tank, and down to the
+    // filler. The fourth opening faces the starter and stays unconnected.
+    trans_t_corner at (1, 17, -1) facing -z paint #FDA502
+    trans_angle at (-1, 18, -2) facing -x up +z paint #B42819
+    trans_angle at (1, 19, -2) facing -y paint #71BD
+    trans_angle at (-1, 19, -2) up -y paint #B42819
+    trans_straight at (1, 19, -1) facing +y up +x paint #71BD
+    crank = modular_engine_crankshaft at (0, 18, -2) facing -x up +z paint #A7BBA6
+    radiator = fluid_radiator_electric at (0, 18, 0) facing +x up -z paint #71BD {
+        fluid_filter = 4294967295
+    }
+    starter_top = modular_engine_starter at (0, 19, -1) paint #A7BBA6
+    engine_clutch = modular_engine_clutch at (0, 18, -9) facing +y up -z paint #A7BBA6
+    alternator = modular_engine_alternator at (0, 17, -1) up -y paint #A7BBA6
+    fuel_manifold = modular_engine_intake_manifold at (1, 17, -2) up +x paint #E1E1E1
+    air_manifold = modular_engine_air_manifold at (-1, 17, -2) up -x paint #E1E1E1
+    air_filter at (-1, 17, -1) facing -y paint #E1E1E1 {
+        fluid_filter = 4294967295
+    }
+    fuel_front = fluid_tank_medium at (3, 17, -1) up +x paint #FDA502 {
+        fluid_filter = 4294967295
+    }
+    coolant_pump = modular_engine_fluid_pump at (-1, 18, -1) up -x paint #B42819
+    starter_side = modular_engine_starter at (1, 18, -1) up +x paint #A7BBA6
+    // Exhaust straight out of the manifold's elbow (no catalytic converter).
+    fluid_exhaust at (2, 18, -3) facing +y up -z paint #E1E1E1 {
+        fluid_filter = 4294967295
+    }
+    flywheel = modular_engine_flywheel at (0, 18, -8) facing +y paint #A7BBA6
+
+    // ------------------------------------------------------------------ fuel line to the large tank
+    // No fluid port or filler: an open port leaks fuel. Fill the tanks at the workbench.
+    // Down under the medium tank, then back along the underside to the large tank.
+    trans_straight at (1, 16, -1) facing +x up +z paint #FDA502
+    trans_angle at (1, 15, -1) facing -x paint #FDA502
+
+    // A large tank behind the generator, on the same fuel line as the medium one.
+    fill trans_straight from (1, 15, -17) to (1, 15, -2) facing +x paint #FDA502
+    trans_angle at (1, 15, -18) facing +x paint #FDA502
+    fuel_main = fluid_tank_large at (2, 18, -18) paint #FDA502
+
+    // ------------------------------------------------------------------ generator
+    // Behind the engine clutch: its RPS node meets the clutch's output; on blocks over the fuel
+    // line.
+    alt_gen = generator_large at (0, 18, -12) up -z facing +y paint #555555
+    fill block from (-2, 15, -14) to (0, 15, -10)
+    fill block from (2, 15, -14) to (2, 15, -10)
+
+    // ------------------------------------------------------------------ controls
+    wire sensor.composite -> cond.phys
+    wire fly.landed -> cond.landed
+    wire cond.a      -> fly.a
+    wire cond.b      -> fly.b
+    wire cond.yaw    -> fly.yaw_in
+    wire cond.a      -> mix.a
+    wire cond.b      -> mix.b
+    wire cond.da     -> mix.da
+    wire cond.db     -> mix.db
+    wire cond.dyaw   -> fly.dyaw
+    wire cond.height -> fly.height
+    wire cond.vy     -> fly.vy_in
+    wire cond.vx     -> fly.vx_in
+    wire cond.vz     -> fly.vz_in
+    wire cond.valid  -> fly.valid
+    wire seat.axis_3 -> fly.ad
+    wire seat.axis_2 -> fly.ws
+    wire seat.axis_1 -> fly.lr
+    wire seat.hotkey_2 -> fly.mag_key
+    wire mag_lf.connected -> fly.holding
+    wire meter_lf.rps_out_2 -> log.rps_lf
+    wire meter_rf.rps_out_2 -> log.rps_rf
+    wire meter_lr.rps_out_2 -> log.rps_lr
+    wire meter_rr.rps_out_2 -> log.rps_rr
+    wire meter_lf.rps_out_2 -> mix.rps_lf
+    wire meter_rf.rps_out_2 -> mix.rps_rf
+    wire meter_lr.rps_out_2 -> mix.rps_lr
+    wire meter_rr.rps_out_2 -> mix.rps_rr
+    wire seat.axis_2 -> log.ws
+    wire seat.axis_1 -> log.lr
+    wire fly.landed -> log.landed
+    wire fly.boost -> log.boost
+    wire input_lf.rps_out_2 -> log.motor_lf
+    wire mag_lf.connected -> log.mag_lf
+    wire mag_rf.connected -> log.mag_rf
+    wire mag_lr.connected -> log.mag_lr
+    wire mag_rr.connected -> log.mag_rr
+    wire sensor.composite -> log.phys
+    wire fly.lift   -> log.lift
+    wire fly.tilt_a -> log.pitch
+    wire fly.tilt_b -> log.roll
+    wire fly.yaw    -> log.yaw
+    wire mix.t_lf   -> log.c_lf
+    wire mix.t_rf   -> log.c_rf
+    wire mix.t_lr   -> log.c_lr
+    wire mix.t_rr   -> log.c_rr
+    wire mix.paired -> log.paired
+    wire log.low -> alert.buzzer
+    wire supply_lf_0.charge -> log.charge
+    wire cond.valid -> log.valid
+    wire seat.axis_4 -> log.ud
+    wire supply_rf_0.charge -> log.charge_rf
+    wire supply_lr_0.charge -> log.charge_lr
+    wire supply_rr_0.charge -> log.charge_rr
+    wire build_rev.constant_number -> display_rev.value_to_display
+    wire build_num.constant_number -> display_num.value_to_display
+    wire fly.lift   -> mix.lift
+    wire fly.tilt_a -> mix.tilt_a
+    wire fly.tilt_b -> mix.tilt_b
+    wire fly.yaw    -> mix.yaw
+    wire fly.boost -> mix.boost
+    wire fly.landed -> mix.landed
+    wire seat.hotkey_4 -> mix.check
+    wire mix.pitch -> prop_lf.collective
+    wire mix.pitch_rf -> prop_rf.collective
+    wire mix.pitch_lr -> prop_lr.collective
+    wire mix.pitch_rr -> prop_rr.collective
+    wire mix.v_lf -> vec_lf.rotational_speed
+    wire vec_lf.current_rotation -> mix.r_lf
+    wire mix.v_rf -> vec_rf.rotational_speed
+    wire vec_rf.current_rotation -> mix.r_rf
+    wire mix.v_lr -> vec_lr.rotational_speed
+    wire vec_lr.current_rotation -> mix.r_lr
+    wire mix.v_rr -> vec_rr.rotational_speed
+    wire vec_rr.current_rotation -> mix.r_rr
+    wire mix.t_lf -> m_lf.throttle
+    wire mix.t_rf -> m_rf.throttle
+    wire mix.t_lr -> m_lr.throttle
+    wire mix.t_rr -> m_rr.throttle
+    wire seat.hotkey_3 -> gear.key
+    wire fly.landed    -> gear.landed
+    wire seat.axis_2   -> gear.ws
+    wire seat.axis_1   -> gear.ad
+    wire seat.axis_4   -> fly.ud
+    // Ground drive: every wheel has its own small motor; both axles steer, the rear the other
+    // way round (a plain wheel turns left for +1, a mirrored right-hand one right).
+    wire gear.drive -> wm_lf.throttle
+    wire gear.drive -> wm_rf.throttle
+    wire gear.drive -> wm_lr.throttle
+    wire gear.drive -> wm_rr.throttle
+    wire gear.steer_b -> wheel_lf.steering
+    wire gear.steer_a -> wheel_rf.steering
+    wire gear.steer_a -> wheel_lr.steering
+    wire gear.steer_b -> wheel_rr.steering
+    // Magnet arms: the chip closes each arm's angle loop on its Current Rotation.
+    wire gear.arm_lf -> arm_lf.rotational_speed
+    wire arm_lf.current_rotation -> gear.r_lf
+    wire gear.arm_rf -> arm_rf.rotational_speed
+    wire arm_rf.current_rotation -> gear.r_rf
+    wire gear.arm_lr -> arm_lr.rotational_speed
+    wire arm_lr.current_rotation -> gear.r_lr
+    wire gear.arm_rr -> arm_rr.rotational_speed
+    wire arm_rr.current_rotation -> gear.r_rr
+    wire gear.brake -> wheel_lf.brake
+    wire gear.brake -> wheel_rf.brake
+    wire gear.brake -> wheel_lr.brake
+    wire gear.brake -> wheel_rr.brake
+    wire fly.magnet -> mag_lf.magnet_toggle
+    wire fly.magnet -> mag_rf.magnet_toggle
+    wire fly.magnet -> mag_lr.magnet_toggle
+    wire fly.magnet -> mag_rr.magnet_toggle
+
+    wire seat.hotkey_1 -> gen.key
+    wire flywheel.rps -> gen.rps
+    wire bat.charge -> gen.charge
+    wire gen.air -> air_manifold.throttle
+    wire gen.fuel -> fuel_manifold.throttle
+    wire gen.clutch -> engine_clutch.clutch_pressure
+    wire gen.starter -> starter_top.starter
+    wire gen.starter -> starter_side.starter
+    wire gen.cooling -> radiator.fan_on_off
+
+    // ------------------------------------------------------------------ electrics
+    // Flight panel in front of the pilot. Port gauge shows the weakest bank.
+    dash = microcontroller dashboard at (5, 15, -5)
+    fill block from (-4, 15, 20) to (0, 17, 20) paint #26333B
+    panel = monitor_2x3 at (-2, 18, 20) facing +y up -z
+    reserve = dial at (-4, 18, 20) facing +y up -z {
+        custom_name = "Min battery %"
+        min_value = 0
+        max_value = 100
+    }
+    climb = dial at (0, 18, 20) facing +y up -z {
+        custom_name = "Vertical m/s"
+        min_value = -5
+        max_value = 5
+    }
+    wire dash.power -> panel.power_switch
+    wire dash.video -> panel.video_signal
+    wire dash.power -> reserve.backlight
+    wire dash.power -> climb.backlight
+    wire dash.lowest -> reserve.value_to_display
+    wire fly.vspeed -> climb.value_to_display
+    wire bat.electric_store -> panel.electric
+    wire bat.electric_store -> reserve.electric
+    wire bat.electric_store -> climb.electric
+    wire sensor.composite -> dash.phys
+    wire cond.height -> dash.altitude
+    wire fly.heading -> dash.heading
+    wire fly.vspeed -> dash.vertical
+    wire cond.valid -> dash.valid
+    wire bat.charge -> dash.aux
+    wire supply_lf_0.charge -> dash.lf
+    wire supply_rf_0.charge -> dash.rf
+    wire supply_lr_0.charge -> dash.lr
+    wire supply_rr_0.charge -> dash.rr
+    wire alt_gen.output -> dash.generation
+    wire gen.engine_rps -> dash.diesel
+    wire gen.running -> dash.running
+    wire fly.carrying -> dash.carrying
+    wire fly.landed -> dash.landed
+    wire bat.electric_store -> box_lf.electric
+    wire bat.electric_store -> box_rf.electric
+    wire bat.electric_store -> box_lr.electric
+    wire bat.electric_store -> box_rr.electric
+    wire alt_gen.electric -> bat.electric_store
+    wire alternator.electric -> bat.electric_store
+    wire bat.electric_store -> alert.electric
+    wire bat.electric_store -> sensor.electric
+    wire bat.electric_store -> display_rev.electric
+    wire bat.electric_store -> display_num.electric
+    wire bat.electric_store -> starter_top.electric
+    wire bat.electric_store -> starter_side.electric
+    wire bat.electric_store -> radiator.electric
+    wire supply_lf_3.electric_store -> supply_lf_0.electric_store
+    wire supply_lf_1.electric_store -> supply_lf_0.electric_store
+    wire supply_lf_2.electric_store -> supply_lf_0.electric_store
+    wire supply_lf_0.electric_store -> m_lf.electric
+    wire bat.electric_store -> vec_lf.electric
+    wire bat.electric_store -> arm_lf.electric
+    wire bat.electric_store -> wm_lf.electric
+    wire bat.electric_store -> wm_rf.electric
+    wire bat.electric_store -> wm_lr.electric
+    wire bat.electric_store -> wm_rr.electric
+    wire supply_rf_3.electric_store -> supply_rf_0.electric_store
+    wire supply_rf_1.electric_store -> supply_rf_0.electric_store
+    wire supply_rf_2.electric_store -> supply_rf_0.electric_store
+    wire supply_rf_0.electric_store -> m_rf.electric
+    wire bat.electric_store -> vec_rf.electric
+    wire bat.electric_store -> arm_rf.electric
+    wire supply_lr_3.electric_store -> supply_lr_0.electric_store
+    wire supply_lr_1.electric_store -> supply_lr_0.electric_store
+    wire supply_lr_2.electric_store -> supply_lr_0.electric_store
+    wire supply_lr_0.electric_store -> m_lr.electric
+    wire bat.electric_store -> vec_lr.electric
+    wire bat.electric_store -> arm_lr.electric
+    wire supply_rr_3.electric_store -> supply_rr_0.electric_store
+    wire supply_rr_1.electric_store -> supply_rr_0.electric_store
+    wire supply_rr_2.electric_store -> supply_rr_0.electric_store
+    wire supply_rr_0.electric_store -> m_rr.electric
+    wire bat.electric_store -> vec_rr.electric
+    wire bat.electric_store -> arm_rr.electric
+    wire bat.electric_store -> mag_lf.electric
+    wire bat.electric_store -> mag_rf.electric
+    wire bat.electric_store -> mag_lr.electric
+    wire bat.electric_store -> mag_rr.electric
+}

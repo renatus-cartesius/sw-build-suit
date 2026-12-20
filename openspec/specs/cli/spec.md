@@ -4,8 +4,8 @@
 
 ### Requirement: Local tools
 `swb` SHALL offer `build`, `check`, `decompile`, `inspect` (`--wires`, `--pipes`), `catalog
-search|show`, `sim` (headless runs, `--set` parameters, CSV), `test` (`-f`, `-v`, `--trace`,
-`--remote`) and `serve` (local server with the web UI, `--telemetry`).
+search|show`, `sim` (headless runs, `--set` parameters, CSV), `test` (`-f`, `-v`, `--trace`, `--csv DIR`,
+`--remote`, `--engine sim|game` with `--site` and `--port`) and `serve` (local server with the web UI, `--telemetry`).
 
 #### Scenario: Checking a vehicle
 - **WHEN** `swb check src/x.swbl` runs
@@ -29,3 +29,23 @@ The Windows binary is cross-built and downloadable from the web UI (Project menu
 #### Scenario: Updating the copter in game
 - **WHEN** the user runs `.\swb.exe install cargo_copter`
 - **THEN** the game's vehicle list has the new build, with its revision and build id
+
+### Requirement: Tests on the game engine
+`swb test --engine game` SHALL run a project's tests in the game's dedicated server under Wine
+(`crates/swb-gamehost`, `docs/game-engine.md`): it starts the server unless an agent answers on
+`--port` (18800), spawns each test's vehicle above `--site x,y,z`, runs the steps in lockstep and
+stops the server it started. Tests with `[[object]]`s or `sim` parameters fail with a message
+saying why. The Windows binary builds without it (Linux only).
+
+#### Scenario: Landing on the runway
+- **WHEN** `swb test examples/cargo_steady --engine game --site 15959,23.5,-3173 -f 08_land` runs
+- **THEN** the copter lands in the game and the test passes
+
+### Requirement: Trace CSVs
+`swb test --csv DIR` SHALL write `DIR/<test file stem>.csv` with a `t` column and every traced
+signal at every tick; without `--csv` traces are sampled every 0.1 s (`TRACE_EVERY`), which
+keeps server replies small.
+
+#### Scenario: Comparing engines
+- **WHEN** the same test runs with `--csv` on both engines
+- **THEN** the two CSVs have the same columns, one row per tick

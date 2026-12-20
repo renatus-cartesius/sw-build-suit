@@ -3,7 +3,7 @@ mod telemetry;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use swb_catalog::Catalog;
 
 /// Set at build time by `SWB_DEFAULT_SERVER` (the server image builds its downloadable
@@ -167,6 +167,20 @@ enum Cmd {
         /// Print the signals the tests name, every 0.5 s
         #[arg(long)]
         trace: bool,
+        /// Write every tick of the signals the tests name to DIR/<test file>.csv
+        #[arg(long, value_name = "DIR")]
+        csv: Option<PathBuf>,
+        /// sim: the suite's simulator. game: the game's own simulation (Stormworks' dedicated
+        /// server under Wine, started for the run unless one already answers on --port)
+        #[arg(long, default_value = "sim")]
+        engine: String,
+        /// game: where to spawn the vehicle, x,y,z in game metres on flat ground (default: the
+        /// start tile)
+        #[arg(long)]
+        site: Option<String>,
+        /// game: the agent's port
+        #[arg(long, default_value_t = 18800)]
+        port: u16,
     },
     /// Simulate a vehicle headless (XML or SWBL) and print or record its signals
     Sim {
@@ -505,7 +519,7 @@ fn main() -> Result<()> {
             let id = j["id"].as_str().unwrap_or_default();
             println!("session {id}: {}/?session={id}", cli.server.trim_end_matches('/'));
         }
-        Cmd::Test { dir, filter, remote: true, project, verbose, trace } => {
+        Cmd::Test { dir, filter, remote: true, project, verbose, trace, .. } => {
             let r = remote::Remote::new(&cli.server);
             let name = remote::project_name(&dir, project);
             let rep = remote::push(&r, &dir, &name, "test from cli")?;
@@ -525,11 +539,47 @@ fn main() -> Result<()> {
                 std::process::exit(1);
             }
         }
-        Cmd::Test { dir, filter, verbose, trace, .. } => {
+        Cmd::Test { dir, filter, verbose, trace, csv, engine, site, port, .. } => {
+            if csv.is_some() {
+                swb_sim::scenario::TRACE_EVERY.store(1, std::sync::atomic::Ordering::Relaxed);
+            }
             let cat = load_catalog(&cli.catalog)?;
             let (vehicles, tests, cfg) = local_project(&dir, &cat)?;
-            let sum = swb_server::testing::run(&tests, &vehicles, &cat, &cfg, filter.as_deref());
+            let sum = match engine.as_str() {
+                "sim" => swb_server::testing::run(&tests, &vehicles, &cat, &cfg, filter.as_deref()),
+                "game" => {
+                    use swb_gamehost::{Agent, engine::Site, server};
+                    let site = match site {
+                        None => Site::StartTile,
+                        Some(s) => {
+                            let v: Vec<f64> = s.split(',').map(|x| x.trim().parse()).collect::<Result<_, _>>()?;
+                            anyhow::ensure!(v.len() == 3, "--site x,y,z");
+                            Site::At([v[0], v[1], v[2]])
+                        }
+                    };
+                    let paths = server::Paths::default_paths()?;
+                    let mut running = None;
+                    let mut agent = match Agent::connect(port) {
+                        Ok(a) => a,
+                        Err(_) => {
+                            eprintln!("starting the game server (Wine)...");
+                            let (srv, a) = server::start(&paths, port)?;
+                            running = Some(srv);
+                            a
+                        }
+                    };
+                    let sum = swb_server::testing::run_each(&tests, &vehicles, filter.as_deref(), &mut |path, t, name, v| {
+                        swb_gamehost::run_test(&mut agent, &paths, path, t, name, v, &cat, site)
+                    });
+                    drop(running);
+                    sum
+                }
+                other => anyhow::bail!("unknown engine `{other}` (sim or game)"),
+            };
             let views: Vec<swb_server::testing::TestView> = serde_json::from_value(serde_json::to_value(&sum.tests)?)?;
+            if let Some(dir) = &csv {
+                write_trace_csv(dir, &views)?;
+            }
             if !print_tests(&views, verbose, trace) {
                 std::process::exit(1);
             }
@@ -816,6 +866,39 @@ fn local_project(dir: &std::path::Path, cat: &Catalog) -> Result<(Vec<(String, s
 }
 
 /// Prints test results; true when all passed.
+/// One CSV per test: a time column, then every traced signal (empty where it was not sampled).
+fn write_trace_csv(dir: &Path, tests: &[swb_server::testing::TestView]) -> anyhow::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for t in tests {
+        let stem = Path::new(&t.file).file_stem().and_then(|s| s.to_str()).unwrap_or("test");
+        let names: Vec<&String> = t.trace.keys().collect();
+        let mut rows: std::collections::BTreeMap<i64, Vec<Option<f32>>> = Default::default();
+        for (k, n) in names.iter().enumerate() {
+            for (time, x) in &t.trace[*n] {
+                let key = (time * 1e4).round() as i64;
+                rows.entry(key).or_insert_with(|| vec![None; names.len()])[k] = Some(*x);
+            }
+        }
+        let mut out = String::from("t");
+        for n in &names {
+            out += &format!(",{n}");
+        }
+        out.push('\n');
+        for (key, vals) in rows {
+            out += &format!("{:.4}", key as f64 / 1e4);
+            for v in vals {
+                out.push(',');
+                if let Some(x) = v {
+                    out += &x.to_string();
+                }
+            }
+            out.push('\n');
+        }
+        std::fs::write(dir.join(format!("{stem}.csv")), out)?;
+    }
+    Ok(())
+}
+
 fn print_tests(tests: &[swb_server::testing::TestView], verbose: bool, trace: bool) -> bool {
     let mut passed = 0;
     for t in tests {

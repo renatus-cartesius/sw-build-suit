@@ -25,38 +25,49 @@ the compass in turns (ch15-17). `sensor_glitch_*` injects dropouts (height 0, an
 - **THEN** it returns those angles (unit test `euler_angles_round_trip_at_any_heading`)
 
 ### Requirement: Fans and propellers
-Force emitters SHALL spool towards the shaft speed of the motor driving them (`fan_delay` dead
-time, `fan_tau_up/down`, `fan_exponent`), thrust = full × spool². Ducted fans use
-`fan_thrust_full × force_emitter_max_force / 10000`. Parts with a Collective input (Aircraft
-Propeller) SHALL integrate their shaft speed w: the motor drives it towards throttle × max speed
-(after `fan_delay`, lag `motor_tau`, gain `motor_speed_gain`) with a torque limited to the motor's
-`max_motor_force` × `motor_torque_scale`, against the blades' drag `prop_torque_k × (prop_drag +
-a²) × w²`; thrust = `prop_thrust_k × a × w²`, a = `prop_base_pitch` + the blade pitch, which follows
-the collective (clamped −1..1) after `prop_delay` with time constant `prop_tau`. The constants were
-fitted to one reading of the cargo copter's twelfth game log (Medium motor: about 12 kN at
-collective 0.01, 8 kN at 0.25) that a later log called into question (game-facts, "Aircraft
-propeller thrust"): treat them as placeholders until a log with working propellers fits them.
-Signals: `<part>.spool`, and `<part>.pitch` and `<part>.rps` for propellers. Reaction torque on the
-frame is not modelled.
+Force emitters without a Collective input (ducted fans) SHALL spool towards the shaft speed of
+the motor driving them (`fan_delay` dead time, `fan_tau_up/down`, `fan_exponent`), thrust =
+`fan_thrust_full × force_emitter_max_force / 10000` × spool².
+Parts with a Collective input (Aircraft Propellers, rotors) SHALL follow the game's own
+propeller and motor rules (game-facts, "Aircraft propeller thrust" and "Electric motors"): each
+tick every electric motor on the propeller's shaft group (directly or through gearboxes, speeds
+scaled by the ratio) moves the shaft towards ±20 rps with the game's motor law and supply factor
+`motor_supply`, adding its `force_emitter_max_force` as inertia; the blades take the speed `e`
+of the game's formula from the shaft and push `e · I · 1500 · efficiency` along their axis, with
+the axial inflow of the previous tick. A geared pair's lumped inertia is doubled (the game moves
+torque through a gearbox on alternate ticks). Signals: `<part>.rps` (shaft speed after the
+blades), `<part>.net_rps`, `<part>.inflow`, `<part>.thrust` and `<part>.pitch`. Reaction torque
+on the frame is not modelled (the game has none in steady running).
+
+#### Scenario: Collective sets thrust on a Large motor
+- **WHEN** a Large Electric Motor at throttle 1 drives an Aircraft Propeller at collective 0, 0.5
+  and 1
+- **THEN** the shaft stays at 18.5-20.5 rps and the thrust is 0, then grows about fourfold from 0.5
+  to 1 (unit test `collective_sets_propeller_thrust_on_a_large_motor`)
+
+#### Scenario: Prop rig against the game
+- **WHEN** the same throttle and collective steps run on both engines
+- **THEN** steady shaft speeds agree within 0.2 rps
+
+### Requirement: Seats
+A seat's axis outputs SHALL ramp towards the pressed value as in the game,
+`value += (target − value) · s²` per tick with s from the seat's `<axis_sensitivity>` (0.1 when
+absent). Its hotkeys SHALL be push buttons where the seat has `hotkey_N="1"` and toggle on each
+press otherwise.
+
+#### Scenario: Default seat
+- **WHEN** a test holds `pilot.axis_2 = 1` on a seat without `axis_sensitivity`
+- **THEN** the axis output is about 0.45 after one second
 
 ### Requirement: What is not simulated
 The simulator SHALL be taken as not modelling electricity (batteries never run down, motors draw
-nothing), fuel use, heat, fluids, damage, propeller reaction torque, helicopter rotors and their
+nothing; the motor supply factor is the constant `motor_supply`), fuel use, heat, fluids, damage, propeller reaction torque, helicopter rotors and their
 cyclic, the gyro part, and the game's spawn at editor height (vehicles spawn at `spawn` or on the
 ground). Vehicles relying on these list in-game checks in their README.
 
 #### Scenario: A design on rotors
 - **WHEN** a vehicle uses rotors or the gyro
 - **THEN** its tests cover only what else it does, and its README says flight is unproven
-
-#### Scenario: Weak motor bogs down
-- **WHEN** an Aircraft Propeller on a Medium Electric Motor runs at full throttle
-- **THEN** its thrust falls as the collective rises from 0.01 to 0.25, and on a Large one it rises
-  (test `medium_motor_bogs_down_with_the_collective`)
-
-#### Scenario: Collective sets thrust on a strong motor
-- **WHEN** a Large Electric Motor runs at full speed and the collective steps from 0.01 to 0.23
-- **THEN** the shaft holds its speed and the thrust roughly doubles after the dead time and lag
 
 ### Requirement: Wheels
 Advanced wheels SHALL be raycast suspensions with tyre friction, brakes and steering. Suspension

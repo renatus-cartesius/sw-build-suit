@@ -41,10 +41,8 @@ pub fn is_test(path: &str) -> bool {
     path.starts_with("tests/") && path.ends_with(".toml")
 }
 
-/// `tests`: (path, text); `vehicles`: (name, vehicle). `filter` keeps tests whose path or name
-/// contains it. Tests run in parallel, each in its own world.
-pub fn run(tests: &[(String, String)], vehicles: &[(String, Vehicle)], cat: &Catalog, cfg: &SimConfig, filter: Option<&str>) -> Summary {
-    let failed = |file: &str, msg: String| TestReport {
+fn failed(file: &str, msg: String) -> TestReport {
+    TestReport {
         file: file.into(),
         name: file.into(),
         vehicle: String::new(),
@@ -53,7 +51,14 @@ pub fn run(tests: &[(String, String)], vehicles: &[(String, Vehicle)], cat: &Cat
         checks: vec![],
         seconds: 0.0,
         trace: Default::default(),
-    };
+    }
+}
+
+type Job<'v> = (String, scenario::Test, &'v (String, Vehicle));
+
+/// Parses the tests, applies the filter and finds each test's vehicle; tests that cannot run
+/// come back as failed reports.
+fn jobs<'v>(tests: &[(String, String)], vehicles: &'v [(String, Vehicle)], filter: Option<&str>) -> (Vec<Job<'v>>, Vec<TestReport>) {
     let mut jobs = vec![];
     let mut reports = vec![];
     for (path, text) in tests {
@@ -86,12 +91,38 @@ pub fn run(tests: &[(String, String)], vehicles: &[(String, Vehicle)], cat: &Cat
             }
         }
     }
+    (jobs, reports)
+}
+
+fn summary(mut reports: Vec<TestReport>) -> Summary {
+    reports.sort_by(|a, b| a.file.cmp(&b.file));
+    let passed = reports.iter().filter(|r| r.ok).count();
+    Summary { ok: passed == reports.len(), passed, failed: reports.len() - passed, tests: reports }
+}
+
+/// `tests`: (path, text); `vehicles`: (name, vehicle). `filter` keeps tests whose path or name
+/// contains it. Tests run in parallel, each in its own world.
+pub fn run(tests: &[(String, String)], vehicles: &[(String, Vehicle)], cat: &Catalog, cfg: &SimConfig, filter: Option<&str>) -> Summary {
+    let (jobs, mut reports) = jobs(tests, vehicles, filter);
     let done: Vec<TestReport> = std::thread::scope(|s| {
         let handles: Vec<_> = jobs.iter().map(|(path, t, (name, v))| s.spawn(move || scenario::run(path, t, name, v, cat, cfg.clone()))).collect();
         handles.into_iter().map(|h| h.join().unwrap_or_else(|_| failed("?", "the simulation crashed".into()))).collect()
     });
     reports.extend(done);
-    reports.sort_by(|a, b| a.file.cmp(&b.file));
-    let passed = reports.iter().filter(|r| r.ok).count();
-    Summary { ok: passed == reports.len(), passed, failed: reports.len() - passed, tests: reports }
+    summary(reports)
+}
+
+/// Like [`run`], but one test after another through `runner` (path, test, vehicle name, vehicle):
+/// for engines that are a single shared process, such as the game.
+pub fn run_each(
+    tests: &[(String, String)],
+    vehicles: &[(String, Vehicle)],
+    filter: Option<&str>,
+    runner: &mut dyn FnMut(&str, &scenario::Test, &str, &Vehicle) -> TestReport,
+) -> Summary {
+    let (jobs, mut reports) = jobs(tests, vehicles, filter);
+    for (path, t, (name, v)) in &jobs {
+        reports.push(runner(path, t, name, v));
+    }
+    summary(reports)
 }

@@ -54,6 +54,12 @@ pub struct Params {
     /// twelfth game log (Medium motor at full throttle: about 12 kN at collective 0.01, 10.5 kN
     /// at 0.11, 8 kN at 0.25) that a later log questioned: placeholders until a log with
     /// working propellers fits them.
+    /// Optional electric shaft acceleration (RPS/s at full throttle). Zero uses the speed servo.
+    pub prop_accel: f32,
+    /// Linear coast-down rate (1/s) for the acceleration model.
+    pub prop_coast: f32,
+    /// Optional cubic drag in the acceleration model (RPS loss per second per RPS cubed).
+    pub prop_coast_cubic: f32,
     pub prop_thrust_k: f32,
     pub prop_torque_k: f32,
     pub prop_base_pitch: f32,
@@ -66,6 +72,9 @@ pub struct Params {
     pub prop_delay: f32,
     /// Shaft RPS of an electric motor at throttle 1, when the part gives no `max_motor_speed`.
     pub motor_max_rps: f32,
+    /// Propellers on electric motors (the game's model): the share of a motor's step towards
+    /// 20 rps that its electric network supplies (0.758 measured on a full battery).
+    pub motor_supply: f32,
     /// Wind: mean speed (m/s), the compass heading it blows towards (degrees, 0 = north = +z,
     /// 90 = east = +x), and gusts as a fraction of the mean speed (a fixed mix of slow and fast
     /// swells, so runs repeat). Wind pushes vehicle bodies through air drag on their speed
@@ -97,6 +106,8 @@ pub struct Params {
     /// Camber lift of the main wing sections: the normal force coefficient at zero angle of
     /// attack (the aerofoil's lift; the game's value is not known).
     pub wing_camber: f32,
+    /// Positive selects speed A / B = a / b, zero keeps the legacy B / A convention.
+    pub gearbox_a_fast: f32,
     /// Engines, shafts, gearboxes, clutches, wheels.
     pub drive: crate::DriveParams,
 }
@@ -121,6 +132,9 @@ impl Default for Params {
             fan_tau_down: 1.0,
             fan_delay: 0.0,
             fan_exponent: 0.5,
+            prop_accel: 0.0,
+            prop_coast: 0.0,
+            prop_coast_cubic: 0.0,
             prop_thrust_k: 823.0,
             prop_torque_k: 430.0,
             prop_base_pitch: 0.17,
@@ -132,6 +146,7 @@ impl Default for Params {
             prop_tau: 0.2,
             prop_delay: 0.1,
             motor_max_rps: 10.0,
+            motor_supply: 0.758,
             wind_speed: 0.0,
             wind_heading: 90.0,
             wind_gust: 0.0,
@@ -146,6 +161,7 @@ impl Default for Params {
             air_scale_height: 0.0,
             surface_area_unit: 0.1,
             wing_camber: 0.25,
+            gearbox_a_fast: 0.0,
             drive: crate::DriveParams::default(),
         }
     }

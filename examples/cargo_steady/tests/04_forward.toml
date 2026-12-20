@@ -1,0 +1,22 @@
+name = "W flies forward at cruise speed, holding height; released, it stops"
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 5
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 6
+expect = ["vehicle.y > 8"]
+[[step]]
+note = "full W"
+set = { "pilot.axis_2" = 1 }
+run = 15
+expect = ["vehicle.forward_speed > 10", "vehicle.z > 65", "abs(vehicle.x) < 10", "vehicle.y > 6"]
+always = ["vehicle.tilt < 22", "vehicle.y > 5"]
+[[step]]
+note = "released: brakes to a hover"
+set = { "pilot.axis_2" = 0 }
+run = 22
+expect = ["vehicle.speed < 3.5", "vehicle.tilt < 6"]
+always = ["vehicle.y > 5"]

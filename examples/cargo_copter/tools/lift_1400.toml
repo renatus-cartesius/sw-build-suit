@@ -1,0 +1,33 @@
+name = "6:5 step-up clears 20 shaft RPS on all corners with 1400 attached"
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1400
+
+[[step]]
+press = ["pilot.hotkey_3"]
+run = 3
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+expect = ["mag_lf.connected == 1", "mag_rf.connected == 1", "mag_lr.connected == 1", "mag_rr.connected == 1"]
+
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 2
+expect = ["aircraft_propeller_1.rps > 20", "aircraft_propeller_2.rps > 20", "aircraft_propeller_3.rps > 20", "aircraft_propeller_4.rps > 20"]
+always = ["flight.boost == 1", "vehicle.tilt < 6", "flight.carrying == 1"]
+
+[[step]]
+run = 4
+expect = ["container.y > 8"]
+always = ["flight.boost == 1", "vehicle.tilt < 6", "flight.carrying == 1"]
+
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 12
+expect = ["abs(flight.vspeed) < 0.3", "vehicle.speed < 1", "container.y > 8"]
+always = ["flight.boost == 1", "flight.carrying == 1", "vehicle.tilt < 6"]

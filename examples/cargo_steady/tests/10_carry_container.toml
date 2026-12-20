@@ -1,0 +1,56 @@
+name = "Lands over a container, picks it up, flies it 40 m or more and sets it down"
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1400
+
+[[step]]
+note = "standing on its wheels astride the container: key 3 lowers the magnet arms"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.lowered == 1", "abs(arm_lf.current_rotation) < 0.02", "abs(arm_rr.current_rotation) < 0.02"]
+
+[[step]]
+note = "spawned straddling the container: magnets on"
+press = ["pilot.hotkey_2"]
+run = 1
+expect = ["flight.carrying == 1", "mag_lf.connected == 1", "mag_rf.connected == 1", "mag_lr.connected == 1", "mag_rr.connected == 1"]
+[[step]]
+note = "lift it"
+set = { "pilot.axis_4" = 1 }
+run = 6
+expect = ["container.y > 8", "flight.carrying == 1"]
+always = ["vehicle.tilt < 6", "container.tilt < 6"]
+[[step]]
+note = "hover"
+set = { "pilot.axis_4" = 0 }
+run = 12
+expect = ["abs(flight.vspeed) < 0.3", "vehicle.speed < 1.0", "container.y > 8"]
+always = ["vehicle.tilt < 6"]
+[[step]]
+note = "fly forward"
+set = { "pilot.axis_2" = 1 }
+run = 10
+always = ["vehicle.tilt < 22", "container.y > 5", "flight.carrying == 1"]
+[[step]]
+note = "stop"
+set = { "pilot.axis_2" = 0 }
+run = 16
+expect = ["vehicle.speed < 3.0", "container.z > 35"]
+always = ["container.y > 5"]
+[[step]]
+note = "descend and land"
+set = { "pilot.axis_4" = -1 }
+run = 14
+expect = ["flight.landed == 1", "container.y < 1.5", "container.tilt < 3"]
+[[step]]
+note = "magnets off, climb away"
+set = { "pilot.axis_4" = 0 }
+press = ["pilot.hotkey_2"]
+run = 1
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 7
+expect = ["flight.carrying == 0", "vehicle.y > 5", "container.y < 1.5", "container.speed < 0.1", "container.z > 35"]

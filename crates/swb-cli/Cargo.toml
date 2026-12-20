@@ -13,6 +13,7 @@ swb-catalog.workspace = true
 swb-vehicle.workspace = true
 swbl.workspace = true
 swb-sim.workspace = true
+swb-gamehost = { path = "../swb-gamehost" }
 swb-server.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread"] }
 swb-store.workspace = true

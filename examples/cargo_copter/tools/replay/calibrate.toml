@@ -1,0 +1,15 @@
+name = "One-key calibration pulses, lifts, hovers and stops"
+[[step]]
+run = 5
+expect = ["flight.landed == 1"]
+[[step]]
+press = ["pilot.hotkey_4"]
+run = 11
+always = ["flight.landed == 1", "vehicle.y < 1.2"]
+[[step]]
+run = 6
+expect = ["vehicle.y > 1.5", "flight.landed == 0"]
+always = ["vehicle.tilt < 20"]
+[[step]]
+run = 13
+expect = ["flight.landed == 1", "mixer.t_lf == 0", "mixer.t_rf == 0", "mixer.t_lr == 0", "mixer.t_rr == 0", "vehicle.y < 1.2"]

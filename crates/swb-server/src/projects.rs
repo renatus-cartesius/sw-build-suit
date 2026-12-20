@@ -506,7 +506,8 @@ pub fn manifest_params(text: &str) -> BTreeMap<String, f32> {
     for line in text.lines() {
         let l = line.split('#').next().unwrap_or("").trim();
         if l.starts_with('[') {
-            in_sim = l == "[sim]";
+            // Older servers skip the optional propeller model overrides.
+            in_sim = matches!(l, "[sim]" | "[sim.propeller]");
             continue;
         }
         let Some((k, v)) = l.split_once('=') else { continue };
@@ -551,6 +552,14 @@ pub fn manifest_sim(text: &str) -> (Option<f32>, Option<f32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn propeller_overrides_are_scoped_to_simulation() {
+        let params = manifest_params("[sim]\nmotor_tau = 0.1\n[sim.propeller]\ngearbox_a_fast = 1.0\n[other]\nprop_accel = 3");
+        assert_eq!(params["motor_tau"], 0.1);
+        assert_eq!(params["gearbox_a_fast"], 1.0);
+        assert!(!params.contains_key("prop_accel"));
+    }
 
     #[test]
     fn build_stamp_only_changes_opt_in_constants() {

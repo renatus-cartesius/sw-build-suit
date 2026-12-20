@@ -1,0 +1,12 @@
+[package]
+name = "swb-gamehost"
+description = "Drives the Stormworks dedicated server (server64.exe under Wine) as a simulation backend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+swb-catalog.workspace = true
+swb-sim.workspace = true
+swb-vehicle.workspace = true

@@ -1,0 +1,42 @@
+name = "The same with a container and a dead time of 0.45 s"
+description = "With a container (heavier, slower) the dead-time margin is larger: 2.25 times the modelled 0.2 s."
+sim = { fan_delay = 0.45 }
+
+[[object]]
+name = "container"
+at = [0, 1.375, 0]
+size = [2.75, 2.75, 7.25]
+mass = 1400
+
+[[step]]
+note = "standing on its wheels astride the container: key 3 lowers the magnet arms"
+press = ["pilot.hotkey_3"]
+run = 3
+expect = ["gear.lowered == 1", "abs(arm_lf.current_rotation) < 0.02", "abs(arm_rr.current_rotation) < 0.02"]
+
+[[step]]
+press = ["pilot.hotkey_2"]
+run = 1
+
+[[step]]
+note = "climb"
+set = { "pilot.axis_4" = 1 }
+run = 6
+always = ["vehicle.tilt < 14"]
+[[step]]
+note = "hover"
+set = { "pilot.axis_4" = 0 }
+run = 20
+expect = ["vehicle.y > 6", "vehicle.speed < 3"]
+always = ["vehicle.tilt < 14"]
+[[step]]
+note = "forward, then stop"
+set = { "pilot.axis_2" = 1 }
+run = 15
+expect = ["vehicle.z > 15"]
+always = ["vehicle.tilt < 26", "vehicle.y > 4"]
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 25
+expect = ["vehicle.speed < 5"]
+always = ["vehicle.tilt < 26", "vehicle.y > 4"]

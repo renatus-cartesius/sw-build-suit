@@ -1,0 +1,86 @@
+// Propeller mixer and fast tilt loop: the flight chip's lift, tilt targets and yaw command, the
+// sensor chip's tilt and rates and the vector pivots' angles in; the four propeller motors'
+// throttles (thrust), the propellers' common blade pitch and four thrust-vector servo speeds out. The logic (PD on
+// tilt, lead filter, mix, vectoring) is in lua/mixer.lua.
+
+microcontroller "Mixer" (6 x 6) {
+    in number lift      at (0, 0)
+    in number tilt_a    at (1, 0)
+    in number tilt_b    at (2, 0)
+    in number yaw       at (3, 0)
+    in bool   landed    at (4, 0)
+    in number a         at (5, 0)
+    in number b         at (0, 1)
+    in number da        at (1, 1)
+    in number db        at (2, 1)
+    in number r_lf      at (3, 1)
+    in number r_rf      at (4, 1)
+    in number r_lr      at (5, 1)
+    in number r_rr      at (0, 2)
+
+    in number rps_lf at (1, 2)
+    in number rps_rf at (2, 2)
+    in number rps_lr at (3, 2)
+    in number rps_rr at (4, 2)
+    in bool check at (5, 2)
+    out bool paired at (5, 3)
+    out number t_lf  at (0, 4)
+    out number t_rf  at (1, 4)
+    out number t_lr  at (2, 4)
+    out number t_rr  at (3, 4)
+    out number v_lf  at (4, 4)
+    out number v_rf  at (5, 4)
+    out number v_lr  at (0, 3)
+    out number v_rr  at (1, 3)
+    out number pitch_rf at (0, 5)
+    out number pitch_lr at (1, 5)
+    out number pitch_rr at (2, 5)
+    out number pitch at (2, 3)
+    in bool boost at (3, 3)
+    out number vec_r at (4, 3)
+
+    // Tunable in game: tilt loop gains (thrust share per rad of tilt error, per rad/s of tilt
+    // rate, per rad s of accumulated error).
+    property number "Tilt P" = 0.3
+    property number "Tilt D" = 0.2
+    property number "Tilt I" = 0.05
+    // Thrust vectoring: the share of the forward tilt target made by tilting the propellers
+    // instead of the frame (0-0.9), servo angle per unit yaw command (rad), the angle limit
+    // (rad), and the servo sign (flip to -1 if the propellers tilt the wrong way in game).
+    property number "Vector share" = 0.5
+    property number "Yaw vector" = 0.5
+    property number "Max vector" = 0.4
+    property number "Vector sign" = 1
+    // Vector pivots' angle loop: pivot speed per turn of angle error.
+    property number "Vector gain" = 10
+    // Shaft speed (rps) at which a share of 1 means full pitch.
+    property number "Full rps" = 19.8
+
+    script = lua file "../lua/mixer.lua" {
+        input lift -> 1   input tilt_a -> 2   input tilt_b -> 3   input yaw -> 4
+        input a -> 5   input b -> 6   input da -> 7   input db -> 8
+        input r_lf -> 9   input r_rf -> 10   input r_lr -> 11   input r_rr -> 12
+        input rps_lf -> 13
+        input rps_rf -> 14
+        input rps_lr -> 15
+        input rps_rr -> 16
+        input boost -> 3
+        input check -> 2
+        input landed -> 1
+    }
+
+    paired = script.bool[1]
+    t_lf = script.out[1]
+    t_rf = script.out[2]
+    t_lr = script.out[3]
+    t_rr = script.out[4]
+    v_lf = script.out[5]
+    v_rf = script.out[6]
+    v_lr = script.out[7]
+    v_rr = script.out[8]
+    pitch_rf = script.out[12]
+    pitch_lr = script.out[13]
+    pitch_rr = script.out[14]
+    pitch = script.out[9]
+    vec_r = script.out[11]
+}
