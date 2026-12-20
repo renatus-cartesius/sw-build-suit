@@ -1,0 +1,36 @@
+name = "Take off from rest and climb"
+[[step]]
+run = 3
+expect = ["vehicle.tilt < 5", "abs(vehicle.roll) < 5", "vehicle.speed < 0.5"]
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 5
+expect = ["skylark.litres > 400", "skylark.battery > 0", "skylark.heat > 0", "skylark.start == 0", "skylark.rpm > 180", "vehicle.speed > 5", "abs(vehicle.roll) < 10", "skylark.throttle > 0.9"]
+[[step]]
+set = { "pilot.axis_4" = 0, "pilot.axis_2" = -0.6 }
+run = 10
+expect = ["abs(skylark.elev) < 1", "abs(vehicle.x) < 150", "vehicle.z > 50", "vehicle.pitch > 0", "skylark_panel.distance > 400", "abs(skylark_panel.offset) < 150", "skylark_panel.course >= 0", "vehicle.y > 12", "vehicle.speed > 15"]
+always = ["vehicle.tilt < 30"]
+
+[[step]]
+set = { "pilot.axis_2" = 0, "pilot.axis_1" = 0.6 }
+run = 3
+expect = ["abs(vehicle.roll) > 8"]
+always = ["vehicle.tilt < 30"]
+[[step]]
+set = { "pilot.axis_1" = 0 }
+run = 6
+expect = ["abs(vehicle.roll) < 4", "vehicle.y > 30"]
+always = ["vehicle.tilt < 30"]
+
+[[step]]
+set = { "pilot.axis_1" = -0.6 }
+run = 3
+expect = ["abs(vehicle.roll) > 8"]
+always = ["vehicle.tilt < 30"]
+
+[[step]]
+set = { "pilot.axis_1" = 0 }
+run = 6
+expect = ["abs(vehicle.roll) < 4", "skylark.heat < 90"]
+always = ["vehicle.tilt < 30"]

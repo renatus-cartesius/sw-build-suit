@@ -96,6 +96,9 @@ swb build examples/quad.swbl -o out       # SWBL -> game XML (out/vehicles, out/
 swb serve                                 # the simulator and project server, http://127.0.0.1:8770/
 ```
 
+Day-to-day infrastructure (building, the Docker server, tests on both engines, project sync) is
+in the [Taskfile](Taskfile.yml): run `task` to list it (docs/manual.md, "Docker").
+
 To put a vehicle into the game, run the server (`docker compose up -d --build`, or `swb serve`),
 point the CLI at it, and on the PC that runs the game:
 

@@ -1,0 +1,56 @@
+microcontroller "Loader" (6 x 6) {
+    in number ad at (0,0)
+    in number ws at (1,0)
+    in number ud at (2,0)
+    in number pos1 at (3,0)
+    in number pos2 at (4,0)
+    in bool key at (2,1)
+    in bool lock1 at (3,1)
+    in bool lock2 at (4,1)
+    in bool lock3 at (0,2)
+    in bool lock4 at (1,2)
+    out number l at (3,2)
+    out number r at (4,2)
+    out number speed1 at (0,3)
+    out number speed2 at (1,3)
+    out number count at (4,3)
+    out bool grip at (0,4)
+    in number angle1 at (5,1)
+    out number turn1 at (1,5)
+    in number angle2 at (5,2)
+    out number turn2 at (2,5)
+    in number velocity at (2,4)
+    out bool secure at (3,4)
+    in bool stop at (4,4)
+    in number trim at (2,2)
+    out number offset at (1,4)
+    in number heading at (0,5)
+    script = lua file "../lua/loader.lua" {
+        input heading -> 14
+        input trim -> 13
+        input ad -> 1
+        input ws -> 2
+        input ud -> 3
+        input pos1 -> 4
+        input pos2 -> 5
+        input key -> 1
+        input lock1 -> 2
+        input lock2 -> 3
+        input lock3 -> 4
+        input lock4 -> 5
+        input angle1 -> 8
+        input angle2 -> 9
+        input stop -> 6
+        input velocity -> 12
+    }
+    l = script.out[2]
+    r = script.out[3]
+    speed1 = script.out[4]
+    speed2 = script.out[5]
+    count = script.out[8]
+    offset = script.out[13]
+    grip = script.bool[1]
+    secure = script.bool[3]
+    turn1 = script.out[9]
+    turn2 = script.out[10]
+}

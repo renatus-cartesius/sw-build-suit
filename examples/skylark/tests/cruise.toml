@@ -1,0 +1,32 @@
+name = "Climb, trim cruise power, descend and recover"
+[[step]]
+run = 3
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 5
+[[step]]
+set = { "pilot.axis_4" = 0, "pilot.axis_2" = -0.6 }
+run = 10
+expect = ["vehicle.y > 50", "vehicle.pitch > 14"]
+always = ["vehicle.tilt < 30"]
+[[step]]
+press = ["pilot.hotkey_3"]
+set = { "pilot.axis_2" = 0, "pilot.axis_4" = -1 }
+run = 4
+[[step]]
+set = { "pilot.axis_4" = 0 }
+run = 4
+expect = ["skylark.lever > 0.77", "skylark.lever < 0.83", "vehicle.speed > 30"]
+[[step]]
+run = 6
+expect = ["skylark.lever > 0.77", "skylark.lever < 0.83", "vehicle.speed > 30", "vehicle.y > 50", "skylark.heat < 90", "skylark.litres > 0", "vehicle.z > 1000"]
+always = ["vehicle.tilt < 15"]
+[[step]]
+set = { "pilot.axis_2" = 0.55 }
+run = 4
+expect = ["vehicle.pitch < -5"]
+always = ["vehicle.tilt < 30"]
+[[step]]
+set = { "pilot.axis_2" = 0 }
+run = 4
+expect = ["abs(vehicle.pitch) < 6"]

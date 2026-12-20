@@ -1,0 +1,271 @@
+# Suite infrastructure: https://taskfile.dev (task v3). `task` lists everything.
+#
+#   task build                      # target/release/swb
+#   task test                       # every Rust test (suite and examples)
+#   task test:project P=jeep        # one project's scenarios on the simulator
+#   task test:game P=cargo_steady   # the same on the game's own engine (serialized)
+#   task server:deploy              # rebuild the server image and restart it
+#   task push P=cargo_steady        # project folder -> server
+#
+# The server address comes from SWB_SERVER, else from .env (SWB_BIND, SWB_PORT) as in
+# docker-compose.yml. Vehicle-project agents use only the test:* and push tasks of their own
+# project (see the stormworks-build skill); the rest is for the main agent and the user.
+version: "3"
+
+dotenv: [".env"]
+
+vars:
+  SWB: "{{.ROOT_DIR}}/target/release/swb"
+  SERVER:
+    sh: |
+      if [ -z "$SWB_SERVER" ] && [ -f "{{.ROOT_DIR}}/.env" ]; then set -a; . "{{.ROOT_DIR}}/.env"; set +a; fi
+      echo "${SWB_SERVER:-http://${SWB_BIND:-127.0.0.1}:${SWB_PORT:-8770}}"
+  # Flat, hard ground at a known height: the runway of island 27.
+  SITE: "15959,23.5,-3173"
+  GAME_LOCK: /tmp/swb-game-engine.lock
+  EXAMPLES: jeep port_crane cargo_steady bizjet
+
+env:
+  SWB_SERVER: "{{.SERVER}}"
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  # ---- build -----------------------------------------------------------------------------
+
+  build:
+    desc: Build the swb CLI (target/release/swb)
+    sources: ["Cargo.toml", "Cargo.lock", "crates/**/*.rs", "crates/**/Cargo.toml"]
+    generates: ["target/release/swb"]
+    cmds:
+      - cargo build --release -p swb
+
+  build:dll:
+    desc: Build the game-engine agent DLL (needs MinGW-w64) into out/gamehost
+    dir: crates/swb-gamehost/dll
+    cmds:
+      - make OUT={{.ROOT_DIR}}/out/gamehost
+
+  build:windows:
+    desc: Cross-build swb.exe (needs the x86_64-pc-windows-gnu target and MinGW-w64)
+    cmds:
+      - cargo build --release -p swb --target x86_64-pc-windows-gnu
+
+  catalog:
+    desc: Build the part catalog from the game install (STORMWORKS_DIR or the Steam default)
+    deps: [build]
+    vars:
+      GAME:
+        sh: echo "${STORMWORKS_DIR:-$HOME/.local/share/Steam/steamapps/common/Stormworks}"
+    cmds:
+      - '{{.SWB}} catalog import "{{.GAME}}"'
+      - '{{.SWB}} catalog learn "{{.GAME}}/rom/data" vehicles'
+
+  # ---- tests -----------------------------------------------------------------------------
+
+  test:
+    desc: All Rust tests (unit, SWBL round trip, every example's scenarios)
+    cmds:
+      - cargo test --release --workspace --no-fail-fast
+
+  test:examples:
+    desc: Every example's scenario suite on the simulator, with a summary
+    deps: [build]
+    cmds:
+      - for: { var: EXAMPLES, split: " " }
+        cmd: 'echo "== {{.ITEM}}" && ({{.SWB}} test examples/{{.ITEM}} | tail -1) || true'
+
+  test:project:
+    desc: "One project's scenarios on the simulator: P=<project> [F=<filter>] [CSV=<dir>]"
+    deps: [build]
+    requires: { vars: [P] }
+    dir: examples/{{.P}}
+    cmds:
+      - '{{.SWB}} test . {{if .F}}-f {{.F}}{{end}} {{if .CSV}}--csv {{.CSV}}{{end}} {{.CLI_ARGS}}'
+
+  test:game:
+    desc: "One project's scenarios on the game engine, one run at a time: P=<project> [F=] [CSV=] [SITE=]"
+    deps: [build]
+    requires: { vars: [P] }
+    dir: examples/{{.P}}
+    cmds:
+      - >-
+        flock {{.GAME_LOCK}} {{.SWB}} test . --engine game --site {{.SITE}}
+        {{if .F}}-f {{.F}}{{end}} {{if .CSV}}--csv {{.CSV}}{{end}} {{.CLI_ARGS}}
+
+  test:compare:
+    desc: "Run a test on both engines with per-tick CSVs in examples/<P>/out/{sim,game}: P= F="
+    requires: { vars: [P, F] }
+    cmds:
+      - task: test:project
+        vars: { P: "{{.P}}", F: "{{.F}}", CSV: out/sim }
+      - task: test:game
+        vars: { P: "{{.P}}", F: "{{.F}}", CSV: out/game }
+      - echo "CSVs in examples/{{.P}}/out/sim and examples/{{.P}}/out/game"
+
+  test:remote:
+    desc: "Push a project, build and test it on the server: P=<project>"
+    deps: [build]
+    requires: { vars: [P] }
+    dir: examples/{{.P}}
+    cmds:
+      - "{{.SWB}} test --remote ."
+
+  # ---- game engine -----------------------------------------------------------------------
+
+  game:dev:
+    desc: Start the game's dedicated server with the agent, for manual work (Ctrl+C stops it)
+    deps: [build:dll]
+    cmds:
+      - flock {{.GAME_LOCK}} crates/swb-gamehost/dev-run.sh
+
+  game:status:
+    desc: Show game servers started from this repository and the agent port
+    silent: true
+    cmds:
+      - pgrep -af '[o]ut/gamehost/work/server64.exe' || echo "no game server from this repository"
+      - (ss -ltn 2>/dev/null | grep -q ':18800 ') && echo "agent port 18800 open" || echo "agent port 18800 closed"
+
+  game:stop:
+    desc: Stop game servers started from this repository's out/gamehost (not other Wine programs)
+    prompt: Stop every server64.exe running from out/gamehost/work (a running game-engine test fails)?
+    cmds:
+      - pkill -f '[o]ut/gamehost/work/server64.exe' || echo "none running"
+
+  # ---- server (docker compose) -----------------------------------------------------------
+
+  server:build:
+    desc: Build the server image from the working tree (also cross-builds swb.exe)
+    cmds:
+      - docker compose build swb
+
+  server:up:
+    desc: Start (or recreate with the current image) the server container
+    cmds:
+      - docker compose up -d swb
+      - task: server:wait
+
+  server:deploy:
+    desc: Rebuild the image and restart the server on the same database volume
+    cmds:
+      - task: server:build
+      - task: server:up
+
+  server:wait:
+    internal: true
+    cmds:
+      - |
+        for i in $(seq 1 30); do
+          curl -fsS -m 2 "{{.SERVER}}/api/projects" >/dev/null && { echo "server up at {{.SERVER}}"; exit 0; }
+          sleep 1
+        done
+        echo "server did not answer at {{.SERVER}}"; exit 1
+
+  server:status:
+    desc: Container state and whether the API answers
+    silent: true
+    cmds:
+      - docker compose ps swb
+      - curl -fsS -m 3 "{{.SERVER}}/api/projects" >/dev/null && echo "API answers at {{.SERVER}}" || echo "API does not answer at {{.SERVER}}"
+
+  server:logs:
+    desc: Follow the server's log
+    cmds:
+      - docker compose logs -f --tail 100 swb
+
+  server:restart:
+    desc: Restart the server container (same image)
+    cmds:
+      - docker compose restart swb
+      - task: server:wait
+
+  server:stop:
+    desc: Stop the server container (projects stay in the volume)
+    prompt: Stop the swb server? Clients and the game PC lose it until `task server:up`.
+    cmds:
+      - docker compose stop swb
+
+  server:backup:
+    desc: Copy the project database out of the volume into out/backup/<time>.db
+    vars:
+      STAMP:
+        sh: date +%Y%m%d-%H%M%S
+    cmds:
+      - mkdir -p out/backup
+      - docker compose cp swb:/data/db/workspace.db out/backup/{{.STAMP}}.db
+      - echo "out/backup/{{.STAMP}}.db"
+
+  # ---- projects on the server ------------------------------------------------------------
+
+  projects:
+    desc: List the server's projects
+    deps: [build]
+    cmds:
+      - "{{.SWB}} project list"
+
+  push:
+    desc: "Push a project folder's changes to the server: P=<project> [M=<message>]"
+    deps: [build]
+    requires: { vars: [P] }
+    dir: examples/{{.P}}
+    cmds:
+      - '{{.SWB}} push . -m "{{.M | default "push from task"}}"'
+
+  pull:
+    desc: "Pull the server's changes into a project folder: P=<project>"
+    deps: [build]
+    requires: { vars: [P] }
+    dir: examples/{{.P}}
+    cmds:
+      - "{{.SWB}} pull ."
+
+  replace:
+    desc: "Make the server project exactly the folder's files (deletes others there): P=<project>"
+    deps: [build]
+    requires: { vars: [P] }
+    prompt: Replace every file of the server project with examples/{{.P}}? Server-only changes are lost (history keeps them).
+    dir: examples/{{.P}}
+    cmds:
+      - mkdir -p out
+      - tar czf out/project.tar.gz swb.toml $(ls -d src mc lua tests 2>/dev/null)
+      - "{{.SWB}} project import {{.P}} out/project.tar.gz --replace"
+
+  builds:
+    desc: "A project's builds on the server, newest first: P=<project>"
+    deps: [build]
+    requires: { vars: [P] }
+    cmds:
+      - "{{.SWB}} project builds {{.P}}"
+
+  # ---- new project -----------------------------------------------------------------------
+
+  new:
+    desc: "Create examples/<P> with the standard layout (stormworks-build skill): P=<project>"
+    deps: [build]
+    requires: { vars: [P] }
+    status:
+      - test -d examples/{{.P}}
+    cmds:
+      - "{{.SWB}} init examples/{{.P}}"
+      - mkdir -p examples/{{.P}}/mc examples/{{.P}}/lua examples/{{.P}}/tests
+      - |
+        cat > examples/{{.P}}/README.md <<'EOF'
+        # {{.P}}
+
+        What it is, controls, design, chip properties, results on both engines, what to check
+        by hand in the game.
+        EOF
+      - |
+        cat > examples/{{.P}}/STATUS.md <<'EOF'
+        # {{.P}}: status
+
+        ## Done
+
+        ## Known gaps (TODO.md)
+
+        ## Next
+        EOF
+      - echo "examples/{{.P}} created; check the name is free on the server with 'task projects'"

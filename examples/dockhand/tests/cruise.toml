@@ -1,0 +1,12 @@
+name = "Sustained forward steps on flat pavement"
+[[step]]
+run = 3
+[[step]]
+set = {"pilot.axis_2"=1}
+run = 40
+always = ["vehicle.tilt < 12","vehicle.y > 2.5"]
+expect = ["abs(heading.compass_reading) <= 0.5","vehicle.z > 24","abs(vehicle.x) < 5"]
+[[step]]
+set = {"pilot.axis_2"=0,"pilot.hotkey_2"=1}
+run = 6
+expect = ["vehicle.speed < 0.3","vehicle.tilt < 4"]

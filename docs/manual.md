@@ -295,6 +295,23 @@ export SWB_SERVER=http://<SWB_BIND>:8770   # point the CLI at it from any machin
 docker compose logs -f swb
 ```
 
+The same through the Taskfile ([taskfile.dev](https://taskfile.dev), `task` lists every task;
+it reads `SWB_SERVER` or `.env`):
+
+```sh
+task server:deploy        # rebuild the image from the working tree and restart on the same volume
+task server:status        # container state and whether the API answers
+task server:logs          # follow the log;  server:restart, server:stop, server:backup
+task build                # target/release/swb;  build:dll for the game-engine agent
+task test                 # every Rust test;  test:examples runs each example's suite
+task test:project P=jeep  # one project on the simulator (F=<filter>, CSV=<dir>)
+task test:game P=cargo_steady F=08_land   # on the game engine, one run at a time (flock)
+task test:compare P=cargo_steady F=08_land  # both engines, per-tick CSVs in out/sim, out/game
+task push P=jeep          # project folder -> server; pull, replace, builds, projects
+task new P=my_boat        # examples/my_boat with the standard layout
+task game:status          # game servers started from this repository; game:stop, game:dev
+```
+
 The image also cross-builds the CLI for Windows (MinGW, statically linked) with the server's
 LAN address built in, and offers it at `http://<SWB_BIND>:8770/download/swb.exe` (web UI:
 Project ⋯ menu → Download CLI; `swb-linux` too). On the Windows machine that runs the game:

@@ -1,0 +1,10 @@
+name = "Cut power and brake during taxi"
+[[step]]
+set = { "pilot.axis_4" = 1 }
+run = 5
+expect = ["vehicle.speed > 0.5"]
+[[step]]
+set = { "pilot.axis_4" = 0 }
+press = ["pilot.hotkey_1"]
+run = 4
+expect = ["vehicle.speed < 0.5", "skylark.throttle == 0"]

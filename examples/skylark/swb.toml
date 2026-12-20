@@ -1,0 +1,6 @@
+name = "skylark"
+
+[sim]
+ground = 0.0
+# Match the surface directions observed on the island 27 runway.
+control_surface_deflection = -0.5

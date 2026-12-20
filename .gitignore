@@ -38,3 +38,6 @@ workspace.db*
 # Local assistant state and scratch folders
 .agent/
 .tmp_*/
+
+# Task (taskfile.dev) checksum cache
+.task/

@@ -1,0 +1,128 @@
+import "../mc/flight.swmc" as flight
+import "../mc/panel.swmc" as instruments
+vehicle "Skylark" {
+    paint default = #F7F4E9
+    fill block from (-2,-2,-5) to (2,-2,4)
+    pilot = seat_compact at (0,-1,1) { custom_name = "Pilot" hotkey_0_label = "Cut power and brake" hotkey_1_label = "Telemetry page"
+        hotkey_2_label = "Fine throttle" hotkey_3_label = "Mark runway while stopped"
+        e_axis_sensitivity = "<axis_sensitivity x=\"0.1\" y=\"0.1\" z=\"0.1\" w=\"1\"/>"
+    }
+    fill block from (-1,-1,-5) to (1,0,-5) paint #146083
+    bat = battery_medium at (0,-1,-4)
+    ctl = microcontroller flight at (-2,1,-7)
+    dash = microcontroller instruments at (-2,2,-6)
+    sensor = physics_sensor at (0,-1,3)
+    panel = monitor_2x3 at (0,0,4) facing +y up -z
+    diesel = engine at (0,0,10) facing -y up +z { max_force_scale = 1 rps_limit = 22 }
+    air_filter at (0,-2,12) up -y
+    trans_angle at (-1,-2,11) facing -z
+    trans_angle at (0,-2,11) facing -z up -y
+    tank = fluid_tank_medium at (0,-4,11) facing -x up -y
+    // Belly tanks share a fuel line with the original forward tank.
+    trans_angle at (0,-5,11) facing -x
+    for z in 9..10 {
+        trans_straight at (0,-5,z) facing +x
+    }
+    trans_angle at (0,-5,8) facing +x
+    trans_straight at (0,-4,8) facing +x up +z
+    trans_angle at (0,-3,8) facing +x up -y
+    aux1 = fluid_tank_medium at (0,-3,6) facing +x up -z { custom_name = "Forward reserve" }
+    aux2 = fluid_tank_medium at (0,-3,4) facing +x up -z { custom_name = "Aft reserve" }
+    trans_t at (0,-3,3) facing -y up +x
+    for s in [-1,1] {
+        trans_straight at (s,-3,3)
+        trans_straight at (s*2,-3,3)
+    }
+    rope_hook_fluid at (-3,-3,3) up -x paint #FDA502 { custom_name = "Diesel fill" }
+    hose = inventory_equipment_hose at (-3,-1,3) up -x paint #FDA502
+    relief_valve_gas at (3,-3,3) up +x
+    fluid_port_end at (4,-3,3) up +x
+    rad = fluid_radiator_electric at (0,-1,9) facing +x up +z
+    trans_angle at (-1,-2,10) facing +x up -z
+    trans_angle at (1,-2,10) facing +x up -z
+    trans_angle at (1,-2,11) facing -z
+    catalytic_converter at (2,-2,11) up +x
+    fluid_exhaust at (3,-2,11) up +x
+    trans_straight at (0,0,13) facing +x
+    trans_straight at (0,0,14) facing +x
+    prop = aircraft_propeller at (0,0,15) facing -y up +z paint #343840
+    fill block from (-1,-1,4) to (1,-1,4)
+    for s in [-1,1] {
+        fill block from (s*2,-1,-5) to (s*2,0,13) paint #146083
+        fill block from (s*2,1,2) to (s*2,3,2)
+        fill block from (s*2,1,-1) to (s*2,3,-1)
+        fill block from (s*2,-3,-5) to (s*10,-3,-5)
+        fill block from (s*10,-5,-5) to (s*10,-4,-5)
+        main[s] = wheel_advanced_3_sus at (s*10,-8,-5)
+        wire ctl.brake -> main[s].brake
+        for i in 1..6 {
+            wing_small at (s*i*3,4,6) up -x
+        }
+        wing_small at (s*21,4,6) up -x paint #E65D29
+        wing_small at (s*3,0,-15) up -x
+        wing_small at (s*6,0,-15) up -x paint #146083
+    }
+    wing_small at (0,4,6) up -x
+    ar = control_surface_small at (16,4,0) facing +x up -z paint #146083
+    al = control_surface_small at (-16,4,0) facing +x up -z paint #146083
+    fill block from (-1,-1,-12) to (1,0,-6)
+    fill block from (-1,0,-20) to (1,0,-13) paint #146083
+    wing_small at (0,2,-15) paint #E65D29
+    rud = control_surface_small at (0,4,-21) facing +y up -z
+    elev = control_surface_small at (4,0,-21) facing +x up -z
+    elevl = control_surface_small at (-4,0,-21) facing +x up -z
+    nose = wheel_advanced_3_sus at (0,-8,13)
+    fill block from (0,-5,13) to (0,-1,13)
+    wire sensor.composite -> ctl.phys
+    wire pilot.axis_1 -> ctl.roll
+    wire pilot.axis_2 -> ctl.pitch
+    wire pilot.axis_3 -> ctl.yaw
+    wire pilot.axis_4 -> ctl.power
+    wire pilot.hotkey_1 -> ctl.stop
+    wire pilot.hotkey_3 -> ctl.fine
+    wire ctl.throttle -> diesel.throttle
+    wire ctl.start -> diesel.starter
+    wire dash.screen -> panel.video_signal
+    wire ctl.enabled -> panel.power_switch
+    wire ctl.enabled -> rad.fan_on_off
+    wire diesel.rps_out_2 -> ctl.rps
+    wire diesel.temperature -> ctl.temp
+    wire bat.electric_store -> hose.electric
+    wire aux1.tank_content -> ctl.aux1
+    wire aux2.tank_content -> ctl.aux2
+    wire tank.tank_content -> ctl.fuel
+    wire bat.charge -> ctl.charge
+    wire ctl.collective -> prop.collective
+    wire ctl.right -> ar.rotation
+    wire ctl.left -> al.rotation
+    wire ctl.elev -> elev.rotation
+    wire ctl.elev -> elevl.rotation
+    wire ctl.rud -> rud.rotation
+    wire ctl.steer -> nose.steering
+    wire ctl.brake -> nose.brake
+    wire bat.electric_store -> diesel.electric
+    wire bat.electric_store -> rad.electric
+    wire bat.electric_store -> panel.electric
+    wire bat.electric_store -> sensor.electric
+    wire bat.electric_store -> ar.electric
+    wire bat.electric_store -> al.electric
+    wire bat.electric_store -> rud.electric
+    wire bat.electric_store -> elev.electric
+    wire bat.electric_store -> elevl.electric
+    wire sensor.composite -> dash.phys
+    wire pilot.hotkey_2 -> dash.page
+    wire pilot.hotkey_4 -> dash.mark
+    wire ctl.precise -> dash.fine
+    wire ctl.parked -> dash.parked
+    wire ctl.right -> dash.ail
+    wire ctl.elev -> dash.elv
+    wire ctl.rud -> dash.rud
+    wire pilot.axis_3 -> dash.ped
+    wire ctl.lever -> dash.lever
+    wire diesel.rps_out_2 -> dash.rps
+    wire diesel.temperature -> dash.temp
+    wire ctl.litres -> dash.fuel
+    wire bat.charge -> dash.charge
+    wire rad.temperature -> dash.rad
+    wire ctl.collective -> dash.prop
+}

@@ -1,0 +1,13 @@
+name = "Manual wrist trim holds and reverses"
+[[step]]
+set = {"pilot.axis_3"=1}
+run = 5
+expect = ["loader.offset > 0.035"]
+[[step]]
+set = {"pilot.axis_3"=0}
+run = 3
+expect = ["loader.offset > 0.035"]
+[[step]]
+set = {"pilot.axis_3"=-1}
+run = 10
+expect = ["loader.offset < -0.02"]

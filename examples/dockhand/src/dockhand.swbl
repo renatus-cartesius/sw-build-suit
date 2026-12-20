@@ -1,0 +1,159 @@
+import "../mc/gait.swmc" as gait
+import "../mc/loader.swmc" as loader
+vehicle "Dockhand" {
+    paint default = #F28A18
+    // Pelvis, spine and battery backpack
+    fill block from (-2,0,-2) to (2,2,2) paint #263746
+    fill block from (-3,3,-7) to (3,3,3)
+    bat = battery_large at (0,0,-5) paint #25313C
+    ctl = microcontroller loader at (-2,4,-7)
+    gait = microcontroller gait at (-2,5,-7)
+    fill block from (-3,6,-7) to (3,6,3)
+    fill block from (-3,7,-2) to (-3,12,-2) paint #233448
+    fill block from (3,7,-2) to (3,12,-2) paint #233448
+    fill block from (-2,6,-8) to (2,6,-8) paint #243849
+    ladder_small at (0,-9,-9) facing -z
+    ladder_small at (0,-5,-9) facing -z
+    ladder_small at (0,-1,-9) facing -z
+    ladder_small at (0,3,-9) facing -z
+    fill block from (-3,13,-2) to (3,13,3)
+    fill block from (-2,14,-1) to (2,14,2) paint #313F4E
+    heading = compass_sensor at (0,-2,0) { custom_name = "Heading" }
+    wire heading.compass_reading -> ctl.heading
+    wire bat.electric_store -> heading.electric
+    speedo = linear_speed_sensor at (0,7,3) facing +y up +z
+    ready = indicator at (-2,7,3) paint #28E480
+    armed = indicator at (2,7,3) paint #FFBA18
+    seat = seat at (0,8,0) { e_axis_sensitivity = "<axis_sensitivity x=\"0.08\" y=\"0.1\" z=\"0.1\" w=\"0.1\"/>" custom_name = "Pilot" hotkey_0_label = "Grip / release" hotkey_1_label = "Plant feet" }
+    wire speedo.linear_speed -> ctl.velocity
+    wire ctl.secure -> ready.indicator_light
+    wire ctl.grip -> armed.indicator_light
+    wire bat.electric_store -> ready.electric
+    wire bat.electric_store -> armed.electric
+    wire seat.axis_1 -> ctl.ad
+    wire seat.axis_2 -> ctl.ws
+    wire seat.axis_4 -> ctl.ud
+    wire seat.axis_3 -> ctl.trim
+    wire seat.hotkey_1 -> ctl.key
+    wire seat.hotkey_2 -> ctl.stop
+    wire ctl.l -> gait.left
+    wire ctl.r -> gait.right
+
+    // Shoulder, elbow beam and powered gripper
+    fill block from (-4,5,-2) to (-6,9,2)
+    fill block from (-4,10,-1) to (-6,10,1) paint #354656
+    fill block from (-3,8,3) to (-3,12,3) paint #243849
+    joint1 = multibody_velocity_pivot_a at (-7,7,0) up -x { gear_ratio = 8 }
+    on joint1 {
+        fill weight from (-8,5,0) to (-8,6,0)
+        fill block from (-8,5,1) to (-9,7,4) paint #2B3F51
+        fill weight from (-8,5,5) to (-8,5,13)
+        fill block from (-8,6,5) to (-9,6,11)
+        wrist1 = multibody_velocity_pivot_a at (-9,5,13) up -x { gear_ratio = 8 }
+    }
+    on wrist1 {
+        fill weight from (-10,1,13) to (-10,4,13) paint #34465B
+        fill weight from (-10,0,10) to (-10,0,16) paint #FFB620
+        pad1 = magall at (-10,-1,10) up -y { custom_name = "Pad1" }
+        pad3 = magall at (-10,-1,16) up -y { custom_name = "Pad3" }
+    }
+    wire bat.electric_store -> joint1.electric
+    wire bat.electric_store -> wrist1.electric
+    wire joint1.current_rotation -> ctl.pos1
+    wire wrist1.current_rotation -> ctl.angle1
+    wire ctl.speed1 -> joint1.rotational_speed
+    wire ctl.turn1 -> wrist1.rotational_speed
+    // Articulated leg and broad work boot
+    hip1 = multibody_velocity_pivot_a at (-3,0,0) up -x { gear_ratio = 8 custom_name = "Hip1" }
+    on hip1 {
+        fill weight from (-4,-5,0) to (-4,-1,0) paint #304055
+        fill block from (-4,-5,1) to (-5,-2,1)
+        fill weight from (-4,-5,3) to (-4,-4,3)
+        knee1 = multibody_velocity_pivot_a at (-5,-5,3) up -x { gear_ratio = 8 custom_name = "Knee1" }
+    }
+    on knee1 {
+        fill weight from (-6,-10,3) to (-6,-6,3)
+        fill block from (-6,-10,0) to (-6,-6,2) paint #344759
+        ankle1 = multibody_velocity_pivot_a at (-5,-10,0) up +x { gear_ratio = 8 }
+    }
+    on ankle1 {
+        fill weight from (-4,-11,-5) to (-4,-11,5)
+        fill block from (-1,-11,-6) to (-3,-11,6) paint #354655
+        fill block from (-4,-11,6) to (-7,-11,6)
+        fill friction_block from (-1,-12,-6) to (-7,-12,6) paint #172330
+    }
+    wire bat.electric_store -> pad1.electric
+    wire ctl.grip -> pad1.magnet_toggle
+    wire pad1.connected -> ctl.lock1
+    wire bat.electric_store -> pad3.electric
+    wire ctl.grip -> pad3.magnet_toggle
+    wire pad3.connected -> ctl.lock3
+    wire bat.electric_store -> hip1.electric
+    wire hip1.current_rotation -> gait.p1
+    wire gait.v1 -> hip1.rotational_speed
+    wire bat.electric_store -> knee1.electric
+    wire knee1.current_rotation -> gait.p2
+    wire gait.v2 -> knee1.rotational_speed
+    wire bat.electric_store -> ankle1.electric
+    wire ankle1.current_rotation -> gait.p3
+    wire gait.v3 -> ankle1.rotational_speed
+
+    // Shoulder, elbow beam and powered gripper
+    fill block from (4,5,-2) to (6,9,2)
+    fill block from (4,10,-1) to (6,10,1) paint #354656
+    fill block from (3,8,3) to (3,12,3) paint #243849
+    joint2 = multibody_velocity_pivot_a at (7,7,0) up +x { gear_ratio = 8 }
+    on joint2 {
+        fill weight from (8,5,0) to (8,6,0)
+        fill block from (8,5,1) to (9,7,4) paint #2B3F51
+        fill weight from (8,5,5) to (8,5,13)
+        fill block from (8,6,5) to (9,6,11)
+        wrist2 = multibody_velocity_pivot_a at (9,5,13) up +x { gear_ratio = 8 }
+    }
+    on wrist2 {
+        fill weight from (10,1,13) to (10,4,13) paint #34465B
+        fill weight from (10,0,10) to (10,0,16) paint #FFB620
+        pad2 = magall at (10,-1,10) up -y { custom_name = "Pad2" }
+        pad4 = magall at (10,-1,16) up -y { custom_name = "Pad4" }
+    }
+    wire bat.electric_store -> joint2.electric
+    wire bat.electric_store -> wrist2.electric
+    wire joint2.current_rotation -> ctl.pos2
+    wire wrist2.current_rotation -> ctl.angle2
+    wire ctl.speed2 -> joint2.rotational_speed
+    wire ctl.turn2 -> wrist2.rotational_speed
+    // Articulated leg and broad work boot
+    hip2 = multibody_velocity_pivot_a at (3,0,0) up +x { gear_ratio = 8 custom_name = "Hip2" }
+    on hip2 {
+        fill weight from (4,-5,0) to (4,-1,0) paint #304055
+        fill block from (4,-5,1) to (5,-2,1)
+        fill weight from (4,-5,3) to (4,-4,3)
+        knee2 = multibody_velocity_pivot_a at (5,-5,3) up +x { gear_ratio = 8 custom_name = "Knee2" }
+    }
+    on knee2 {
+        fill weight from (6,-10,3) to (6,-6,3)
+        fill block from (6,-10,0) to (6,-6,2) paint #344759
+        ankle2 = multibody_velocity_pivot_a at (5,-10,0) up -x { gear_ratio = 8 }
+    }
+    on ankle2 {
+        fill weight from (4,-11,-5) to (4,-11,5)
+        fill block from (1,-11,-6) to (3,-11,6) paint #354655
+        fill block from (4,-11,6) to (7,-11,6)
+        fill friction_block from (1,-12,-6) to (7,-12,6) paint #172330
+    }
+    wire bat.electric_store -> pad2.electric
+    wire ctl.grip -> pad2.magnet_toggle
+    wire pad2.connected -> ctl.lock2
+    wire bat.electric_store -> pad4.electric
+    wire ctl.grip -> pad4.magnet_toggle
+    wire pad4.connected -> ctl.lock4
+    wire bat.electric_store -> hip2.electric
+    wire hip2.current_rotation -> gait.p4
+    wire gait.v4 -> hip2.rotational_speed
+    wire bat.electric_store -> knee2.electric
+    wire knee2.current_rotation -> gait.p5
+    wire gait.v5 -> knee2.rotational_speed
+    wire bat.electric_store -> ankle2.electric
+    wire ankle2.current_rotation -> gait.p6
+    wire gait.v6 -> ankle2.rotational_speed
+}

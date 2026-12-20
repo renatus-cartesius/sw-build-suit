@@ -1,0 +1,13 @@
+name = "Walk forward and plant feet"
+[[step]]
+run = 3
+expect = ["vehicle.tilt < 4","vehicle.speed < 0.1"]
+[[step]]
+set = {"pilot.axis_2"=1}
+run = 14
+expect = ["vehicle.z > 6","vehicle.forward_speed > 0","abs(vehicle.x) < 2","vehicle.y > 1"]
+always = ["vehicle.tilt < 10"]
+[[step]]
+set = {"pilot.axis_2"=0,"pilot.hotkey_2"=1}
+run = 5
+expect = ["vehicle.speed < 0.3","vehicle.tilt < 4"]

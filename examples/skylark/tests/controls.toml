@@ -1,0 +1,13 @@
+name = "Cold cockpit, pitch and bank response, parking interlock"
+[[step]]
+run = 2
+expect = ["skylark.enabled == 1", "skylark.brake == 1", "skylark.start == 0", "skylark.throttle == 0"]
+[[step]]
+set = { "pilot.axis_1" = 0.6, "pilot.axis_2" = -0.6 }
+run = 2
+expect = ["skylark.right < -0.05", "skylark.left > 0.05", "skylark.elev < -0.08"]
+[[step]]
+press = ["pilot.hotkey_1"]
+set = { "pilot.axis_4" = 1 }
+run = 2
+expect = ["skylark.brake == 1", "skylark.start == 0", "skylark.throttle == 0"]

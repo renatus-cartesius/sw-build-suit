@@ -49,12 +49,12 @@ Append only, in English, one entry per problem:
 
 ## 2026-12-20 · all · serialize game-engine runs inside swb
 - Need: parallel agents share one game server (Wine prefix, work folder, port 18800).
-- Workaround: the skill wraps runs in `flock /tmp/swb-game-engine.lock`; `swb` should take the
-  lock itself (or give each run its own prefix and ports).
+- Workaround: the skill wraps runs in `flock /tmp/swb-game-engine.lock` (`task test:game` does);
+  `swb` should take the lock itself (or give each run its own prefix and ports).
 
 ## 2026-12-20 · all · CLI default server
 - Need: `swb` built locally defaults to http://127.0.0.1:8770 while the server listens on the
   LAN address from `.env`; agents need `SWB_SERVER` set.
-- Workaround: set `SWB_SERVER`.
+- Workaround: set `SWB_SERVER`, or use the Taskfile's tasks (they read `.env`).
 
 ## Done

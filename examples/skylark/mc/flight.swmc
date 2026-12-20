@@ -1,0 +1,55 @@
+microcontroller "Skylark" (6 x 6) {
+    in composite phys at (0,0)
+    in number roll at (1,0)
+    in number pitch at (2,0)
+    in number yaw at (3,0)
+    in number power at (0,1)
+    in bool stop at (1,1)
+    out number right at (0,2)
+    out number left at (1,2)
+    out number elev at (2,2)
+    out number rud at (3,2)
+    out number throttle at (0,3)
+    out number collective at (1,3)
+    out number steer at (2,3)
+    out bool brake at (3,3)
+    in number rps at (2,1)
+    in number temp at (3,1)
+    in number fuel at (4,1)
+    in number charge at (4,0)
+    out bool start at (4,2)
+    out bool enabled at (4,3)
+    out bool precise at (0,4)
+    out number rpm at (1,4)
+    out number litres at (2,4)
+    out number battery at (3,4)
+    out number heat at (4,4)
+    litres = script.out[9]
+    battery = script.out[10]
+    heat = script.out[11]
+    out bool parked at (0,5)
+    in bool fine at (2,5)
+    out number lever at (3,5)
+    lever = script.out[12]
+    in number aux1 at (4,5)
+    in number aux2 at (5,5)
+    script = lua file "../lua/flight.lua" {
+        input phys input aux1 -> 29 input aux2 -> 30
+        input roll -> 20 input pitch -> 21 input yaw -> 22 input power -> 23
+        input rps -> 24 input temp -> 25 input fuel -> 26 input charge -> 27
+        input stop -> 1 input fine -> 3
+    }
+    start = script.bool[2]
+    enabled = script.bool[3]
+    precise = script.bool[4]
+    parked = script.bool[5]
+    rpm = script.out[8]
+    right = script.out[1]
+    left = script.out[2]
+    elev = script.out[3]
+    rud = script.out[4]
+    throttle = script.out[5]
+    collective = script.out[6]
+    steer = script.out[7]
+    brake = script.bool[1]
+}

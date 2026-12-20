@@ -1,0 +1,33 @@
+microcontroller "Skylark Panel" (5 x 4) {
+    in composite phys at (0,0)
+    in bool page at (1,0)
+    in bool mark at (2,0)
+    in bool fine at (3,0)
+    in bool parked at (4,0)
+    in number ail at (0,1)
+    in number elv at (1,1)
+    in number rud at (2,1)
+    in number ped at (3,1)
+    in number lever at (4,1)
+    in number rps at (0,2)
+    in number temp at (1,2)
+    in number fuel at (2,2)
+    in number charge at (3,2)
+    in number rad at (4,2)
+    in number prop at (0,3)
+    out video screen at (1,3)
+    out number distance at (2,3)
+    out number course at (3,3)
+    out number offset at (4,3)
+    script = lua file "../lua/panel.lua" {
+        input phys
+        input page -> 2 input mark -> 1 input fine -> 3 input parked -> 4
+        input ail -> 18 input elv -> 19 input rud -> 20 input ped -> 22
+        input lever -> 23 input rps -> 24 input temp -> 25 input fuel -> 26
+        input charge -> 27 input rad -> 28 input prop -> 29
+    }
+    screen = script.video
+    distance = script.out[1]
+    course = script.out[2]
+    offset = script.out[3]
+}

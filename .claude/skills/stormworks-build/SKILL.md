@@ -6,7 +6,8 @@ description: Create, change or test a Stormworks vehicle or microcontroller proj
 # Building Stormworks vehicles and microcontrollers
 
 The deliverable is a **project that builds without warnings, passes its scenario tests on the
-simulator and on the game engine (or names each gap), and is on the swb server** — not just XML.
+simulator and on the game engine (or names each gap), and is kept current on the local swb
+server while you work** — not just XML.
 Never hand over a vehicle that has not been driven in a test. Write every file (SWBL, Lua, TOML,
 README, comments, TODO and KNOWLEDGE entries) in English, whatever language the chat is in.
 
@@ -55,6 +56,39 @@ EOF
 Confidence is one of: *verified in game* (game engine run, flight log or in-game trial),
 *simulator only*, or *hypothesis*.
 
+## Keep the project on the local server
+
+**Mandatory for every new or modified vehicle project.** The user installs from the local
+swb server and follows revision history there. A local build alone is incomplete.
+
+1. Before any server operation, run `task projects` from the repository root. Prefer the
+   Taskfile for all server commands. For direct `swb` commands anywhere in this skill, run
+   this setup from the repository root in each new shell, matching the Taskfile.
+
+   ```sh
+   if [ -z "$SWB_SERVER" ] && [ -f .env ]; then
+       set -a
+       . ./.env
+       set +a
+   fi
+   export SWB_SERVER="${SWB_SERVER:-http://${SWB_BIND:-127.0.0.1}:${SWB_PORT:-8770}}"
+   target/release/swb project list
+   ```
+
+2. Push immediately after creating the compiling scaffold, after every passing step,
+   and after any remaining changes including documentation before handoff. Run
+   `task push P=<project> M="<what changed>"`. The first push creates the server project
+   and local `.swb/` state. Never push a broken build. Document known test failures in
+   `STATUS.md`.
+3. At milestones and before handoff, run `task test:remote P=<project>` to build and test
+   the uploaded project. Run `task projects` again and verify the exact project name and
+   revision match the final upload. Report the project name, revision, build ID and test
+   results to the user.
+4. If a command fails, check the resolved endpoint against the repository configuration
+   and retry. A refused connection to the CLI default alone does not establish a server
+   outage. If the upload or verification remains blocked, report the attempted endpoint,
+   error and outstanding work. Do not mark the project complete.
+
 ## Project layout
 
 Every project is a folder under `examples/` with its own name, which is also its project name on
@@ -74,7 +108,12 @@ examples/<project>/
 ```
 
 Tools: `swb` is `target/release/swb` (built by the main agent). Run every command from the
-project folder. Reference material: [reference.md](reference.md) (SWBL), `docs/manual.md`
+project folder. The repository's Taskfile wraps the common ones and sets `SWB_SERVER` from
+`.env`; from the repository root: `task test:project P=<project> [F=<test>]`,
+`task test:game P=<project> [F=<test>]` (takes the game-engine lock for you),
+`task test:compare P=<project> F=<test>` (both engines, per-tick CSVs in `out/sim` and
+`out/game`), `task push P=<project>`, `task new P=<project>`. Leave the `server:*`, `build*`,
+`game:stop` and `test` tasks to the main agent. Reference material: [reference.md](reference.md) (SWBL), `docs/manual.md`
 (commands), `docs/game-engine.md` (the game engine), `docs/drivetrain.md` (pipes, wheels,
 gearboxes), `docs/mc-components.md` (chip components), `openspec/specs/game-facts/spec.md`
 (verified game facts: read it before you design), and `KNOWLEDGE.md` (recent findings, not yet
@@ -91,8 +130,8 @@ curated). Worked examples:
 1. **Goal in testable terms**: what must work (starts, top speed, climbs, floats, hovers, lands,
    carries…) and the controls (seat axes, hotkeys, buttons). Ask the user if unclear.
 2. **Check the name is free**: no `examples/<project>/` and no server project of that name
-   (`swb project list`). Then `swb init examples/<project>`, and add `tests/`, `mc/`,
-   `README.md` and `STATUS.md`.
+   (`swb project list`). Then `task new P=<project>` (or `swb init examples/<project>` and add
+   `tests/`, `mc/`, `README.md`, `STATUS.md`), and push it to the server at once.
 3. **Find a reference in the game's own files** before designing anything mechanical. Use the
    current presets (`game-data/Stormworks/rom/data/preset_vehicles_advanced/`: `preset_engines`,
    `preset_tractor`, …), not mission vehicles (many predate modular engines):
@@ -122,12 +161,9 @@ curated). Worked examples:
    ```
    Compare `out/sim/<test>.csv` with `out/game/<test>.csv` where they disagree. A difference you
    can explain goes to KNOWLEDGE.md; one that needs a simulator fix goes to TODO.md.
-8. **Put it on the server** (`SWB_SERVER` names it; ask the user if it is unset):
-   ```sh
-   swb push . -m "what changed"      # first push creates the project and .swb/ sync state
-   swb test --remote .               # build and test on the server's simulator
-   ```
-   The user installs it in the game with `swb install <project>` on the game PC.
+8. **Push after every green step** ("Keep the project on the local server"), and at milestones
+   check the server's build: `swb test --remote .`. The user installs it in the game with
+   `swb install <project>` on the game PC.
 9. **Hand over**: README and STATUS.md current; report what passed on each engine, the known
    gaps (with their TODO.md entries), and what to check by hand in the game.
 
@@ -142,7 +178,8 @@ curated). Worked examples:
    main agent, or replace the server copy with
    `tar czf out/p.tgz swb.toml src mc lua tests && swb project import <project> out/p.tgz --replace`
    only when the folder is the source of truth.
-4. Change, test on both engines, push, update STATUS.md and README.md, report.
+4. Change in small steps; after each step that passes, push (`swb push . -m "…"`). Test on
+   both engines, update STATUS.md and README.md, and report the revision and build.
 5. Never regenerate a project from another one's tools (for example
    `examples/cargo_copter/tools/bench.py` overwrites the server's `cargo_steady`).
 
@@ -172,6 +209,7 @@ known to work.
 2. Make the smallest change in the vehicle or a chip that should make it pass. Run only that
    test: `swb test . -f <test>`.
 3. When it passes, run the whole suite on the simulator. Nothing that passed may fail now.
+   Then push to the local server (`swb push . -m "<the behaviour>"`).
 4. At milestones (a new mode works, before a hand-over) run the affected tests on the game
    engine. Where the engines disagree, compare CSVs before you change anything.
 

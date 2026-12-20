@@ -1,0 +1,36 @@
+name = "Grip, raise, transport and release a standard container"
+[[object]]
+name = "cargo"
+at = [0,1.375,3.5]
+size = [7.25,2.75,2.75]
+mass = 1392
+[[step]]
+run = 3
+expect = ["vehicle.clearance < 1.5","vehicle.y < 4","pad1.y > 3","vehicle.tilt < 2","pad3.y > 3","pad3.z > -5","pad1.x > -4"]
+[[step]]
+set = {"pilot.axis_4"=-1}
+run = 4
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 1
+expect = ["loader.count == 4","pad1.y < 3","pad1.z < 8","vehicle.tilt < 2","pad3.y > 2","pad3.z > -5"]
+[[step]]
+set = {"pilot.axis_4"=1}
+run = 8
+expect = ["pad1.y > 3","loader.grip == 1","pad1.force > 0","cargo.y > 1.8","cargo.tilt < 6"]
+[[step]]
+set = {"pilot.axis_4"=0,"pilot.axis_2"=1}
+run = 48
+always = ["loader.count == 4","cargo.y > 1.55","vehicle.tilt < 6"]
+expect = ["cargo.z > 10","vehicle.tilt < 2","cargo.tilt < 3","cargo.y > 1.8"]
+[[step]]
+set = {"pilot.axis_2"=0}
+run = 8
+expect = ["vehicle.speed < 0.3"]
+[[step]]
+set = {"pilot.axis_4"=-1}
+run = 8
+[[step]]
+press = ["pilot.hotkey_1"]
+run = 2
+expect = ["loader.grip == 0","loader.count == 0","cargo.y < 1.42","cargo.z > 10"]
