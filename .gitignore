@@ -1,6 +1,7 @@
 # Build output
 /target/
 /out/
+examples/*/out/
 /debug/
 
 # Game files (copyrighted; never commit). Extract them locally into game-data/.
