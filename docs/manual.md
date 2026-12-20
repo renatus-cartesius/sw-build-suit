@@ -249,7 +249,7 @@ The web UI's **Test** button does the same for the open project; `POST /api/proj
 returns the report (checks, failures, signal traces). Worked examples: `examples/jeep` (twelve
 tests), `examples/port_crane` (an electric container crane; fourteen tests, one moving a
 container), `examples/cargo_copter` (a diesel-electric multicopter that carries a container,
-stabilised by its own PID chip; twenty-one tests, some in wind or with slower fans) and
+stabilised by its own PID chips; superseded) and
 `examples/bizjet` (an experimental eight-seat jet; nine tests). `examples/cargo_steady` is the
 cargo copter on collective-controlled propellers, verified on both engines.
 

@@ -10,7 +10,7 @@ fields changes (another build). See STATUS.md for the column layouts.
   python3 -I tools/telemetry.py show 6 [every]        # one session as a named table
   python3 -I tools/telemetry.py csv 6 > s6.csv        # one session with a header row
 
-SWB_SERVER (default http://192.168.10.24:8770) and SWB_LOG (default _cargo) select the log.
+SWB_SERVER (default http://127.0.0.1:8770) and SWB_LOG (default _cargo) select the log.
 """
 from itertools import groupby
 from statistics import median
@@ -50,7 +50,7 @@ LAYOUTS[44] = LAYOUTS[43] + ",boost"
 
 
 def fetch():
-    url = os.environ.get("SWB_SERVER", "http://192.168.10.24:8770") + "/api/telemetry/" + os.environ.get("SWB_LOG", "_cargo")
+    url = os.environ.get("SWB_SERVER", "http://127.0.0.1:8770") + "/api/telemetry/" + os.environ.get("SWB_LOG", "_cargo")
     with urllib.request.urlopen(url) as r:
         return [row for row in csv.reader(io.StringIO(r.read().decode())) if row]
 

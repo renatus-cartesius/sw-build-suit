@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (first public release)
 
 - Game engine: `swb test --engine game [--site x,y,z] [--port]` runs scenario tests in the game's
   dedicated server under Wine, ticked in lockstep (about 5.5× real time) by an agent DLL that
@@ -30,8 +30,6 @@
   before the build becomes visible.
 - `openspec/`: the project's specification, including the facts verified in the game.
 
-## 0.1.0 (first public release)
-
 - SWBL, a language for vehicles and microcontrollers, with a compiler to the game's XML and a
   decompiler back (every vehicle the game ships round-trips).
 - A simulator on Bullet physics: the game's logic and Lua API, wheels with suspension, modular
@@ -43,5 +41,6 @@
 - A project server with history, builds, a 3D web UI, an HTTP/WebSocket API, a Docker image that
   also cross-builds and serves `swb.exe`, `swb install` into the game and `swb telemetry` for
   flight logs.
-- Examples: jeep, port crane, cargo copter, bizjet (experimental).
+- Examples: Cargo Steady, port crane, jeep, Skylark (a trainer aircraft), Dockhand (a walking
+  loader, experimental), bizjet (experimental) and the first cargo copter.
 - A Claude Code skill with what the project learned about building vehicles for the game.

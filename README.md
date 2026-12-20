@@ -20,12 +20,20 @@ to a text file, a compiler and a physics simulator:
   throttle reaches 25 km/h without wheelspin." "It picks up a container, swings it over the
   rear and sets it down." Tests are TOML, run in parallel in seconds, and catch regressions the
   way unit tests do.
+- **Tests on the game's own engine.** `swb test --engine game` runs the same scenarios in the
+  game's dedicated server under Wine, ticked in lockstep, so the simulator's guesses can be
+  checked against the real thing ([docs/game-engine.md](docs/game-engine.md); Linux only).
 - **One command into the game.** `swb install my-vehicle` builds on a server and drops the
   vehicle and its microcontrollers into the game's saved vehicles, ready at the workbench.
 
 It was made to be driven by people and by AI assistants alike: the repository ships a
 [Claude Code skill](.claude/skills/stormworks-build/SKILL.md) with the lessons this project
 learned the hard way (what the game does that the simulator does not).
+
+![The web UI: Cargo Steady carrying a container with its test report, Port Crane swinging a container over its deck, Skylark's control surfaces plotted live](docs/images/webui-collage.png)
+
+*The 3D web UI on the simulator: a vehicle per session, its buttons and levers, live signals with
+plots, and the project's test report.*
 
 ## A taste
 
@@ -57,27 +65,35 @@ always = ["vehicle.tilt < 5"]
 ```
 
 ```console
-$ swb test examples/port_crane
-ok   Stands still with the brakes on and holds the arm in its build pose  (tests/01_stands_still.toml, 16.0 s simulated)
-ok   Full W from a standstill pulls away without wheelspin (the throttle ramps up)  (tests/02b_no_wheelspin.toml, 7.0 s simulated)
+$ swb test examples/cargo_steady
+ok   At spawn: on its wheels, propellers off, generator off  (tests/01_on_ground.toml, 7.0 s simulated)
+ok   Hotkey 1 starts the diesel generator; it holds its speed; hotkey 1 stops it  (tests/02_generator.toml, 28.0 s simulated)
+ok   Up arrow takes off; released, it holds its height, level and in place  (tests/03_takeoff_hover.toml, 16.0 s simulated)
 ...
-14 passed, 0 failed
+30 passed, 0 failed
 ```
 
 ## Examples
 
 Each example is a complete project (vehicle, microcontrollers, Lua, tests, README with what to
-check in game). The first three have been driven in the game and corrected from what happened
-there; the lessons are in their READMEs.
+check in the game). All but the bizjet have been flown, driven or walked in the game and
+corrected from what happened there; the lessons are in their READMEs.
 
 | example | what it shows |
 | --- | --- |
-| [`examples/jeep`](examples/jeep) | a four-wheel-drive car with the game's modular diesel engine, a five-speed gearbox, an automatic clutch controller and an instrument display; 12 tests |
+| [`examples/cargo_steady`](examples/cargo_steady) | a diesel-electric cargo copter that lifts a shipping container on four magnets: four Aircraft Propellers on electric motors, thrust vectoring, its own PID chips (no gyro), robust to wind, slow motors and sensor dropouts; checked on the simulator and on the game's own engine; 30 tests |
 | [`examples/port_crane`](examples/port_crane) | an all-electric wheeled crane whose robotic arm, with inverse kinematics, moves the game's shipping container with magnets; 14 tests including a full pick-and-place |
-| [`examples/cargo_copter`](examples/cargo_copter) | a diesel-electric eight-fan heavy-lift multicopter that carries a container, stabilised by its own PID chips (no gyro), robust to wind, slow fans and sensor dropouts, tuned from a real flight log; 21 tests (superseded by Cargo Steady) |
-| [`examples/cargo_steady`](examples/cargo_steady) | the cargo copter on the game's real propeller physics (thrust by collective), checked on the simulator and on the game's own engine; 30 tests |
+| [`examples/jeep`](examples/jeep) | a four-wheel-drive car with the game's modular diesel engine, a five-speed gearbox, an automatic clutch controller and an instrument display; 12 tests |
+| [`examples/skylark`](examples/skylark) | a single-seat trainer aircraft with a diesel on one propeller, a three-page cockpit display with a runway map, and refuelling from a station; its flight tests run on the game's engine |
+| [`examples/dockhand`](examples/dockhand) | **experimental**: a walking biped power loader with magnet grippers; walks in the game, carrying a container is still being tuned |
 | [`examples/bizjet`](examples/bizjet) | **experimental**: an eight-seat jet with a fly-by-wire flight computer; the simulator's aerodynamics for it are new and uncalibrated; 9 tests |
+| [`examples/cargo_copter`](examples/cargo_copter) | the first cargo copter, tuned from real flight logs; superseded by Cargo Steady and kept for its history |
 | [`examples/quad.swbl`](examples/quad.swbl), [`pivot_arm.swbl`](examples/pivot_arm.swbl) | small starters |
+
+**Known gaps.** The simulator now ramps seat axes the way the game does, and some older tests
+miss their thresholds since: the jeep passes 10 of 12, the port crane 4 of 14, the original cargo
+copter 4 of 28. They are listed as known gaps in `crates/swb-server/tests/` and in
+[TODO.md](TODO.md); Cargo Steady and the bizjet pass all of theirs.
 
 ## Quick start
 
