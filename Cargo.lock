@@ -1478,6 +1478,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "swb-gamehost"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
 name = "swb-logic"
 version = "0.1.0"
 dependencies = [

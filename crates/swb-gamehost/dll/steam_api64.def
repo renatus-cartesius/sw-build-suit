@@ -1,0 +1,12 @@
+LIBRARY steam_api64.dll
+EXPORTS
+    SteamAPI_RegisterCallback = steam_api64_real.SteamAPI_RegisterCallback
+    SteamGameServer_GetHSteamUser = steam_api64_real.SteamGameServer_GetHSteamUser
+    SteamInternal_GameServer_Init = steam_api64_real.SteamInternal_GameServer_Init
+    SteamAPI_RunCallbacks = steam_api64_real.SteamAPI_RunCallbacks
+    SteamAPI_UnregisterCallback = steam_api64_real.SteamAPI_UnregisterCallback
+    SteamGameServer_RunCallbacks = steam_api64_real.SteamGameServer_RunCallbacks
+    SteamAPI_GetHSteamUser = steam_api64_real.SteamAPI_GetHSteamUser
+    SteamInternal_FindOrCreateGameServerInterface = steam_api64_real.SteamInternal_FindOrCreateGameServerInterface
+    SteamInternal_ContextInit = steam_api64_real.SteamInternal_ContextInit
+    SteamInternal_FindOrCreateUserInterface = steam_api64_real.SteamInternal_FindOrCreateUserInterface
