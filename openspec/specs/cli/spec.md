@@ -49,3 +49,15 @@ keeps server replies small.
 #### Scenario: Comparing engines
 - **WHEN** the same test runs with `--csv` on both engines
 - **THEN** the two CSVs have the same columns, one row per tick
+
+### Requirement: Decompile controller graphs
+The CLI SHALL accept `swb decompile --graphs` for vehicles and standalone controller XML.
+
+#### Scenario: Editable vehicle imports
+- **WHEN** the option is supplied for a vehicle
+- **THEN** every embedded controller is written as an imported SWBL graph in a .swmc file
+- **AND** without the option the existing XML companion workflow remains available
+
+#### Scenario: Standalone chip
+- **WHEN** the option is supplied for a controller
+- **THEN** the CLI writes a standalone .swmc graph or the path specified with -o

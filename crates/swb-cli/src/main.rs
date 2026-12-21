@@ -140,9 +140,12 @@ enum Cmd {
         #[arg(long)]
         build: bool,
     },
-    /// Turn a vehicle XML file into SWBL (microcontrollers are written next to it as XML)
+    /// Turn vehicle XML into SWBL, or convert a controller with --graphs
     Decompile {
         file: PathBuf,
+        /// Write native .swmc graphs instead of companion XML files
+        #[arg(long)]
+        graphs: bool,
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
@@ -653,11 +656,24 @@ fn main() -> Result<()> {
                 }
             }
         }
-        Cmd::Decompile { file, out } => {
+        Cmd::Decompile { file, out, graphs } => {
             let cat = load_catalog(&cli.catalog)?;
+            if graphs {
+                let doc = swb_xml::parse(&std::fs::read_to_string(&file)?)?;
+                if matches!(doc.root.name.as_str(), "microprocessor" | "microprocessor_definition") {
+                    let mc = swb_vehicle::Microcontroller::from_element(&doc.root)?;
+                    let dest = out.unwrap_or_else(|| file.with_extension("swmc"));
+                    if let Some(dir) = dest.parent() {
+                        std::fs::create_dir_all(dir)?;
+                    }
+                    std::fs::write(&dest, swbl::syntax::graph::source(&mc))?;
+                    println!("{} -> {}", file.display(), dest.display());
+                    return Ok(());
+                }
+            }
             let v = swb_vehicle::Vehicle::load(&file)?;
             let name = file.file_stem().unwrap().to_string_lossy().to_string();
-            let d = swbl::decompile::decompile(&v, &cat, &name);
+            let d = swbl::decompile::decompile_with_graphs(&v, &cat, &name, graphs);
             let out = out.unwrap_or_else(|| file.with_extension("swbl"));
             let dir = out.parent().unwrap_or(std::path::Path::new("."));
             std::fs::create_dir_all(dir)?;

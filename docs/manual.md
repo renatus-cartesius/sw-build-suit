@@ -346,3 +346,20 @@ Docker's published ports bypass ufw, so the bind address is what limits who can 
 | `examples/` | SWBL examples |
 | `vehicles/` | bird1 vehicle files used in tests |
 | `tools/` | telemetry server and logging script |
+
+## Editing existing controller graphs
+
+Use `swb decompile --graphs vehicle.xml -o study/vehicle.swbl` to generate a vehicle with editable SWBL controller imports. Use `swb decompile --graphs chip.xml -o study/chip.swmc` for a standalone chip. Build the resulting files with the normal `swb build` command. Vehicle decompilation without this flag continues to write XML companions.
+
+A `graph` is the low-level alternative to a `microcontroller` declaration. Its IDs match the editor graph. For example, this chip connects a number input directly to an output.
+
+```swbl
+graph "Pass through" (2 x 1) {
+    in number 1 "Source" at (0, 0) bridge 10 ""
+    out number 2 "Result" at (1, 0) bridge 11 ""
+    bridge 10 type 2 { field "out1" {} }
+    bridge 11 type 3 { pin "in1" from 10 }
+}
+```
+
+A port gives its direction, signal type, port ID, label, position, bridge ID and description. A `block` or `bridge` starts with its component ID and numeric editor type. See [component types](mc-components.md) for the known mappings. A connection such as `pin "in1" from 12 output 1` selects the second output of component 12. The default output index is zero. Feedback and forward references are allowed. Use `attr` for string settings including Lua source and `field` for nested settings such as editor positions and unwired pins. The compiler checks references but does not infer the meaning of arbitrary block types. Preserve editor IDs and counters when editing existing graphs.

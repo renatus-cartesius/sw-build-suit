@@ -8,3 +8,6 @@ catalog/catalog.json
 .env
 docker-compose.yml
 workspace.db*
+
+# Local experiments and Workshop references are never part of the server image.
+examples/*/out/

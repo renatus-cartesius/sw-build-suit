@@ -108,6 +108,10 @@ struct Ctx<'a> {
 }
 
 pub fn decompile(v: &Vehicle, cat: &Catalog, name: &str) -> Decompiled {
+    decompile_with_graphs(v, cat, name, false)
+}
+
+pub fn decompile_with_graphs(v: &Vehicle, cat: &Catalog, name: &str, graphs: bool) -> Decompiled {
     let mut ctx = Ctx {
         cat,
         v,
@@ -188,8 +192,9 @@ pub fn decompile(v: &Vehicle, cat: &Catalog, name: &str) -> Decompiled {
         if let Some(m) = &c.microcontroller {
             let idx = mcs.len() + 1;
             let alias = format!("mc{idx}");
-            let file = format!("{}_mc{idx}.xml", ident_for(name));
-            mcs.push((file, m.to_xml()));
+            let ext = if graphs { "swmc" } else { "xml" };
+            let file = format!("{}_mc{idx}.{ext}", ident_for(name));
+            mcs.push((file, if graphs { crate::syntax::graph::source(m) } else { m.to_xml() }));
             ctx.mc_imports.insert(r, alias);
         }
     }

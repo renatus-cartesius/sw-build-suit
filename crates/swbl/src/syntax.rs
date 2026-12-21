@@ -346,6 +346,7 @@ pub enum ScriptCode {
 
 #[derive(Debug, Clone)]
 pub enum Item {
+    Graph(Box<swb_vehicle::Microcontroller>),
     /// `import "x.swmc" as name`, or a game microcontroller file: `import "x.xml" as name`.
     Import { path: String, alias: Option<String>, span: Span },
     Vehicle { name: String, body: Vec<Stmt>, span: Span },
@@ -465,6 +466,8 @@ impl Parser {
                 self.expect_sym("{")?;
                 let body = self.stmts()?;
                 items.push(Item::Vehicle { name, body, span: Span { start: st, end: self.prev_end() } });
+            } else if self.eat_kw("graph") {
+                items.push(Item::Graph(Box::new(self.graph()?)));
             } else if self.eat_kw("microcontroller") {
                 let (name, _) = self.string()?;
                 self.expect_sym("(")?;
@@ -476,7 +479,7 @@ impl Parser {
                 let body = self.mc_stmts()?;
                 items.push(Item::Mc { name, width, length, body, span: Span { start: st, end: self.prev_end() } });
             } else {
-                return self.err(format!("expected `vehicle`, `microcontroller` or `import`, found {}", self.peek()));
+                return self.err(format!("expected `vehicle`, `graph`, `microcontroller` or `import`, found {}", self.peek()));
             }
         }
         Ok(items)
@@ -932,3 +935,5 @@ impl Parser {
 pub fn parse(src: Rc<Source>) -> PResult<Vec<Item>> {
     Parser::new(src)?.file()
 }
+
+pub mod graph;

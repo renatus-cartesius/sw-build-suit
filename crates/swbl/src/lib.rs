@@ -183,6 +183,13 @@ fn compile_src(
                 }
                 compile_into(&p, cat, t, out, mcs, seen, a.as_deref(), false)?;
             }
+            Item::Graph(mc) => {
+                let key = alias.map(str::to_owned).unwrap_or_else(|| compile::node_key(&mc.name));
+                mcs.insert(key, (**mc).clone());
+                if top {
+                    out.microcontrollers.push((mc.name.clone(), (**mc).clone()));
+                }
+            }
             Item::Mc { name, width, length, body, .. } => {
                 let env = eval::Env::new();
                 let w = eval::num(&src, &env, width)?;

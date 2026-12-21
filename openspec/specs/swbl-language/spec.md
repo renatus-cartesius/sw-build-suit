@@ -60,3 +60,10 @@ vehicles that lack these attributes, so they round-trip exactly.
 #### Scenario: Game vehicle round trip
 - **WHEN** a game vehicle whose seats lack hotkey modes is decompiled and compiled
 - **THEN** the XML has no hotkey attributes the source did not have (`crates/swbl/tests/roundtrip.rs`)
+
+### Requirement: Editable controller graphs
+SWBL SHALL accept a low-level `graph` declaration in a standalone source or aliased import. It SHALL preserve port IDs, labels, descriptions, positions, bridge and block types, settings, scripts, editor coordinates, and indexed pin connections, including forward references and cycles. It SHALL reject duplicate component IDs and references to absent components.
+
+#### Scenario: Controller with feedback
+- **WHEN** a graph with a feedback loop and a non-default output index is emitted, compiled and imported
+- **THEN** the compiled controller retains the same connections and component data (see `editor_graph_roundtrip` and `editor_graph_diagnostics`)

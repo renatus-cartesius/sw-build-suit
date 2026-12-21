@@ -269,3 +269,51 @@ fn loft_along_other_axes_and_errors() {
     assert!(err(r#"vehicle "v" { loft along w { at 0 ellipse(1, 1)  at 3 ellipse(1, 1) } }"#).contains("x, y or z"));
     assert!(err(r#"vehicle "v" { loft along z part fan_large { at 0 ellipse(1, 1)  at 3 ellipse(1, 1) } }"#).contains("1-voxel part"));
 }
+
+#[test]
+fn editor_graph_roundtrip() {
+    need_catalog!();
+    let source = r#"graph "Phase timer" (2 x 1) {
+        description "Cycle test"
+        attr "id_counter" = "14"
+        in bool 1 "Start" at (0, 0) bridge 10 "Start input"
+        out number 2 "Phase" at (1, 0) bridge 11 ""
+        bridge 10 type 0 { field "out1" {} }
+        bridge 11 type 3 { pin "in1" from 12 }
+        block 12 type 37 {
+            pin "in1" from 10
+            pin "in2" from 13 output 1
+            field "inc" { attr "value" = "0.015" }
+        }
+        block 13 type 56 {
+            attr "script" = "function onTick()\n-- \"quote\" & test\nend"
+            pin "in1" from 12
+            field "out1" {} field "out2" {}
+        }
+    }"#;
+    let mc = compile(source).unwrap().microcontrollers.remove(0).1;
+    let saved = swb_vehicle::Microcontroller::parse(&mc.to_xml()).unwrap();
+    let graph = swbl::syntax::graph::source(&saved);
+    let restored = compile(&graph).unwrap().microcontrollers.remove(0).1;
+    assert_eq!(mc.to_xml(), restored.to_xml());
+    assert_eq!(restored.components[0].input("in2").unwrap().node_index, 1);
+    let mut files = swbl::MemFiles::default();
+    files.0.insert("chip.swmc".into(), graph);
+    files.0.insert("bot.swbl".into(), r#"import "chip.swmc" as timer
+        vehicle "Bot" { brain = microcontroller timer at (0,0,0) }"#.into());
+    let out = swbl::compile_with(&files, "bot.swbl", &cat().unwrap()).unwrap();
+    assert_eq!(out.vehicles[0].1.components().next().unwrap().1.microcontroller.as_ref().unwrap().to_xml(), mc.to_xml());
+}
+
+#[test]
+fn editor_graph_diagnostics() {
+    need_catalog!();
+    for (body, expected) in [
+        ("block 1 type 5 {} bridge 1 type 1 {}", "duplicate graph component"),
+        ("block 2 type 6 { pin \"in1\" from 99 }", "unknown graph component"),
+        ("in bool 1 \"Key\" at (0,0) bridge 3 \"\"", "missing bridge"),
+        ("attr \"width\" = \"9\"", "reserved graph attribute"),
+    ] {
+        assert!(err(&format!("graph \"Test\" (1 x 1) {{ {body} }}")).contains(expected));
+    }
+}
