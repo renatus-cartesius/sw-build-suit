@@ -1,0 +1,18 @@
+name = "S puts both gearboxes in reverse before the clutches close"
+description = "Both engines."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 8
+[[step]]
+set = { "captain.axis_2" = -1 }
+run = 8
+expect = ["engine_l.reverse == 1", "engine_r.reverse == 1", "engine_l.clutch == 1", "engine_r.clutch == 1",
+          "engine_l.engine_rps > 12"]
+always = ["engine_l.running == 1", "engine_r.running == 1"]
+[[step]]
+note = "back to ahead: the clutches open, the gear changes, they close again"
+set = { "captain.axis_2" = 1 }
+run = 8
+expect = ["engine_l.reverse == 0", "engine_r.reverse == 0", "engine_l.clutch == 1", "engine_r.clutch == 1"]
+always = ["engine_l.running == 1", "engine_r.running == 1"]

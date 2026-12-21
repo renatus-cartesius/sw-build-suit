@@ -1,0 +1,18 @@
+name = "Ahead with D held turns it to the right (clockwise), with A to the left"
+description = "Game engine. The compass reading falls as the heading turns clockwise (from -0.25 facing north; it wraps at -0.5, so the steps are short). Pulling away at 0.6 throttle it turns at up to about 10 degrees per second; swinging the helm across heeled it 11-18 degrees in game (the rudders hang deep under a shallow hull); the limit is 25. Fails on the simulator, which does not model the Small Engine."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 6
+[[step]]
+set = { "captain.axis_2" = 0.6, "captain.axis_1" = 1 }
+run = 6
+# At least 11 degrees right (0.03 turns) proves the direction; it reached 13-27 degrees in game.
+expect = ["compass.compass_reading < -0.28"]
+always = ["vehicle.tilt < 25", "compass.compass_reading < -0.2"]
+[[step]]
+# It first has to stop swinging right, then comes back past where it started.
+set = { "captain.axis_2" = 0.6, "captain.axis_1" = -1 }
+run = 8
+expect = ["compass.compass_reading > -0.25"]
+always = ["vehicle.tilt < 25", "compass.compass_reading < 0.4", "compass.compass_reading > -0.5"]

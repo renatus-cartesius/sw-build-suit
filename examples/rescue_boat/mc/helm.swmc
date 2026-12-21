@@ -1,0 +1,43 @@
+// Helm: the captain's controls and the autopilot's commands in; each engine's on/off and drive
+// demand out. Logic in lua/helm.lua.
+
+microcontroller "Helm" (4 x 4) {
+    in number ws  at (0, 0)
+    in number ad  at (1, 0)
+    in bool   key at (2, 0)
+    in number pitch at (0, 1)
+    in number ap_thr at (3, 0)
+    in number ap_steer at (3, 1)
+    in bool   ap_on at (3, 2)
+    in number roll at (0, 2)
+
+    out number d_l at (1, 1)
+    out number d_r at (2, 1)
+    out bool   on  at (2, 2)
+    out number guard at (1, 2)
+    out number rudder at (2, 3)
+
+    // Demand share used for steering at full helm.
+    property number "Steer share" = 0.6
+    // Bow-up trim (degrees) above which ahead power is cut back; fully at 4 degrees more.
+    property number "Trim limit" = 4
+    // Heel (degrees) above which helm and ahead power are eased; down to 30 % at 10 degrees more (in game a hard turn heeled it 23 degrees with 12).
+    property number "Heel limit" = 8
+    // Rudder direction: 1 if D turns right, -1 if the rudders are fitted the other way.
+    property number "Rudder sign" = 1
+    // Rudder travel (of full) and how fast the rudders swing (full travel per second).
+    property number "Rudder limit" = 0.6
+    property number "Rudder rate" = 0.6
+
+    script = lua file "../lua/helm.lua" {
+        input ws -> 1   input ad -> 2   input pitch -> 3   input ap_thr -> 4   input ap_steer -> 5
+        input roll -> 6
+        input key -> 1   input ap_on -> 2
+    }
+
+    d_l = script.out[1]
+    d_r = script.out[2]
+    on = script.bool[1]
+    guard = script.out[3]
+    rudder = script.out[4]
+}

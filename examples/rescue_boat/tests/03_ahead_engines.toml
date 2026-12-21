@@ -1,0 +1,12 @@
+name = "W runs both engines up and closes both clutches in the forward gear"
+description = "Both engines."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 8
+[[step]]
+set = { "captain.axis_2" = 1 }
+run = 8
+expect = ["engine_l.clutch == 1", "engine_r.clutch == 1", "engine_l.reverse == 0", "engine_r.reverse == 0",
+          "engine_l.engine_rps > 16", "engine_r.engine_rps > 16"]
+always = ["engine_l.running == 1", "engine_r.running == 1"]

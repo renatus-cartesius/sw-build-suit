@@ -1,0 +1,18 @@
+name = "Key 3 brings it back home (where it was launched) and it stops there"
+description = "Game engine. The boat runs 200 m north by hand, then key 3 hands it to the autopilot, which turns it about at speed (heels up to ~20 degrees, as test 14). Fails on the simulator until boat propellers push the right way (TODO.md 2026-12-21)."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 6
+[[step]]
+note = "away by hand"
+set = { "captain.axis_2" = 1 }
+run = 25
+expect = ["navigator.distance > 120"]
+[[step]]
+note = "home"
+set = { "captain.axis_2" = 0 }
+press = ["captain.hotkey_3"]
+run = 80
+expect = ["navigator.active == 1", "navigator.arrived == 1", "navigator.distance < 30", "vehicle.speed < 3"]
+always = ["vehicle.tilt < 25", "vehicle.y > -3"]

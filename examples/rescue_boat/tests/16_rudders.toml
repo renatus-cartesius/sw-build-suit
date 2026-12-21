@@ -1,0 +1,19 @@
+name = "The rudders follow the helm at a limited rate, and reverse when going astern"
+description = "Both engines (helm chip logic only). D swings the rudders to +0.6 (Rudder limit) at 0.6 per second (Rudder rate); astern (S) with D they go the other way, because the propeller wash runs forward."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 4
+[[step]]
+set = { "captain.axis_2" = 0.5, "captain.axis_1" = 1 }
+run = 0.5
+# 0.3 after 0.5 s at 0.6 per second, less a few ticks of seat and chip delay (0.19 on the simulator).
+expect = ["helm.rudder > 0.15", "helm.rudder < 0.4"]
+[[step]]
+run = 1.5
+expect = ["helm.rudder > 0.59"]
+[[step]]
+set = { "captain.axis_2" = -0.5, "captain.axis_1" = 1 }
+run = 2.5
+expect = ["helm.rudder < -0.59"]
+always = ["helm.rudder > -0.61", "helm.rudder < 0.61"]

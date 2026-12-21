@@ -1,0 +1,28 @@
+// Telemetry screen for the 2x2 monitor left of the chart. Logic in lua/telemetry.lua.
+
+microcontroller "Telemetry" (5 x 4) {
+    in number gps_x   at (0, 0)
+    in number gps_y   at (1, 0)
+    in number heading at (2, 0)
+    in number rps_l   at (3, 0)
+    in number rps_r   at (4, 0)
+    in number temp_l  at (0, 1)
+    in number temp_r  at (1, 1)
+    in number fuel_l  at (2, 1)
+    in number fuel_r  at (3, 1)
+    in number battery at (4, 1)
+    in number dist    at (0, 2)
+    in bool   run_l   at (1, 2)
+    in bool   run_r   at (2, 2)
+    in bool   active  at (3, 2)
+    in bool   light   at (4, 2)
+    out video video   at (0, 3)
+
+    script = lua file "../lua/telemetry.lua" {
+        input gps_x -> 1   input gps_y -> 2   input heading -> 3   input rps_l -> 4
+        input rps_r -> 5   input temp_l -> 6   input temp_r -> 7
+        input fuel_l -> 8   input fuel_r -> 9   input battery -> 10   input dist -> 11
+        input run_l -> 1   input run_r -> 2   input active -> 3   input light -> 4
+    }
+    video = script.video
+}

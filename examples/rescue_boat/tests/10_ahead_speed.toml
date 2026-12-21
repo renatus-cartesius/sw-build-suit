@@ -1,0 +1,11 @@
+name = "Full ahead drives it forward faster than 6 m/s and it stays level"
+description = "Game engine. Fails on the simulator until boat propellers push the right way (TODO.md 2026-12-21)."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 8
+[[step]]
+set = { "captain.axis_2" = 1 }
+run = 25
+expect = ["vehicle.forward_speed > 6", "vehicle.tilt < 8"]
+always = ["vehicle.tilt < 15", "engine_l.running == 1", "engine_r.running == 1"]

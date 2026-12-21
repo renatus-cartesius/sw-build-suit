@@ -1,0 +1,12 @@
+name = "The autopilot takes it to the GPS position typed on the keypads and stops there"
+description = "Game engine, site 15959,1,-6000 only: the target is 200 m east and 150 m north of the spawn point in the game's GPS coordinates."
+
+[[step]]
+press = ["captain.hotkey_1"]
+set = { "target_x" = 16159, "target_y" = -5850 }
+run = 6
+[[step]]
+press = ["captain.hotkey_2"]
+run = 90
+expect = ["navigator.active == 1", "navigator.arrived == 1", "navigator.distance < 30", "vehicle.speed < 3", "vehicle.x > 170", "vehicle.z > 120"]
+always = ["vehicle.tilt < 20", "vehicle.y > -3"]

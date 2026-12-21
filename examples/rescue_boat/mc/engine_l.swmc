@@ -1,0 +1,40 @@
+// Left engine controller (engine_r.swmc is the same chip for the other engine: keep them equal).
+// On/off and a drive demand (-1 full astern .. 1 full ahead) in; the Small Engine's throttle and
+// starter, the clutch, the reverse gear and the radiator fan out. Logic in lua/engine.lua;
+// behaviour in README.md.
+
+microcontroller "Engine L" (4 x 3) {
+    in bool   on     at (0, 0)
+    in number demand at (1, 0)
+    in number rps    at (2, 0)
+    in number temp   at (3, 0)
+
+    out number throttle   at (0, 2)
+    out number clutch     at (2, 2)
+    out number engine_rps at (3, 2)
+    out bool   starter    at (0, 1)
+    out bool   reverse    at (1, 1)
+    out bool   running    at (2, 1)
+    out bool   cooling    at (3, 1)
+
+    // Tunable in game: idle and full-ahead engine speed; throttle while cranking; how fast the
+    // clutch closes (per second); radiator fan on above (deg C).
+    property number "Idle RPS" = 4
+    property number "Max RPS" = 20
+    property number "Crank throttle" = 0.4
+    property number "Clutch rate" = 0.5
+    property number "Fan on temp" = 80
+
+    script = lua file "../lua/engine.lua" {
+        input demand -> 1   input rps -> 2   input temp -> 3
+        input on -> 1
+    }
+
+    throttle = script.out[1]
+    clutch = script.out[3]
+    engine_rps = script.out[4]
+    starter = script.bool[1]
+    reverse = script.bool[2]
+    running = script.bool[3]
+    cooling = script.bool[4]
+}

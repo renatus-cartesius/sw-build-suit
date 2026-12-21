@@ -1,0 +1,11 @@
+name = "S drives it astern"
+description = "Game engine. Fails on the simulator until boat propellers push the right way, and backwards at all (TODO.md 2026-12-21)."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 6
+[[step]]
+set = { "captain.axis_2" = -1 }
+run = 15
+expect = ["vehicle.forward_speed < -1", "engine_l.reverse == 1", "engine_r.reverse == 1"]
+always = ["vehicle.tilt < 15"]

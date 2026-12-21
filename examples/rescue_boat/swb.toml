@@ -1,0 +1,6 @@
+name = "rescue_boat"
+
+[sim]
+# Open sea: no ground, sea level at 0.
+ground = "none"
+water = 0.0

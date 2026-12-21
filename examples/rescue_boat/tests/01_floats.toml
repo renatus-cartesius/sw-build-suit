@@ -1,0 +1,8 @@
+name = "It floats level at rest and does not drift"
+description = "Both engines. Spawned on the open sea with nothing pressed."
+
+[[step]]
+run = 10
+# Waves rock it in game: 0.9 to 7.4 degrees at the end of this step over five runs; drift up to ~0.5 m/s.
+expect = ["vehicle.y > -1", "vehicle.tilt < 10", "vehicle.speed < 1"]
+always = ["vehicle.y > -1.5", "vehicle.tilt < 10"]

@@ -1,0 +1,14 @@
+name = "Full ahead with full helm turns tightly without rolling it over"
+description = "Game engine. The heel guard eases helm and power past 8 degrees of heel. Fails on the simulator until boat propellers push the right way (TODO.md 2026-12-21)."
+
+[[step]]
+press = ["captain.hotkey_1"]
+run = 6
+[[step]]
+set = { "captain.axis_2" = 1 }
+run = 10
+[[step]]
+set = { "captain.axis_2" = 1, "captain.axis_1" = 1 }
+run = 20
+expect = ["vehicle.tilt < 15", "vehicle.speed > 2"]
+always = ["vehicle.tilt < 25"]

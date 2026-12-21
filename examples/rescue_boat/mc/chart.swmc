@@ -1,0 +1,23 @@
+// Chart screen for the 3x3 monitor in the middle of the console. Logic in lua/chart.lua.
+
+microcontroller "Chart" (4 x 3) {
+    in number gps_x   at (0, 0)
+    in number gps_y   at (1, 0)
+    in number heading at (2, 0)
+    in number home_x  at (3, 0)
+    in number home_y  at (0, 1)
+    in number goal_x  at (1, 1)
+    in number goal_y  at (2, 1)
+    in number dist    at (3, 1)
+    in bool   active  at (0, 2)
+    in bool   homing  at (1, 2)
+    in bool   arrived at (2, 2)
+    out video video   at (3, 2)
+
+    script = lua file "../lua/chart.lua" {
+        input gps_x -> 1   input gps_y -> 2   input heading -> 3   input home_x -> 4
+        input home_y -> 5   input goal_x -> 6   input goal_y -> 7   input dist -> 8
+        input active -> 1   input homing -> 2   input arrived -> 3
+    }
+    video = script.video
+}

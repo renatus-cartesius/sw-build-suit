@@ -1,0 +1,21 @@
+name = "Key 1 starts both diesels; they settle at idle with the clutches open; key 1 stops them"
+description = "Both engines. A tap is enough: each starter cranks until its engine runs, then stops."
+
+[[step]]
+note = "tap the engine key"
+press = ["captain.hotkey_1"]
+run = 8
+expect = ["engine_l.running == 1", "engine_r.running == 1", "engine_l.starter == 0", "engine_r.starter == 0",
+          "engine_l.engine_rps > 3", "engine_l.engine_rps < 5.5", "engine_r.engine_rps > 3", "engine_r.engine_rps < 5.5",
+          "engine_l.clutch == 0", "engine_r.clutch == 0"]
+[[step]]
+note = "idle holds, the boat stays put"
+run = 10
+expect = ["engine_l.engine_rps > 3", "engine_l.engine_rps < 5.5", "engine_r.engine_rps > 3", "engine_r.engine_rps < 5.5"]
+# Waves drift it at up to ~0.5 m/s in game.
+always = ["engine_l.starter == 0", "engine_r.starter == 0", "vehicle.speed < 1"]
+[[step]]
+note = "tap again: both stop (in game they spin down slowly: 2.5 rps after 10 s)"
+press = ["captain.hotkey_1"]
+run = 15
+expect = ["engine_l.running == 0", "engine_r.running == 0", "engine_l.throttle == 0", "engine_l.engine_rps < 2", "engine_r.engine_rps < 2"]

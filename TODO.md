@@ -63,3 +63,46 @@ Append only, in English, one entry per problem:
 - Need: read custom-named velocity pivots and compass directly in game tests, and spawn the standard container from carry.toml.
 - Seen: game reports no signal for shoulder1.current_rotation and heading.compass_reading. Simulator resolves these paths. Game engine does not support scenario objects.
 - Workaround: mirror measured shoulder positions and relative heading through Loader. Check loose cargo in the simulator only.
+
+## 2026-12-21 · rescue_boat · boat propellers: written with no pitch, and pushed the wrong way in the simulator
+- Need: a Small Propeller (`propeller`, no Collective input) that thrusts in both engines as in game.
+- Seen: (1) `swbl` writes `blade_pitch="0"` on every propeller; a boat propeller has no collective,
+  so in game it gives no thrust at all (the boat sat still at full throttle). The game's
+  `starter_boat` leaves `blade_pitch` out (default 1). (2) With `blade_pitch = 1`, mounted
+  `facing +y up -z` at the stern (as `starter_boat`) on a Medium Electric Motor at throttle +1,
+  the game drives the boat forward (+z) at 17 m/s; the simulator pushes it backwards (thrust along
+  the part's local +y) at -48 m/s and capsizes it. (3) The simulator clamps negative shaft speed
+  to no thrust, so reverse is not simulated.
+- Workaround: `rescue_boat` sets `blade_pitch = 1` on its propellers; its forward-motion tests fail
+  on the simulator until thrust direction is fixed (STATUS.md).
+
+## 2026-12-21 · rescue_boat · cause of the boat propeller entry above: force_dir and default pitch ignored
+- Need: the simulator to honour a force emitter's `force_dir` and the compiler to keep
+  `force_emitter_default_pitch` on parts without a Collective input.
+- Seen: `definitions/propeller.xml` has `force_dir y="-1"` and `force_emitter_default_pitch="1"`
+  (the aircraft propeller has `y="1"`). `swb_sim::vehicle` reads `force_dir` and drops it (`let _ = d`),
+  pushing every fan/propeller along local +y; `swbl` writes `blade_pitch="0"`.
+- Workaround: none for direction; rescue_boat's motion tests are checked on the game engine.
+
+## 2026-12-21 · rescue_boat · simulator buoyancy: solid parts float far too well, enclosed air not modelled
+- Need: boat drafts and stability that match the game.
+- Seen: see KNOWLEDGE.md (same date): in game a solid part lifts ~1.5 kg, the simulator gives
+  15.6 kg per voxel; game boats float on sealed hollow hulls, which the simulator does not model
+  (only part voxels are buoyant).
+- Workaround: rescue_boat uses a hollow sealed hull and is judged on the game engine.
+
+## 2026-12-21 · rescue_boat · simulator Compass Sensor a quarter turn off the game
+- Need: `compass_sensor` reading as in game (KNOWLEDGE.md, same date: -0.25 facing north).
+- Seen: the simulator gives 0 facing north (`Sensor::Compass` uses the part's local z).
+- Workaround: rescue_boat's navigator has a "Compass offset" property (0.25, the game's value);
+  its simulator-only test 05 fails until the simulator matches the game.
+
+## 2026-12-21 · rescue_boat · simulator: no Small Engine, so a boat on Small Engines can only be tested in game
+- Need: run rescue_boat tests 02-04 and 10-15 (start, idle, clutch, speed, autopilot, turns) on
+  the simulator. The boat uses two Small Engines (`engine`, the old fixed engine), as the game's
+  starter boat does.
+- Seen: the engines never fire on the simulator (`engine_l.engine_rps` 0), so every driving test
+  fails there. docs/manual.md says old fixed engines are not simulated; this is a request to add
+  them (throttle, starter, fuel/air/exhaust, temperature and coolant, RPS output), because the
+  Small Engine is the natural engine for small boats.
+- Workaround: all driving tests are for the game engine; the simulator runs 01 and 16.
