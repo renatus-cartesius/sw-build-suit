@@ -9,22 +9,94 @@ vehicle "Dockhand" {
     ctl = microcontroller loader at (-2,4,-7)
     gait = microcontroller gait at (-2,5,-7)
     fill block from (-3,6,-7) to (3,6,3)
-    fill block from (-3,7,-2) to (-3,12,-2) paint #233448
-    fill block from (3,7,-2) to (3,12,-2) paint #233448
-    fill block from (-2,6,-8) to (2,6,-8) paint #243849
-    ladder_small at (0,-9,-9) facing -z
-    ladder_small at (0,-5,-9) facing -z
-    ladder_small at (0,-1,-9) facing -z
-    ladder_small at (0,3,-9) facing -z
-    fill block from (-3,13,-2) to (3,13,3)
-    fill block from (-2,14,-1) to (2,14,2) paint #313F4E
+
+    // Taper the chest and wrap the backpack around the ladder support.
+    fill 02_wedge from (-4,6,-7) to (-4,6,-3) facing +x
+    fill 02_wedge from (4,6,-7) to (4,6,-3) facing -x
+    fill 02_wedge from (-4,3,-7) to (-4,3,-3) facing +x up -y
+    fill 02_wedge from (4,3,-7) to (4,3,-3) facing -x up -y
+    for side in [-1,1] {
+        fill block from (side*2,7,-7) to (side*2,8,-7) paint #283746
+        fill 02_wedge from (side*2,7,-8) to (side*2,8,-8) facing +z
+    }
+    fill 02_wedge from (-3,6,4) to (3,6,4) facing -z
+    fill 02_wedge from (-3,3,4) to (3,3,4) facing -z up -y
+    fill 02_wedge from (-3,7,-7) to (-3,7,-3) facing +x
+    fill 02_wedge from (3,7,-7) to (3,7,-3) facing -x
+    // Rungs face upward. Local +Y reserves the approach space aft.
+    fill block from (-1,7,-7) to (1,9,-7) paint #283746
+    fill block from (-1,9,-8) to (1,9,-8)
+    fill block from (-1,9,-6) to (1,9,-5) paint #293848
+    for rung in -13..9 {
+        ladder_small at (0,rung,-9) facing +y up -z paint #FFB620
+    }
+    // Suspended cockpit. The two axes intersect above the seat.
+    for side in [-1,1] {
+        fill block from (side*5,11,0) to (side*5,16,0) paint #263746
+        fill 02_wedge from (side*5,11,-1) to (side*5,15,-1) facing +z
+        fill 02_wedge from (side*5,11,1) to (side*5,15,1) facing -z
+        02_wedge at (side*5,17,0) facing +z
+    }
+    pitch_axis = multibody_velocity_pivot_a at (-4,16,0) up +x { gear_ratio = 8 max_force_scalar = 10 }
+    pitch_r = multibody_velocity_pivot_a at (4,16,0) up -x { gear_ratio = 8 max_force_scalar = 10 }
+    on pitch_axis, pitch_r {
+        for side in [-1,1] {
+            fill block from (side*3,16,1) to (side*3,16,5) paint #283746
+            fill 02_wedge from (side*3,17,1) to (side*3,17,4) facing -z
+        }
+        fill block from (-3,16,6) to (-2,16,6) paint #293848
+        fill block from (2,16,6) to (3,16,6) paint #293848
+        roll_axis = multibody_velocity_pivot_a at (0,16,6) facing +y up -z { gear_ratio = 8 max_force_scalar = 10 }
+    }
+    wire bat.electric_store -> pitch_r.electric
+    wire gait.opposite -> pitch_r.rotational_speed
+    body_pitch = rotation_sensor at (1,7,0) facing +y up +z
+    body_roll = rotation_sensor at (2,7,0) up +x
     heading = compass_sensor at (0,-2,0) { custom_name = "Heading" }
     wire heading.compass_reading -> ctl.heading
     wire bat.electric_store -> heading.electric
     speedo = linear_speed_sensor at (0,7,3) facing +y up +z
-    ready = indicator at (-2,7,3) paint #28E480
-    armed = indicator at (2,7,3) paint #FFBA18
-    seat = seat at (0,8,0) { e_axis_sensitivity = "<axis_sensitivity x=\"0.08\" y=\"0.1\" z=\"0.1\" w=\"0.1\"/>" custom_name = "Pilot" hotkey_0_label = "Grip / release" hotkey_1_label = "Plant feet" }
+    on roll_axis {
+        block at (0,16,4) paint #25313C
+        fill block from (-1,9,0) to (1,9,0)
+        fill block from (-2,10,-3) to (2,10,2) paint #233448
+        fill block from (-1,10,3) to (1,10,3) paint #233448
+        ready = indicator at (-1,11,3) paint #28E480
+        armed = indicator at (1,11,3) paint #FFBA18
+        03_pyramid at (-2,17,-2) facing +z paint #F28A18
+        03_pyramid at (-2,17,2) facing +x paint #F28A18
+        03_pyramid at (2,17,-2) facing -x paint #F28A18
+        03_pyramid at (2,17,2) facing -z paint #F28A18
+        03_pyramid at (-2,16,-3) facing +z paint #F28A18
+        03_pyramid at (-2,16,3) facing +x paint #F28A18
+        03_pyramid at (2,16,-3) facing -x paint #F28A18
+        03_pyramid at (2,16,3) facing -z paint #F28A18
+        cab_pitch = rotation_sensor at (0,11,3) facing +y up +z
+        cab_roll = rotation_sensor at (2,11,2) up +x
+        seat = seat at (0,12,0) { e_axis_sensitivity = "<axis_sensitivity x=\"0.08\" y=\"0.1\" z=\"0.1\" w=\"0.1\"/>" custom_name = "Pilot" hotkey_0_label = "Grip / release" hotkey_1_label = "Plant feet" }
+        for x in [-2,2] {
+            fill block from (x,11,-2) to (x,16,-2) paint #364759
+            fill block from (x,12,2) to (x,16,2) paint #364759
+            fill block from (x,16,-1) to (x,16,1) paint #364759
+        }
+        block at (-2,11,2) paint #364759
+        fill block from (-1,16,-2) to (1,16,2)
+        fill block from (-1,16,3) to (1,16,3)
+        fill 02_wedge from (-1,16,-3) to (1,16,-3)
+        fill block from (-1,17,-1) to (1,17,1) paint #2B3F51
+        fill 02_wedge from (-1,17,2) to (1,17,2) facing -z paint #2B3F51
+        fill 02_wedge from (-1,17,-2) to (1,17,-2) paint #2B3F51
+        fill 02_wedge from (-2,17,-1) to (-2,17,1) facing +x paint #2B3F51
+        fill 02_wedge from (2,17,-1) to (2,17,1) facing -x paint #2B3F51
+    }
+    wire body_pitch.tilt -> gait.pitch
+    wire body_roll.tilt -> gait.roll
+    wire cab_pitch.tilt -> gait.cp
+    wire cab_roll.tilt -> gait.cr
+    wire gait.level_x -> pitch_axis.rotational_speed
+    wire gait.level_z -> roll_axis.rotational_speed
+    wire bat.electric_store -> pitch_axis.electric
+    wire bat.electric_store -> roll_axis.electric
     wire speedo.linear_speed -> ctl.velocity
     wire ctl.secure -> ready.indicator_light
     wire ctl.grip -> armed.indicator_light
@@ -37,25 +109,44 @@ vehicle "Dockhand" {
     wire seat.hotkey_1 -> ctl.key
     wire seat.hotkey_2 -> ctl.stop
     wire ctl.l -> gait.left
+    wire ctl.secure -> gait.loaded
     wire ctl.r -> gait.right
 
-    // Shoulder, elbow beam and powered gripper
-    fill block from (-4,5,-2) to (-6,9,2)
-    fill block from (-4,10,-1) to (-6,10,1) paint #354656
-    fill block from (-3,8,3) to (-3,12,3) paint #243849
-    joint1 = multibody_velocity_pivot_a at (-7,7,0) up -x { gear_ratio = 8 }
+
+    // Deltoid and arm 1
+    fill block from (-4,5,-1) to (-6,9,1)
+    fill 02_wedge from (-4,9,2) to (-6,9,2) facing -z
+    fill 02_wedge from (-4,9,-2) to (-6,9,-2)
+    fill block from (-4,6,2) to (-6,8,2) paint #344759
+    fill block from (-4,6,-2) to (-6,8,-2) paint #344759
+    fill 02_wedge from (-4,5,2) to (-6,5,2) facing -z up -y
+    fill 02_wedge from (-4,5,-2) to (-6,5,-2) up -y
+    fill block from (-4,10,-1) to (-5,10,1) paint #354656
+    fill 02_wedge from (-6,10,-1) to (-6,10,1) facing +x
+    fill 02_wedge from (-4,10,2) to (-5,10,2) facing -z
+    fill 02_wedge from (-4,10,-2) to (-5,10,-2)
+    joint1 = multibody_velocity_pivot_a at (-7,7,0) up -x { gear_ratio = 8 custom_name = "Shoulder1" }
     on joint1 {
         fill weight from (-8,5,0) to (-8,6,0)
-        fill block from (-8,5,1) to (-9,7,4) paint #2B3F51
+        fill block from (-8,5,1) to (-9,6,4) paint #2B3F51
+        fill 02_wedge from (-8,7,1) to (-9,7,1)
+        fill block from (-8,7,2) to (-9,7,3)
+        fill 02_wedge from (-8,7,4) to (-9,7,4) facing -z
         fill weight from (-8,5,5) to (-8,5,13)
-        fill block from (-8,6,5) to (-9,6,11)
+        fill block from (-8,6,5) to (-8,6,10)
+        fill 02_wedge from (-9,6,5) to (-9,6,10) facing +x
+        02_wedge at (-8,6,11) facing -z
         wrist1 = multibody_velocity_pivot_a at (-9,5,13) up -x { gear_ratio = 8 }
     }
     on wrist1 {
-        fill weight from (-10,1,13) to (-10,4,13) paint #34465B
-        fill weight from (-10,0,10) to (-10,0,16) paint #FFB620
-        pad1 = magall at (-10,-1,10) up -y { custom_name = "Pad1" }
-        pad3 = magall at (-10,-1,16) up -y { custom_name = "Pad3" }
+        02_wedge at (-10,1,14) facing -z
+        02_wedge at (-10,1,12) facing +z
+        fill block from (-10,0,13) to (-10,4,13) paint #34465B
+        fill block from (-10,-1,10) to (-10,-1,16) paint #FFB620
+        05_wedge_2 at (-10,0,14) facing -z
+        05_wedge_2 at (-10,0,12)
+        pad1 = magall at (-10,-2,10) up -y { custom_name = "Pad1" }
+        pad3 = magall at (-10,-2,16) up -y { custom_name = "Pad3" }
     }
     wire bat.electric_store -> joint1.electric
     wire bat.electric_store -> wrist1.electric
@@ -63,24 +154,43 @@ vehicle "Dockhand" {
     wire wrist1.current_rotation -> ctl.angle1
     wire ctl.speed1 -> joint1.rotational_speed
     wire ctl.turn1 -> wrist1.rotational_speed
-    // Articulated leg and broad work boot
-    hip1 = multibody_velocity_pivot_a at (-3,0,0) up -x { gear_ratio = 8 custom_name = "Hip1" }
+
+    // Reinforced pelvis and outboard leg 1
+    fill block from (-3,0,-1) to (-3,2,1) paint #263746
+    02_wedge at (-3,1,2) facing -z up -x
+    hip1 = multibody_velocity_pivot_a at (-4,0,0) up -x { gear_ratio = 8 custom_name = "Hip1" }
     on hip1 {
-        fill weight from (-4,-5,0) to (-4,-1,0) paint #304055
-        fill block from (-4,-5,1) to (-5,-2,1)
-        fill weight from (-4,-5,3) to (-4,-4,3)
-        knee1 = multibody_velocity_pivot_a at (-5,-5,3) up -x { gear_ratio = 8 custom_name = "Knee1" }
+        fill weight from (-5,-6,0) to (-5,-1,0) paint #304055
+        fill block from (-5,-6,1) to (-6,-2,1)
+        fill block from (-5,-6,2) to (-5,-4,2)
+        fill weight from (-5,-6,3) to (-5,-5,3)
+        02_wedge at (-5,-4,3) facing -z
+        02_wedge at (-5,-3,2) facing -z
+        fill 02_wedge from (-6,-4,2) to (-6,-2,2) facing -z up -x
+        fill 02_wedge from (-6,-5,0) to (-6,-2,0) facing +z up -x
+        knee1 = multibody_velocity_pivot_a at (-6,-6,3) up -x { gear_ratio = 8 custom_name = "Knee1" }
     }
     on knee1 {
-        fill weight from (-6,-10,3) to (-6,-6,3)
-        fill block from (-6,-10,0) to (-6,-6,2) paint #344759
-        ankle1 = multibody_velocity_pivot_a at (-5,-10,0) up +x { gear_ratio = 8 }
+        fill weight from (-7,-12,3) to (-7,-7,3)
+        fill block from (-7,-12,0) to (-7,-7,2) paint #344759
+        fill 02_wedge from (-7,-10,4) to (-7,-8,4) facing -z up -x
+        fill block from (-8,-10,1) to (-8,-8,2)
+        fill 02_wedge from (-8,-7,1) to (-8,-7,2) facing +x
+        fill 02_wedge from (-8,-11,1) to (-8,-11,2) facing +x up -y
+        ankle1 = multibody_velocity_pivot_a at (-6,-12,0) up +x { gear_ratio = 8 }
     }
     on ankle1 {
-        fill weight from (-4,-11,-5) to (-4,-11,5)
-        fill block from (-1,-11,-6) to (-3,-11,6) paint #354655
-        fill block from (-4,-11,6) to (-7,-11,6)
-        fill friction_block from (-1,-12,-6) to (-7,-12,6) paint #172330
+        fill weight from (-4,-14,5) to (-6,-14,5) paint #263746
+        fill weight from (-4,-14,-5) to (-6,-14,-5) paint #263746
+        fill weight from (-5,-13,-3) to (-5,-13,3)
+        fill block from (-4,-13,-3) to (-4,-13,3) paint #354655
+        fill 02_wedge from (-3,-13,-3) to (-3,-13,3) facing -x
+        fill 02_wedge from (-7,-13,-3) to (-7,-13,3) facing +x
+        fill 02_wedge from (-4,-13,4) to (-6,-13,4) facing -z
+        fill 02_wedge from (-4,-13,-4) to (-6,-13,-4)
+        fill friction_block from (-3,-14,-3) to (-7,-14,3) paint #172330
+        fill friction_block from (-4,-14,4) to (-6,-14,4) paint #172330
+        fill friction_block from (-4,-14,-4) to (-6,-14,-4) paint #172330
     }
     wire bat.electric_store -> pad1.electric
     wire ctl.grip -> pad1.magnet_toggle
@@ -98,23 +208,40 @@ vehicle "Dockhand" {
     wire ankle1.current_rotation -> gait.p3
     wire gait.v3 -> ankle1.rotational_speed
 
-    // Shoulder, elbow beam and powered gripper
-    fill block from (4,5,-2) to (6,9,2)
-    fill block from (4,10,-1) to (6,10,1) paint #354656
-    fill block from (3,8,3) to (3,12,3) paint #243849
-    joint2 = multibody_velocity_pivot_a at (7,7,0) up +x { gear_ratio = 8 }
+    // Deltoid and arm 2
+    fill block from (4,5,-1) to (6,9,1)
+    fill 02_wedge from (4,9,2) to (6,9,2) facing -z
+    fill 02_wedge from (4,9,-2) to (6,9,-2)
+    fill block from (4,6,2) to (6,8,2) paint #344759
+    fill block from (4,6,-2) to (6,8,-2) paint #344759
+    fill 02_wedge from (4,5,2) to (6,5,2) facing -z up -y
+    fill 02_wedge from (4,5,-2) to (6,5,-2) up -y
+    fill block from (4,10,-1) to (5,10,1) paint #354656
+    fill 02_wedge from (6,10,-1) to (6,10,1) facing -x
+    fill 02_wedge from (4,10,2) to (5,10,2) facing -z
+    fill 02_wedge from (4,10,-2) to (5,10,-2)
+    joint2 = multibody_velocity_pivot_a at (7,7,0) up +x { gear_ratio = 8 custom_name = "Shoulder2" }
     on joint2 {
         fill weight from (8,5,0) to (8,6,0)
-        fill block from (8,5,1) to (9,7,4) paint #2B3F51
+        fill block from (8,5,1) to (9,6,4) paint #2B3F51
+        fill 02_wedge from (8,7,1) to (9,7,1)
+        fill block from (8,7,2) to (9,7,3)
+        fill 02_wedge from (8,7,4) to (9,7,4) facing -z
         fill weight from (8,5,5) to (8,5,13)
-        fill block from (8,6,5) to (9,6,11)
+        fill block from (8,6,5) to (8,6,10)
+        fill 02_wedge from (9,6,5) to (9,6,10) facing -x
+        02_wedge at (8,6,11) facing -z
         wrist2 = multibody_velocity_pivot_a at (9,5,13) up +x { gear_ratio = 8 }
     }
     on wrist2 {
-        fill weight from (10,1,13) to (10,4,13) paint #34465B
-        fill weight from (10,0,10) to (10,0,16) paint #FFB620
-        pad2 = magall at (10,-1,10) up -y { custom_name = "Pad2" }
-        pad4 = magall at (10,-1,16) up -y { custom_name = "Pad4" }
+        02_wedge at (10,1,14) facing -z
+        02_wedge at (10,1,12) facing +z
+        fill block from (10,0,13) to (10,4,13) paint #34465B
+        fill block from (10,-1,10) to (10,-1,16) paint #FFB620
+        05_wedge_2 at (10,0,14) facing -z
+        05_wedge_2 at (10,0,12)
+        pad2 = magall at (10,-2,10) up -y { custom_name = "Pad2" }
+        pad4 = magall at (10,-2,16) up -y { custom_name = "Pad4" }
     }
     wire bat.electric_store -> joint2.electric
     wire bat.electric_store -> wrist2.electric
@@ -122,24 +249,43 @@ vehicle "Dockhand" {
     wire wrist2.current_rotation -> ctl.angle2
     wire ctl.speed2 -> joint2.rotational_speed
     wire ctl.turn2 -> wrist2.rotational_speed
-    // Articulated leg and broad work boot
-    hip2 = multibody_velocity_pivot_a at (3,0,0) up +x { gear_ratio = 8 custom_name = "Hip2" }
+
+    // Reinforced pelvis and outboard leg 2
+    fill block from (3,0,-1) to (3,2,1) paint #263746
+    02_wedge at (3,1,2) facing -z up +x
+    hip2 = multibody_velocity_pivot_a at (4,0,0) up +x { gear_ratio = 8 custom_name = "Hip2" }
     on hip2 {
-        fill weight from (4,-5,0) to (4,-1,0) paint #304055
-        fill block from (4,-5,1) to (5,-2,1)
-        fill weight from (4,-5,3) to (4,-4,3)
-        knee2 = multibody_velocity_pivot_a at (5,-5,3) up +x { gear_ratio = 8 custom_name = "Knee2" }
+        fill weight from (5,-6,0) to (5,-1,0) paint #304055
+        fill block from (5,-6,1) to (6,-2,1)
+        fill block from (5,-6,2) to (5,-4,2)
+        fill weight from (5,-6,3) to (5,-5,3)
+        02_wedge at (5,-4,3) facing -z
+        02_wedge at (5,-3,2) facing -z
+        fill 02_wedge from (6,-4,2) to (6,-2,2) facing -z up +x
+        fill 02_wedge from (6,-5,0) to (6,-2,0) facing +z up +x
+        knee2 = multibody_velocity_pivot_a at (6,-6,3) up +x { gear_ratio = 8 custom_name = "Knee2" }
     }
     on knee2 {
-        fill weight from (6,-10,3) to (6,-6,3)
-        fill block from (6,-10,0) to (6,-6,2) paint #344759
-        ankle2 = multibody_velocity_pivot_a at (5,-10,0) up -x { gear_ratio = 8 }
+        fill weight from (7,-12,3) to (7,-7,3)
+        fill block from (7,-12,0) to (7,-7,2) paint #344759
+        fill 02_wedge from (7,-10,4) to (7,-8,4) facing -z up +x
+        fill block from (8,-10,1) to (8,-8,2)
+        fill 02_wedge from (8,-7,1) to (8,-7,2) facing -x
+        fill 02_wedge from (8,-11,1) to (8,-11,2) facing -x up -y
+        ankle2 = multibody_velocity_pivot_a at (6,-12,0) up -x { gear_ratio = 8 }
     }
     on ankle2 {
-        fill weight from (4,-11,-5) to (4,-11,5)
-        fill block from (1,-11,-6) to (3,-11,6) paint #354655
-        fill block from (4,-11,6) to (7,-11,6)
-        fill friction_block from (1,-12,-6) to (7,-12,6) paint #172330
+        fill weight from (4,-14,5) to (6,-14,5) paint #263746
+        fill weight from (4,-14,-5) to (6,-14,-5) paint #263746
+        fill weight from (5,-13,-3) to (5,-13,3)
+        fill block from (4,-13,-3) to (4,-13,3) paint #354655
+        fill 02_wedge from (3,-13,-3) to (3,-13,3) facing +x
+        fill 02_wedge from (7,-13,-3) to (7,-13,3) facing -x
+        fill 02_wedge from (4,-13,4) to (6,-13,4) facing -z
+        fill 02_wedge from (4,-13,-4) to (6,-13,-4)
+        fill friction_block from (3,-14,-3) to (7,-14,3) paint #172330
+        fill friction_block from (4,-14,4) to (6,-14,4) paint #172330
+        fill friction_block from (4,-14,-4) to (6,-14,-4) paint #172330
     }
     wire bat.electric_store -> pad2.electric
     wire ctl.grip -> pad2.magnet_toggle
@@ -156,4 +302,8 @@ vehicle "Dockhand" {
     wire bat.electric_store -> ankle2.electric
     wire ankle2.current_rotation -> gait.p6
     wire gait.v6 -> ankle2.rotational_speed
+    03_pyramid at (-6,10,-2) facing +z paint #F28A18
+    03_pyramid at (-6,10,2) facing +x paint #F28A18
+    03_pyramid at (6,10,-2) facing -x paint #F28A18
+    03_pyramid at (6,10,2) facing -z paint #F28A18
 }

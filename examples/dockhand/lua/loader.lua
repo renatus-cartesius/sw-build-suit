@@ -17,6 +17,10 @@ function onTick()
         out(i+3,clamp((sign*height-n(i+3))*24,-1,1))
         out(i+8,clamp((-n(i+3)-n(i+7)+sign*trim)*30,-1,1))
     end
+    if not start or (math.abs(n(1))<0.02 and ws==0) then start=n(14) end
+    out(15,n(4))
+    out(16,n(5))
+    out(14,(start-n(14)+0.5)%1-0.5)
     local turn=n(1)*0.85
     -- Hold the last manually chosen heading while walking forward.
     if not course or ws<=0 or math.abs(turn)>0.02 or b(6) then
@@ -24,9 +28,10 @@ function onTick()
         errorAvg=0
     else
         local err=(n(14)-course+0.5)%1-0.5
-        errorAvg=errorAvg+0.045*(err-errorAvg)
-        local drift=errorAvg-clamp(errorAvg,-0.008,0.008)
-        turn=clamp(7*drift,-0.30,0.30)*ws
+        errorAvg=errorAvg+0.04*(err-errorAvg)
+        local drift=errorAvg-clamp(errorAvg,-0.004,0.004)
+        local yawRate=(err-errorAvg)*0.04*60
+        if drift~=0 then turn=clamp(8*drift+3*yawRate,-0.42,0.42)*ws end
     end
     if b(6) or (count>0 and count<4) then ws,turn=0,0 end
     -- Shorter steps with cargo so the grippers travel less each stride.

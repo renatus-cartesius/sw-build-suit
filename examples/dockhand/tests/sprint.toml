@@ -1,0 +1,8 @@
+name = "50 km/h forward target with stabilized pilot"
+[[step]]
+run = 3
+[[step]]
+set = {"pilot.axis_2"=1}
+run = 12
+expect = ["vehicle.kmh >= 50","vehicle.z > 80","abs(vehicle.x)<2"]
+always = ["vehicle.tilt < 14","abs(gait.cab_pitch)<0.02","abs(gait.cab_roll)<0.02","abs(gait.body_pitch)<0.05","abs(gait.body_roll)<0.05"]

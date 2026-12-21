@@ -13,7 +13,24 @@ microcontroller "Gait" (6 x 5) {
     out number v5 at (0,3)
     in number p6 at (1,1)
     out number v6 at (1,3)
+    in number pitch at (2,1)
+    in number roll at (3,1)
+    in number cp at (4,1)
+    in number cr at (5,1)
+    in bool loaded at (4,3)
+    out number level_x at (2,3)
+    out number level_z at (3,3)
+    out number body_pitch at (0,4)
+    out number body_roll at (1,4)
+    out number cab_pitch at (2,4)
+    out number cab_roll at (3,4)
+    out number opposite at (4,4)
     script = lua file "../lua/gait.lua" {
+        input loaded -> 1
+        input pitch -> 9
+        input roll -> 10
+        input cp -> 11
+        input cr -> 12
         input left -> 1
         input right -> 2
         input p1 -> 3
@@ -23,6 +40,13 @@ microcontroller "Gait" (6 x 5) {
         input p5 -> 7
         input p6 -> 8
     }
+    body_pitch = script.out[11]
+    body_roll = script.out[12]
+    cab_pitch = script.out[13]
+    cab_roll = script.out[14]
+    level_x = script.out[7]
+    opposite = script.out[15]
+    level_z = script.out[8]
     v1 = script.out[1]
     v2 = script.out[2]
     v3 = script.out[3]

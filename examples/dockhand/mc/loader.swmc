@@ -25,6 +25,9 @@ microcontroller "Loader" (6 x 6) {
     in number trim at (2,2)
     out number offset at (1,4)
     in number heading at (0,5)
+    out number yaw at (3,5)
+    out number arm_l at (4,5)
+    out number arm_r at (5,5)
     script = lua file "../lua/loader.lua" {
         input heading -> 14
         input trim -> 13
@@ -49,6 +52,9 @@ microcontroller "Loader" (6 x 6) {
     speed2 = script.out[5]
     count = script.out[8]
     offset = script.out[13]
+    yaw = script.out[14]
+    arm_l = script.out[15]
+    arm_r = script.out[16]
     grip = script.bool[1]
     secure = script.bool[3]
     turn1 = script.out[9]

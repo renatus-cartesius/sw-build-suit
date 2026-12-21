@@ -34,3 +34,25 @@ Append only, in English, one entry per finding:
 - Confidence: simulator only (the fix is verified in game).
 - Use: run the propellers only when lift is commanded (> 0), and take the ground height during
   the first half second as well as while landed.
+
+## 2026-12-21 · Dockhand · shaping a tapered shell in SWBL
+- Fact: `facing` maps local +Z and `up` maps local +Y. Local +X is up cross facing.
+  The full faces of 02_wedge are +Z and -Y. Point facing into the core and up away
+  from the supporting plate. Flip up to -y for a lower lip. For a longer taper,
+  05_wedge_2 occupies its anchor and one cell opposite facing. Reserve both cells.
+- Use: step the outline inward one cell per layer, fill the center, then slope the
+  four edge strips. Stop each strip before the corner. With up +y, close each corner
+  with 03_pyramid (triangular faces +X, -Y, +Z). For corners in (x,z) order
+  (-,-), (-,+), (+,-), (+,+), use facing +z, +x, -x, -z respectively.
+  Mirror the slope as well as the position. See the Dockhand roof at y=17.
+  Keep seams between moving bodies open through the full joint sweep. A slope still
+  occupies a cell. Avoid loop variable names x/y/z where axis literals are needed.
+- Source: Stormworks ROM definitions for 02_wedge, 03_pyramid and 05_wedge_2,
+  catalog surface mapping and examples/dockhand/src/dockhand.swbl.
+- Confidence: definition geometry and compiled game spawn. Check seams visually in editor.
+
+## 2026-12-21 · Dockhand · aft ladder
+- Fact: the sailboat preset uses consecutive ladder_small blocks facing +y up -z
+  on the stern, spaced one voxel apart vertically. Leave the approach at -Z clear.
+- Source: imported Stormworks sailboat preset, rear ladder at z=-24.
+- Confidence: preset orientation verified. Player traversal on Dockhand needs a manual check.

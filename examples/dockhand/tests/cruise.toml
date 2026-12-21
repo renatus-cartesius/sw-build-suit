@@ -4,8 +4,8 @@ run = 3
 [[step]]
 set = {"pilot.axis_2"=1}
 run = 40
-always = ["vehicle.tilt < 12","vehicle.y > 2.5"]
-expect = ["abs(heading.compass_reading) <= 0.5","vehicle.z > 24","abs(vehicle.x) < 5"]
+always = ["vehicle.tilt < 12","vehicle.y > 2.5","abs(vehicle.x)<5"]
+expect = ["abs(loader.yaw) < 0.04","vehicle.z > 24","abs(vehicle.x) < 5"]
 [[step]]
 set = {"pilot.axis_2"=0,"pilot.hotkey_2"=1}
 run = 6

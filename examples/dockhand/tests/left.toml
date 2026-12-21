@@ -1,0 +1,8 @@
+name = "Turn left in place on both feet"
+[[step]]
+run = 3
+[[step]]
+set = {"pilot.axis_1"=-1}
+run = 9
+always = ["vehicle.tilt < 15"]
+expect = ["loader.yaw < -0.08","abs(vehicle.z)<3","abs(vehicle.x)<3"]

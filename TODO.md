@@ -58,3 +58,8 @@ Append only, in English, one entry per problem:
 - Workaround: set `SWB_SERVER`, or use the Taskfile's tasks (they read `.env`).
 
 ## Done
+
+## 2026-12-21 · Dockhand · game telemetry and loose cargo
+- Need: read custom-named velocity pivots and compass directly in game tests, and spawn the standard container from carry.toml.
+- Seen: game reports no signal for shoulder1.current_rotation and heading.compass_reading. Simulator resolves these paths. Game engine does not support scenario objects.
+- Workaround: mirror measured shoulder positions and relative heading through Loader. Check loose cargo in the simulator only.

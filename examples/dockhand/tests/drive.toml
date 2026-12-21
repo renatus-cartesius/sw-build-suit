@@ -5,7 +5,7 @@ expect = ["vehicle.tilt < 4","vehicle.speed < 0.1"]
 [[step]]
 set = {"pilot.axis_2"=1}
 run = 14
-expect = ["vehicle.z > 6","vehicle.forward_speed > 0","abs(vehicle.x) < 2","vehicle.y > 1"]
+expect = ["abs(loader.yaw)<0.04","abs(gait.cab_pitch)<0.02","abs(gait.cab_roll)<0.02","abs(gait.body_pitch)<0.05","abs(gait.body_roll)<0.05","vehicle.z > 6","vehicle.forward_speed > 0","abs(vehicle.x) < 2","vehicle.y > 1"]
 always = ["vehicle.tilt < 10"]
 [[step]]
 set = {"pilot.axis_2"=0,"pilot.hotkey_2"=1}

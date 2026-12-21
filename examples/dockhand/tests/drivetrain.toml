@@ -4,11 +4,11 @@ run = 2
 [[step]]
 set = {"pilot.axis_4"=-1}
 run = 4
-expect = ["multibody_velocity_pivot_a_1.current_rotation > -0.03","multibody_velocity_pivot_a_2.current_rotation < 0.03"]
+expect = ["loader.arm_l > -0.03","loader.arm_r < 0.03"]
 [[step]]
 set = {"pilot.axis_4"=1}
 run = 6
-expect = ["multibody_velocity_pivot_a_1.current_rotation < -0.05","multibody_velocity_pivot_a_2.current_rotation > 0.05"]
+expect = ["loader.arm_l < -0.05","loader.arm_r > 0.05"]
 [[step]]
 set = {"pilot.axis_4"=0,"pilot.axis_2"=-1,"pilot.axis_1"=0.6}
 run = 20
