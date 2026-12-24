@@ -21,14 +21,20 @@ builds, export, import), `build`, `export`, `run` (start a live session).
 - **THEN** the project is pushed, built and tested on the server
 
 ### Requirement: Game PC commands
-`swb.exe install <project>` SHALL build on the server and copy the vehicle and microcontrollers
-into the game's data folder (`%APPDATA%\Stormworks\data`); `swb.exe telemetry` SHALL listen on
+`swb.exe install <project>` SHALL build on the server and copy the vehicle, microcontrollers and
+addons (`missions/<folder>/`) into the game's data folder (`%APPDATA%\Stormworks\data`; on
+Linux the Steam Proton prefix's); `swb.exe telemetry` SHALL listen on
 port 8765 and forward `/log<name>?c=&d=` rows to the server (`--local` keeps CSVs on the PC).
 The Windows binary is cross-built and downloadable from the web UI (Project menu → Download CLI).
 
 #### Scenario: Updating the copter in game
 - **WHEN** the user runs `.\swb.exe install cargo_copter`
 - **THEN** the game's vehicle list has the new build, with its revision and build id
+
+#### Scenario: Installing an addon
+- **WHEN** the user runs `swb install -C examples/rescue_boat --push` on a Linux game PC
+- **THEN** the Sea Chart addon lands in the Proton prefix's `data/missions/sea_chart/` and the
+  command says to enable it in a new save
 
 ### Requirement: Tests on the game engine
 `swb test --engine game` SHALL run a project's tests in the game's dedicated server under Wine

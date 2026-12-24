@@ -12,6 +12,10 @@ examples/*/out/
 # Data generated from game files: each user builds it with `swb catalog import` / `swb catalog learn`.
 /catalog/catalog.json
 /stormsim/parts_cache.json
+# Addon scripts that embed tile masks derived from the game's map geometry: built locally
+# (examples/rescue_boat: tools/world_masks.py, then tools/build_addon.py). `swb push` still
+# uploads them to the swb server.
+examples/rescue_boat/addon/script.lua
 
 # Flight logs and other run data
 *.csv

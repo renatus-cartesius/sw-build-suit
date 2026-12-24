@@ -23,8 +23,8 @@
 //! POST   /api/projects/{p}/build   {force?} -> {build, report, reused}
 //! GET    /api/projects/{p}/builds?limit=
 //! GET    /api/projects/{p}/builds/{b}                {build, report, files}; b = id | latest
-//! GET    /api/projects/{p}/builds/{b}/files/{path}   one output (game XML)
-//! GET    /api/projects/{p}/builds/{b}/archive?format=zip|tar.gz   vehicles/ + microprocessors/
+//! GET    /api/projects/{p}/builds/{b}/files/{path}   one output (game XML, addon files)
+//! GET    /api/projects/{p}/builds/{b}/archive?format=zip|tar.gz   vehicles/, microprocessors/, missions/
 //! ```
 //! Writes record their source from the `X-Swb-Source` header (web, cli; default api).
 
@@ -482,8 +482,9 @@ async fn build_info(State(app): State<App>, Path((p, b)): Path<(String, String)>
 
 async fn build_file(State(app): State<App>, Path((p, b, path)): Path<(String, String, String)>) -> R<Response> {
     let data = app.store.build_file(&p, build_id(&b)?, &path)?;
+    let ct = if path.ends_with(".xml") { "application/xml" } else { "text/plain; charset=utf-8" };
     let mut resp = data.into_response();
-    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/xml"));
+    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(ct));
     Ok(resp)
 }
 

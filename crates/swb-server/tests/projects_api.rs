@@ -216,3 +216,35 @@ async fn check_build_cache_export_run() {
     assert_eq!(json(&b)["ground"], 5.0);
     call(&a, Request::delete(format!("/api/sessions/{id}")).body(Body::empty()).unwrap()).await;
 }
+
+#[tokio::test]
+async fn addon_folders_are_published_under_missions() {
+    let a = app();
+    call(&a, jreq("POST", "/api/projects", json!({"name": "boat"}))).await;
+    let playlist = "<?xml version=\"1.0\"?>\n<playlist folder_path=\"data/missions/sea_chart\" file_store=\"4\" name=\"Sea Chart\"/>\n";
+    call(&a, put_req("boat", "addon/playlist.xml", playlist)).await;
+    // An addon script has no 4096-character limit.
+    let script = format!("-- {}\nfunction onTick() end\n", "x".repeat(5000));
+    call(&a, put_req("boat", "addon/script.lua", &script)).await;
+    let (s, _, b) = call(&a, jreq("POST", "/api/projects/boat/build", json!({}))).await;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
+    let j = json(&b);
+    assert_eq!(j["report"]["ok"], true, "{j}");
+    assert_eq!(j["report"]["diagnostics"], json!([]), "{j}");
+    let paths: Vec<&str> = j["files"].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, ["missions/sea_chart/playlist.xml", "missions/sea_chart/script.lua"]);
+    let (s, h, b) = call(&a, Request::get("/api/projects/boat/builds/latest/files/missions/sea_chart/script.lua").body(Body::empty()).unwrap()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(h.get(header::CONTENT_TYPE).unwrap().to_str().unwrap().starts_with("text/plain"));
+    assert_eq!(b, script.as_bytes());
+
+    // A Lua error in the addon and a playlist outside data/missions fail the build.
+    call(&a, put_req("boat", "addon/script.lua", "function onTick(\n")).await;
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/boat/build", json!({}))).await;
+    assert_eq!(json(&b)["report"]["diagnostics"][0]["path"], "addon/script.lua");
+    call(&a, put_req("boat", "addon/playlist.xml", "<playlist folder_path=\"rom/x\"/>")).await;
+    let (_, _, b) = call(&a, jreq("POST", "/api/projects/boat/build", json!({}))).await;
+    let j = json(&b);
+    assert_eq!(j["report"]["ok"], false);
+    assert!(j["report"]["diagnostics"].as_array().unwrap().iter().any(|d| d["path"] == "addon/playlist.xml"), "{j}");
+}

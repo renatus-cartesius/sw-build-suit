@@ -4,7 +4,9 @@
 //! as a virtual file system, and `.lua` files get a syntax check. A compiled entry is cached with
 //! the sha-256 of every file it read (and of files it looked for but did not find), so a change
 //! recompiles only the entries that depend on it. Outputs are game XML laid out like the game's
-//! data folder: `vehicles/<name>.xml`, `microprocessors/<name>.xml`.
+//! data folder: `vehicles/<name>.xml`, `microprocessors/<name>.xml`. A folder with a
+//! `playlist.xml` is an addon: its files are published as they are, under
+//! `missions/<folder>/`, the folder named by the playlist's `folder_path`.
 
 use serde::Serialize;
 use std::cell::RefCell;
@@ -40,10 +42,10 @@ impl Diagnostic {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Artifact {
-    /// "vehicle" | "microcontroller"
+    /// "vehicle" | "microcontroller" | "addon"
     pub kind: &'static str,
     pub name: String,
-    /// Output path: vehicles/<name>.xml or microprocessors/<name>.xml
+    /// Output path: vehicles/<name>.xml, microprocessors/<name>.xml or missions/<folder>/<file>
     pub path: String,
     /// Entry file that produced it.
     pub source: String,
@@ -158,6 +160,26 @@ pub fn is_entry(path: &str) -> bool {
     path.ends_with(".swbl") || path.ends_with(".swmc")
 }
 
+/// The addon folders of a project: every folder ("" for the project root) holding a
+/// `playlist.xml`.
+pub fn addon_dirs(paths: &[String]) -> Vec<String> {
+    paths.iter().filter_map(|p| if p == "playlist.xml" { Some(String::new()) } else { p.strip_suffix("/playlist.xml").map(|d| format!("{d}/")) }).collect()
+}
+
+/// The game's folder for an addon: `<x>` of the playlist's `folder_path="data/missions/<x>"`.
+pub fn addon_folder(playlist: &str) -> Result<String, String> {
+    let fp = playlist.split_once("folder_path=\"").and_then(|(_, r)| r.split_once('"')).map(|(v, _)| v).ok_or("playlist.xml has no folder_path")?;
+    let name = fp.strip_prefix("data/missions/").ok_or_else(|| format!("folder_path `{fp}` is not under data/missions/"))?;
+    if name.is_empty() || safe_name(name) != name {
+        return Err(format!("folder_path `{fp}`: the folder name may hold letters, digits, `_` and `-` only"));
+    }
+    Ok(name.to_string())
+}
+
+fn in_addon(path: &str, addons: &[String]) -> bool {
+    addons.iter().any(|d| path.starts_with(d.as_str()))
+}
+
 pub fn safe_name(n: &str) -> String {
     let s: String = n.chars().map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
     if s.is_empty() { "unnamed".into() } else { s }
@@ -201,9 +223,10 @@ impl Builder {
     pub fn run(&self, store: &Store, cat: &Catalog, snap: &Snapshot, only: Option<&[String]>) -> Report {
         let texts = RefCell::new(HashMap::new());
         let paths = snap.paths();
+        let addons = addon_dirs(&paths);
         let selected: Vec<&String> = paths
             .iter()
-            .filter(|p| is_entry(p) || p.ends_with(".lua"))
+            .filter(|p| (is_entry(p) || p.ends_with(".lua")) && !in_addon(p, &addons))
             .filter(|p| only.is_none_or(|o| o.iter().any(|x| x == *p)))
             .collect();
         let mut report = Report { ok: true, compiled: 0, cached: 0, diagnostics: vec![], units: vec![], artifacts: vec![] };
@@ -242,7 +265,60 @@ impl Builder {
                 }
             }
         }
+        for dir in &addons {
+            let unit = self.addon(store, snap, &texts, dir, &paths);
+            let entry = format!("{dir}playlist.xml");
+            let mut diags = unit.diagnostics;
+            for a in unit.outputs {
+                if let Some(other) = produced.get(&a.path) {
+                    diags.push(Diagnostic::at_start(&entry, "error", format!("{} is also built by {other}", a.path)));
+                    continue;
+                }
+                produced.insert(a.path.clone(), entry.clone());
+                report.artifacts.push(a);
+            }
+            let ok = !diags.iter().any(|d| d.severity == "error");
+            report.ok &= ok;
+            report.compiled += 1;
+            report.units.push(UnitReport { entry, ok, cached: false, inputs: unit.inputs.iter().map(|(p, _)| p.clone()).collect() });
+            report.diagnostics.extend(diags);
+        }
         report
+    }
+
+    /// Publishes an addon folder's files under `missions/<folder>/`; its Lua gets a syntax check
+    /// (an addon script has no 4096-character limit).
+    fn addon(&self, store: &Store, snap: &Snapshot, texts: &RefCell<HashMap<String, Arc<String>>>, dir: &str, paths: &[String]) -> Unit {
+        let files = SnapFiles { snap, store, texts, asked: Default::default() };
+        let mut unit = Unit { toolchain: self.toolchain.clone(), inputs: vec![], diagnostics: vec![], outputs: vec![] };
+        let entry = format!("{dir}playlist.xml");
+        let folder = match swbl::Files::read(&files, &entry).and_then(|t| addon_folder(&t)) {
+            Ok(f) => f,
+            Err(e) => {
+                unit.diagnostics.push(Diagnostic::at_start(&entry, "error", e));
+                return unit;
+            }
+        };
+        for path in paths.iter().filter(|p| p.starts_with(dir)) {
+            let rel = &path[dir.len()..];
+            // A nested addon publishes its own files.
+            if addon_dirs(paths).iter().any(|d| d.len() > dir.len() && path.starts_with(d.as_str())) {
+                continue;
+            }
+            match swbl::Files::read(&files, path) {
+                Ok(text) => {
+                    if path.ends_with(".lua") {
+                        if let Err((line, msg)) = swb_logic::lua::check_syntax(&text) {
+                            unit.diagnostics.push(Diagnostic { path: path.clone(), line, col: 1, end_line: line, end_col: 1, severity: "error", message: msg });
+                        }
+                    }
+                    unit.outputs.push(Artifact { kind: "addon", name: folder.clone(), path: format!("missions/{folder}/{rel}"), source: entry.clone(), xml: Arc::new(text) });
+                }
+                Err(e) => unit.diagnostics.push(Diagnostic::at_start(path, "error", e)),
+            }
+        }
+        unit.inputs = files.asked.into_inner();
+        unit
     }
 
     fn compile(&self, store: &Store, cat: &Catalog, snap: &Snapshot, texts: &RefCell<HashMap<String, Arc<String>>>, path: &str) -> Unit {

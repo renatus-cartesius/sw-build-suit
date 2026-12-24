@@ -96,8 +96,16 @@ only from project builds; `swb serve <file>` still opens a local file for quick 
 **Into the game in one command.** `swb install <project>` builds the project's newest revision
 on the server (or reuses that build; `--build <id>` for an older one, `--push` to upload the
 project directory first) and writes its vehicles and microcontrollers into the game's data
-folder: `%APPDATA%\Stormworks\data` on Windows, else `--game-dir` / `SWB_GAME_DIR`. The game
-lists them among the saved vehicles at the workbench.
+folder: `%APPDATA%\Stormworks\data` on Windows, the Steam Proton prefix's on Linux
+(`~/.local/share/Steam/steamapps/compatdata/573090/...`), else `--game-dir` / `SWB_GAME_DIR`.
+The game lists them among the saved vehicles at the workbench.
+
+**Addons.** A project folder with a `playlist.xml` is an addon (a Stormworks mission script):
+the server build publishes its files as they are under `missions/<folder>/`, `<folder>` from the
+playlist's `folder_path="data/missions/<folder>"`. Its Lua gets a syntax check but no
+4096-character limit. `swb install` and `swb export` carry the addon with the vehicles; in the
+game enable it when creating a new save (the game reads addons when it starts).
+Example: `examples/rescue_boat/addon/`.
 
 `--server` (or `SWB_SERVER`) selects the server, default `http://127.0.0.1:8770` (a binary
 built with `SWB_DEFAULT_SERVER` set defaults to that address instead). Each synced

@@ -163,7 +163,8 @@ curated). Worked examples:
    can explain goes to KNOWLEDGE.md; one that needs a simulator fix goes to TODO.md.
 8. **Push after every green step** ("Keep the project on the local server"), and at milestones
    check the server's build: `swb test --remote .`. The user installs it in the game with
-   `swb install <project>` on the game PC.
+   `swb install <project>` on the game PC. A folder with a `playlist.xml` is published as an
+   addon under `missions/<folder>/` and installed with the vehicle (docs/manual.md, "Addons").
 9. **Hand over**: README and STATUS.md current; report what passed on each engine, the known
    gaps (with their TODO.md entries), and what to check by hand in the game.
 

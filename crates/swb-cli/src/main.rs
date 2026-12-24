@@ -95,8 +95,9 @@ enum Cmd {
         build: Option<i64>,
     },
     /// Put a project's newest server build into the game's data folder (vehicles/,
-    /// microprocessors/), building the newest revision first if needed. In a project directory
-    /// with --push it uploads local changes first.
+    /// microprocessors/, and missions/<folder>/ for each addon folder of the project: a folder
+    /// with a playlist.xml), building the newest revision first if needed. In a project
+    /// directory with --push it uploads local changes first.
     Install {
         /// Project name (default: the project of --dir)
         project: Option<String>,
@@ -108,7 +109,8 @@ enum Cmd {
         /// Install this build instead of building the newest revision
         #[arg(long)]
         build: Option<i64>,
-        /// The game's data folder (default: %APPDATA%\Stormworks\data)
+        /// The game's data folder (default: %APPDATA%\Stormworks\data; on Linux the Steam
+        /// Proton prefix's)
         #[arg(long, env = "SWB_GAME_DIR")]
         game_dir: Option<PathBuf>,
     },
@@ -498,16 +500,23 @@ fn main() -> Result<()> {
                 anyhow::bail!("build {} failed", j["build"]["id"]);
             }
             let id = &j["build"]["id"];
+            let mut addons = std::collections::BTreeSet::new();
             for f in j["files"].as_array().cloned().unwrap_or_default() {
                 let path = f["path"].as_str().or(f.as_str()).unwrap_or_default();
                 swb_store::validate_path(path)?;
                 let data = r.get_bytes(&format!("/api/projects/{name}/builds/{id}/files/{path}"))?;
+                if let Some(rest) = path.strip_prefix("missions/") {
+                    addons.insert(rest.split('/').next().unwrap_or_default().to_string());
+                }
                 let p = path.split('/').fold(game.clone(), |p, seg| p.join(seg));
                 std::fs::create_dir_all(p.parent().unwrap())?;
                 std::fs::write(&p, data)?;
                 println!("  -> {}", p.display());
             }
             println!("{name} build {id} installed; in game open it from the workbench's saved vehicles");
+            for a in &addons {
+                println!("addon {a}: enable it when creating a new save (the game reads addons at start: restart it if it runs)");
+            }
         }
         Cmd::Run { vehicle, dir, project, build } => {
             let r = remote::Remote::new(&cli.server);
@@ -1001,8 +1010,15 @@ fn remote_build(r: &remote::Remote, dir: &std::path::Path, name: &str, push: boo
 
 /// The game's data folder: %APPDATA%\Stormworks\data on Windows.
 fn default_game_dir() -> Option<PathBuf> {
-    let appdata = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(appdata).join("Stormworks").join("data"))
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        return Some(PathBuf::from(appdata).join("Stormworks").join("data"));
+    }
+    // Steam on Linux runs the game under Proton, in a per-game prefix.
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    [".local/share/Steam", ".steam/steam"]
+        .iter()
+        .map(|s| home.join(s).join("steamapps/compatdata/573090/pfx/drive_c/users/steamuser/AppData/Roaming/Stormworks/data"))
+        .find(|p| p.is_dir())
 }
 
 fn safe_name(n: &str) -> String {
