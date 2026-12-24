@@ -1,0 +1,174 @@
+-- Chart planner. tools/build_chart.py pack strips comments and indents and writes lua/planner.lua.
+-- In: 1,2 GPS; 4,5 goal; 11 running route (0 while previewing); bool 1 active.
+-- Out per route (A at 3, B at 16): waypoint count (-1 while planning), length from the boat in
+-- metres, the next five waypoints as x, y. 29-32 GPS and goal. A goal outside the chart's water
+-- gives no route.
+G,S,F,B,A=input.getNumber,output.setNumber,math.floor,input.getBool,math.abs
+X0,Y0,W,H,C=@X0@,@Y0@,@W@,@H@,@C@
+M="@CHART@"
+z,R,K={},{},{}
+-- Decode: runs of water and blocked cells; 90 adds 90 cells without switching.
+n,f=0,1
+for i=1,#M do
+    local v=M:byte(i)-35
+    if v>56 then v=v-1 end
+    for _=1,v do z[n]=f n=n+1 end
+    if v<90 then f=not f and 1 end
+end
+function cell(x,y)
+    local i,j=F((x-X0)/C),F((y-Y0)/C)
+    return(i<0 or i>=W)and-1 or j*W+i
+end
+function ctr(n)
+    return{X0+(n%W+.5)*C,Y0+(F(n/W)+.5)*C}
+end
+function D(a,b,c,d)return((c-a)^2+(d-b)^2)^.5 end
+-- Open water for the search in hand: charted and not behind route B's wall.
+function o(n)return z[n]and not K[n]end
+-- Straight leg clear of land: samples every 25 m, cells keep 50 m from the shore.
+function clr(x,y,X,Y)
+    local n=F(D(x,y,X,Y)/25)+1
+    for i=0,n do
+        if not o(cell(x+(X-x)*i/n,y+(Y-y)*i/n))then return end
+    end
+    return 1
+end
+function len(r)
+    local u,v,m=x,y,0
+    for _,c in ipairs(r)do m=m+D(u,v,c[1],c[2])u,v=c[1],c[2]end
+    return m
+end
+-- The water cell nearest to a point within 400 m (a berth or a goal by the shore).
+function snap(x,y)
+    local b,d=cell(x,y),1e9
+    if z[b]then return b end
+    b=nil
+    for a=-4,4 do for e=-4,4 do
+        local n=cell(x+a*C,y+e*C)
+        if z[n]then
+            local p=ctr(n)
+            local q=D(x,y,p[1],p[2])
+            if q<d then b,d=n,q end
+        end
+    end end
+    return b
+end
+function hp(h,e)
+    local i=#h+1
+    while i>1 and h[F(i/2)][1]>e[1]do h[i]=h[F(i/2)]i=F(i/2)end
+    h[i]=e
+end
+function hq(h)
+    local r,l=h[1],table.remove(h)
+    local n,i=#h,1
+    if n>0 then
+        while 2*i<=n do
+            local c=2*i
+            if c<n and h[c+1][1]<h[c][1]then c=c+1 end
+            if h[c][1]>=l[1]then break end
+            h[i]=h[c]i=c
+        end
+        h[i]=l
+    end
+    return r
+end
+-- A* over the chart cells, spread over ticks; k is the blocked set for route B.
+function job(s,t,k)
+    return{s=s,t=t,k=k or{},g={[s]=0},w={},h={{0,s,0}}}
+end
+function step(J)
+    local g,w,h,t=J.g,J.w,J.h,J.t
+    K=J.k
+    for _=1,400 do
+        local e=hq(h)
+        if not e then return 1 end
+        local i=e[2]
+        if i==t then return 1 end
+        if e[3]<=g[i]then
+            for a=-1,1 do for b=-W,W,W do
+                local j=i+a+b
+                local d=g[i]+(a*b==0 and 1 or 1.4142)
+                if j~=i and o(j)and(a*b==0 or o(i+a)and o(i+b))and(not g[j]or d<g[j])then
+                    local u,v=A(j%W-t%W),A(F(j/W)-F(t/W))
+                    g[j],w[j]=d,i
+                    hp(h,{d+u+v-.5858*math.min(u,v),j,d})
+                end
+            end end
+        end
+    end
+end
+-- Waypoints from the cell path: each leg runs as far as the water stays clear.
+function route(J)
+    local t,P,r,i=J.t,{},{},1
+    K=J.k
+    if J.s~=t and not J.w[t]then return{}end
+    while t do table.insert(P,1,ctr(t))t=J.w[t]end
+    local u,v=x,y
+    if not z[cell(x,y)]then r[1]=P[1]u,v=P[1][1],P[1][2]end
+    if z[cell(X,Y)]then P[#P]={X,Y}end
+    while i<#P do
+        local j=i+1
+        while j<#P and clr(u,v,P[j+1][1],P[j+1][2])do j=j+1 end
+        r[#r+1]=P[j]u,v=P[j][1],P[j][2]i=j
+    end
+    if not z[cell(X,Y)]then r[#r+1]={X,Y}end
+    -- Drop a turn when the legs either side of it see each other.
+    i=#r-1
+    while i>0 do
+        local p=r[i-1]or{x,y}
+        if(i>1 or z[cell(x,y)])and clr(p[1],p[2],r[i+1][1],r[i+1][2])then table.remove(r,i)end
+        i=i-1
+    end
+    return r
+end
+-- Route B passes the land on the other side: a wall through the turn of route A that lies
+-- furthest from the straight line, from the shore outwards to the chart's edge.
+function wall(r)
+    local a,b,L,m,p=X-x,Y-y,D(x,y,X,Y)+1,0
+    for _,c in ipairs(r)do
+        local d=((c[1]-x)*b-(c[2]-y)*a)/L
+        if A(d)>A(m)and(c[1]~=X or c[2]~=Y)then m,p=d,c end
+    end
+    local k={}
+    if p then
+        local u,v=b/L*(m>0 and 1 or-1),-a/L*(m>0 and 1 or-1)
+        for e=-1,1,2 do
+            for i=0,900 do
+                local n=cell(p[1]+u*e*i*25,p[2]+v*e*i*25)
+                if n<0 or e<0 and not z[n]then break end
+                if n~=Q.s and n~=Q.t then k[n]=1 end
+            end
+        end
+    end
+    return k
+end
+function onTick()
+    x,y,X,Y=G(1),G(2),G(4),G(5)
+    if not B(1)or X~=lx or Y~=ly then R,Q={}end
+    lx,ly=X,Y
+    if B(1)and not R[1]and not Q then
+        local s,t=snap(x,y),snap(X,Y)
+        if s and t then Q=job(s,t)else R={{},{}}end
+    end
+    if Q and step(Q)then
+        local r=route(Q)
+        -- An alternative more than twice as long is no real choice.
+        if R[1]then R[2],Q=len(r)<2*len(R[1])and r or{}
+        else
+            R[1]=r
+            if#r>1 then Q=job(Q.s,Q.t,wall(r))else R[2],Q={}end
+        end
+    end
+    local j=G(11)
+    local r=R[j]
+    if r and#r>1 and D(x,y,r[1][1],r[1][2])<40 then table.remove(r,1)end
+    for j=1,2 do
+        local r,n=R[j]or{},j*13-10
+        S(n,Q and-1 or#r)S(n+1,len(r))
+        for i=1,5 do
+            local c=r[i]or{0,0}
+            S(n+2*i,c[1])S(n+2*i+1,c[2])
+        end
+    end
+    S(29,x)S(30,y)S(31,X)S(32,Y)
+end

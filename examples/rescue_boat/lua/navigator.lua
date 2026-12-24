@@ -16,11 +16,13 @@ function onTick()
     age = age + 1
     -- Home: where it was after the first second afloat.
     if hx == nil and age > 60 then hx, hy = x, y end
-    -- Key 2 toggles the autopilot to the keypad target; key 3 heads home.
-    if ap and not lap then active, homing, grace = not active, false, 60 end
+    -- Voyage handles key 2 during preview. Otherwise it arms or cancels navigation.
+    if ap and not lap and (not active or input.getNumber(10) ~= 4 and input.getNumber(10) ~= 1) then active, homing, grace = not active, false, 60 end
     if home and not lhome and hx ~= nil then active, homing, grace = true, true, 60 end
     -- The keypad target is followed live (it can be corrected under way).
+    local oldX,oldY=tx,ty
     if homing then tx, ty = hx, hy else tx, ty = input.getNumber(4), input.getNumber(5) end
+    if tx~=oldX or ty~=oldY then arrived,integ=false,0 end
     lap, lhome = ap, home
     -- The helm or throttle taken by hand hands control back to the captain (not in the first
     -- second, while the keys that engaged it are let go).
@@ -32,8 +34,12 @@ function onTick()
     local hdg = wrap(-c - prop("Compass offset", 0.25))
     local rate = lastc and wrap(hdg - lastc) * 60 or 0
     lastc = hdg
-    local dx, dy = tx - x, ty - y
-    local dist = math.sqrt(dx * dx + dy * dy)
+    local fx, fy = tx - x, ty - y
+    local dist = math.sqrt(fx * fx + fy * fy)
+    -- Steer to the planner's active waypoint; all navigation outputs stay on the final goal.
+    local dx, dy = input.getNumber(8) - x, input.getNumber(9) - y
+    -- The planner sends a far sentinel waypoint when it is scanning or the goal is unreachable.
+    local hold = input.getNumber(10) ~= 5 or dx > 1e8 or tx~=oldX or ty~=oldY
     local err = wrap(math.atan(dx, dy) / (2 * math.pi) - hdg)
 
     local r = prop("Arrive radius", 25)
@@ -45,7 +51,7 @@ function onTick()
         arrived = false
     end
     local thr, steer = 0, 0
-    if active and not arrived then
+    if active and not arrived and not hold then
         thr = clamp(dist / prop("Slow distance", 120), prop("Min throttle", 0.3), 1)
         thr = thr * clamp(1 - math.abs(err) * 4, 0.25, 1)
         -- PI on the heading error (the integral trims out a steady pull to one side).

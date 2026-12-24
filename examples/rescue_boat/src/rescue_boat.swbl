@@ -7,6 +7,11 @@ import "../mc/engine_l.swmc" as engine_l
 import "../mc/engine_r.swmc" as engine_r
 import "../mc/chart.swmc" as chart
 import "../mc/telemetry.swmc" as telemetry
+import "../mc/planner.swmc" as planner
+import "../mc/voyage.swmc" as voyage
+import "../mc/lookout.swmc" as lookout
+import "../mc/radar_decoder.swmc" as radar_decoder
+import "../mc/link.swmc" as link
 
 vehicle "Rescue Boat" {
     paint default = #E8E8E8
@@ -1103,20 +1108,28 @@ vehicle "Rescue Boat" {
         custom_name = "Captain"
         e_axis_sensitivity = "<axis_sensitivity x=\"1\" y=\"1\" z=\"1\" w=\"1\"/>"
         hotkey_0_label = "Engines"
-        hotkey_1_label = "Autopilot"
+        hotkey_1_label = "Plan / Go / Cancel"
         hotkey_2_label = "Return home"
         hotkey_3_label = "Searchlight"
         hotkey_3 = "0"
         hotkey_4_label = "Infrared camera"
+        hotkey_5_label = "Next route"
         hotkey_4 = "0"
     }
 
+    // Radar (Basic) on the roof, forward-facing: detects surface obstacles ahead.
+    radar = radar_advanced at (0, 11, -1) facing +z up -y paint #454545
+
     // Cameras and the searchlight on the roof.
-    bow_cam = camera_med at (2, 10, 8) facing +z paint #454545
-    stern_cam = camera_small at (0, 10, -7) facing -z paint #454545
+    // Camera view is local +y: `up` turns the view ahead/astern with the image upright.
+    bow_cam = camera_med at (1, 10, 8) up +z facing +y paint #454545
+    stern_cam = camera_small at (0, 10, -7) up -z facing +y paint #454545
     light = searchlight at (-2, 11, 6)
     fill block from (0, 10, -5) to (0, 12, -5) paint #6E6E6E
     beacon = rotating_light at (0, 13, -5) paint #FF7F27
+
+    // Sonar (Small) under the forward hull: detects underwater obstacles.
+    sonar = radar_sonar_small at (0, -8, 6) facing +z paint #454545
 
     // ------------------------------------------------------------------ rescue
     // Two stretchers on the foredeck, boarding ladders on both sides there; four seats and the
@@ -1135,10 +1148,10 @@ vehicle "Rescue Boat" {
     inventory_equipment_fire_extinguisher at (-3, 2, 2)
     inventory_equipment_rope at (-3, 3, 2)
     inventory_equipment_radio_signal_locator at (-3, 4, 2)
-    inventory_equipment_first_aid at (-3, 1, 4)
-    inventory_equipment_first_aid at (-3, 2, 4)
-    inventory_equipment_flaregun at (-3, 3, 4)
-    inventory_equipment_flare at (-3, 4, 4)
+    inventory_equipment_first_aid at (3, 1, 0)
+    inventory_equipment_first_aid at (3, 2, 0)
+    inventory_equipment_flaregun at (3, 3, 0)
+    inventory_equipment_flare at (3, 4, 0)
     inventory_equipment_binoculars at (3, 2, -6)
     inventory_equipment_night_vision_binoculars at (3, 2, -5)
     inventory_equipment_flashlight at (3, 2, -4)
@@ -1154,10 +1167,21 @@ vehicle "Rescue Boat" {
     // Chips, sensors and the battery live in the sealed hull under the wheelhouse floor.
     ctl = microcontroller helm at (-6, -1, 0)
     nav = microcontroller navigator at (-1, -1, 0)
+    plan = microcontroller planner at (-2, -1, 13)
+    trip = microcontroller voyage at (-2, -2, 13)
     eng_l = microcontroller engine_l at (-6, -1, 5)
     eng_r = microcontroller engine_r at (0, -1, 5)
     chart_mc = microcontroller chart at (-6, -1, 9)
     tele = microcontroller telemetry at (0, -1, 9)
+    look = microcontroller lookout at (-6, -1, 12)
+    rad_dec = microcontroller radar_decoder at (-6, -2, 12)
+    // Sea Chart addon link: the addon reads the three dials and writes the keypad, on the
+    // console beside the target keypads (parts under the floor were not seen by the game).
+    lnk = microcontroller link at (3, -1, 13)
+    sc_value = button_keypad_small at (0, 5, 7) { custom_name = "SC value" }
+    sc_goal_x = dial at (-3, 5, 6) { custom_name = "SC goal x" }
+    sc_goal_y = dial at (-2, 5, 6) { custom_name = "SC goal y" }
+    sc_request = dial at (-1, 5, 6) { custom_name = "SC request" }
     gps = gps_sensor at (2, -2, 2) { custom_name = "GPS" }
     compass = compass_sensor at (-1, 5, 7) { custom_name = "Compass" }
     // Trim: a tilt sensor whose up axis points forward reads the bow's elevation (turns).
@@ -1184,11 +1208,40 @@ vehicle "Rescue Boat" {
     wire nav.thr -> ctl.ap_thr
     wire nav.steer -> ctl.ap_steer
     wire nav.active -> ctl.ap_on
+    // route planner: GPS and goal in, routes to Voyage, active waypoint back to the navigator
+    wire gps.x_coordinate -> plan.gps_x
+    wire gps.y_coordinate -> plan.gps_y
+    wire nav.goal_x -> plan.goal_x
+    wire nav.goal_y -> plan.goal_y
+    wire nav.active -> plan.active
+    wire trip.wp_x -> nav.wp_x
+    wire trip.wp_y -> nav.wp_y
+    wire trip.view -> chart_mc.route
+    wire plan.link -> lnk.routes
+    wire sc_value.output -> lnk.value
+    wire trip.choice -> lnk.choice
+    wire nav.active -> lnk.active
+    wire lnk.link -> trip.routes
+    wire lnk.request -> sc_request.value_to_display
+    wire nav.goal_x -> sc_goal_x.value_to_display
+    wire nav.goal_y -> sc_goal_y.value_to_display
+    wire nav.active -> trip.active
+    wire nav.homing -> trip.home
+    wire captain.hotkey_6 -> trip.cycle
+    wire captain.hotkey_2 -> trip.accept
+    wire trip.status -> nav.phase
+    wire fuel_l.tank_content -> trip.left_l
+    wire fuel_r.tank_content -> trip.right_l
+    wire trip.choice -> plan.choice
     wire ctl.rudder -> rudder_l.rotation
     wire ctl.rudder -> rudder_r.rotation
     wire captain.hotkey_4 -> light.light_switch
     wire captain.hotkey_5 -> bow_cam.infrared_mode
     wire ctl.on -> beacon.light_switch
+    wire ctl.on -> chart_screen.power_switch
+    wire ctl.on -> telemetry_screen.power_switch
+    wire ctl.on -> bow_screen.power_switch
+    wire ctl.on -> stern_screen.power_switch
 
     // screens
     wire gps.x_coordinate -> chart_mc.gps_x
@@ -1250,6 +1303,10 @@ vehicle "Rescue Boat" {
     wire bat.electric_store -> gps.electric
     wire bat.electric_store -> compass.electric
     wire bat.electric_store -> target_x.electric
+    wire bat.electric_store -> sc_value.electric
+    wire bat.electric_store -> sc_goal_x.electric
+    wire bat.electric_store -> sc_goal_y.electric
+    wire bat.electric_store -> sc_request.electric
     wire bat.electric_store -> target_y.electric
     wire bat.electric_store -> light.electric
     wire bat.electric_store -> beacon.electric
@@ -1269,4 +1326,22 @@ vehicle "Rescue Boat" {
     wire bat.electric_store -> box_r.electric
     wire bat.electric_store -> radiator_l.electric
     wire bat.electric_store -> radiator_r.electric
+
+    // radar power (has activate) and sonar power
+    wire bat.electric_store -> radar.electric
+    wire bat.electric_store -> sonar.electric
+    wire ctl.on -> radar.activate
+
+    // radar decoder: composite in, distance + found out to lookout
+    wire radar.radar_data -> rad_dec.radar
+    wire ctl.on -> rad_dec.active
+    wire rad_dec.closest_dist -> look.radar_dist
+    wire rad_dec.target_found -> look.radar_found
+
+    // sonar: direct number outputs to lookout
+    wire sonar.target_distance -> look.sonar_dist
+    wire sonar.signal_strength -> look.sonar_strength
+    wire sonar.target_found -> look.sonar_found
+    wire ctl.on -> look.active
+    wire look.hazard -> ctl.hazard
 }

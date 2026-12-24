@@ -1,0 +1,252 @@
+{
+ "seed": 5103,
+ "source": "server.getTile and server.getTileTransform on a seed 5103 dedicated server, 2026-12-21; tile centres in GPS metres (game x, z), no rotation; unlisted tiles in x -28..-10 km, y -12..+4 km are open ocean",
+ "tiles": [
+  {
+   "tile": "-18,-10",
+   "file": "data/tiles/oil_rig.xml",
+   "x": -18000,
+   "y": -10000
+  },
+  {
+   "tile": "-27,-9",
+   "file": "data/tiles/island_20.xml",
+   "x": -27000,
+   "y": -9000
+  },
+  {
+   "tile": "-13,-9",
+   "file": "data/tiles/island_14.xml",
+   "x": -13000,
+   "y": -9000
+  },
+  {
+   "tile": "-10,-9",
+   "file": "data/tiles/track_curve_right_diagonal_rot_3.xml",
+   "x": -10000,
+   "y": -9000
+  },
+  {
+   "tile": "-28,-8",
+   "file": "data/tiles/island_20.xml",
+   "x": -28000,
+   "y": -8000
+  },
+  {
+   "tile": "-17,-8",
+   "file": "data/tiles/island_22.xml",
+   "x": -17000,
+   "y": -8000
+  },
+  {
+   "tile": "-11,-8",
+   "file": "data/tiles/track_diagonal_left.xml",
+   "x": -11000,
+   "y": -8000
+  },
+  {
+   "tile": "-24,-7",
+   "file": "data/tiles/island_16.xml",
+   "x": -24000,
+   "y": -7000
+  },
+  {
+   "tile": "-16,-7",
+   "file": "data/tiles/island_14.xml",
+   "x": -16000,
+   "y": -7000
+  },
+  {
+   "tile": "-12,-7",
+   "file": "data/tiles/track_curve_left_diagonal_rot_2.xml",
+   "x": -12000,
+   "y": -7000
+  },
+  {
+   "tile": "-12,-6",
+   "file": "data/tiles/track_straight.xml",
+   "x": -12000,
+   "y": -6000
+  },
+  {
+   "tile": "-21,-5",
+   "file": "data/tiles/island_33_tile_31.xml",
+   "x": -21000,
+   "y": -5000
+  },
+  {
+   "tile": "-20,-5",
+   "file": "data/tiles/island_33_tile_32.xml",
+   "x": -20000,
+   "y": -5000
+  },
+  {
+   "tile": "-19,-5",
+   "file": "data/tiles/island_33_tile_33.xml",
+   "x": -19000,
+   "y": -5000
+  },
+  {
+   "tile": "-12,-5",
+   "file": "data/tiles/track_bridge_straight.xml",
+   "x": -12000,
+   "y": -5000
+  },
+  {
+   "tile": "-21,-4",
+   "file": "data/tiles/island_33_tile_21.xml",
+   "x": -21000,
+   "y": -4000
+  },
+  {
+   "tile": "-20,-4",
+   "file": "data/tiles/island_33_tile_22.xml",
+   "x": -20000,
+   "y": -4000
+  },
+  {
+   "tile": "-19,-4",
+   "file": "data/tiles/island_33_tile_23.xml",
+   "x": -19000,
+   "y": -4000
+  },
+  {
+   "tile": "-12,-4",
+   "file": "data/tiles/island_33_tile_end_2.xml",
+   "x": -12000,
+   "y": -4000
+  },
+  {
+   "tile": "-21,-3",
+   "file": "data/tiles/island_33_tile_11.xml",
+   "x": -21000,
+   "y": -3000
+  },
+  {
+   "tile": "-20,-3",
+   "file": "data/tiles/island_33_tile_12.xml",
+   "x": -20000,
+   "y": -3000
+  },
+  {
+   "tile": "-19,-3",
+   "file": "data/tiles/island_33_tile_13.xml",
+   "x": -19000,
+   "y": -3000
+  },
+  {
+   "tile": "-15,-3",
+   "file": "data/tiles/island_2.xml",
+   "x": -15000,
+   "y": -3000
+  },
+  {
+   "tile": "-13,-3",
+   "file": "data/tiles/island_33_tile_end.xml",
+   "x": -13000,
+   "y": -3000
+  },
+  {
+   "tile": "-12,-3",
+   "file": "data/tiles/island_33_tile_end_1.xml",
+   "x": -12000,
+   "y": -3000
+  },
+  {
+   "tile": "-19,-2",
+   "file": "data/tiles/island_33_tile_03.xml",
+   "x": -19000,
+   "y": -2000
+  },
+  {
+   "tile": "-18,-2",
+   "file": "data/tiles/island_33_tile_04.xml",
+   "x": -18000,
+   "y": -2000
+  },
+  {
+   "tile": "-17,-2",
+   "file": "data/tiles/island_33_tile_05.xml",
+   "x": -17000,
+   "y": -2000
+  },
+  {
+   "tile": "-16,-2",
+   "file": "data/tiles/island_33_tile_06.xml",
+   "x": -16000,
+   "y": -2000
+  },
+  {
+   "tile": "-15,-2",
+   "file": "data/tiles/island_33_tile_07.xml",
+   "x": -15000,
+   "y": -2000
+  },
+  {
+   "tile": "-14,-2",
+   "file": "data/tiles/island_33_tile_08.xml",
+   "x": -14000,
+   "y": -2000
+  },
+  {
+   "tile": "-13,-2",
+   "file": "data/tiles/island_33_tile_09.xml",
+   "x": -13000,
+   "y": -2000
+  },
+  {
+   "tile": "-18,-1",
+   "file": "data/tiles/track_straight.xml",
+   "x": -18000,
+   "y": -1000
+  },
+  {
+   "tile": "-18,0",
+   "file": "data/tiles/track_curve_left_diagonal_rot_0.xml",
+   "x": -18000,
+   "y": 0
+  },
+  {
+   "tile": "-10,0",
+   "file": "data/tiles/island_43_multiplayer_base.xml",
+   "x": -10000,
+   "y": 0
+  },
+  {
+   "tile": "-25,1",
+   "file": "data/tiles/wind_turbine.xml",
+   "x": -25000,
+   "y": 1000
+  },
+  {
+   "tile": "-19,1",
+   "file": "data/tiles/track_curve_left_diagonal_rot_2.xml",
+   "x": -19000,
+   "y": 1000
+  },
+  {
+   "tile": "-19,2",
+   "file": "data/tiles/track_curve_right_diagonal_rot_0.xml",
+   "x": -19000,
+   "y": 2000
+  },
+  {
+   "tile": "-18,3",
+   "file": "data/tiles/track_curve_right_diagonal_variant_rot_2.xml",
+   "x": -18000,
+   "y": 3000
+  },
+  {
+   "tile": "-18,4",
+   "file": "data/tiles/track_curve_left_diagonal_rot_0.xml",
+   "x": -18000,
+   "y": 4000
+  },
+  {
+   "tile": "-16,4",
+   "file": "data/tiles/wind_turbine.xml",
+   "x": -16000,
+   "y": 4000
+  }
+ ]
+}

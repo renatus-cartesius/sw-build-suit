@@ -1,0 +1,24 @@
+// Route search over the stored water chart (seed 5103, Isle of Donkk). Input choice is zero
+// in preview, then 1 or 2. The link carries both routes to Voyage.
+// Edit tools/chart_planner.lua and run tools/build_chart.py pack.
+
+microcontroller "Planner" (5 x 4) {
+    in number gps_x   at (0, 0)
+    in number gps_y   at (1, 0)
+    in number goal_x  at (3, 0)
+    in number goal_y  at (4, 0)
+    in bool   active  at (4, 1)
+
+    in number choice at (0, 2)
+    out composite link at (2, 2)
+    out number route_n at (3, 2)
+
+    script = lua file "../lua/planner.lua" {
+        input gps_x -> 1   input gps_y -> 2
+        input goal_x -> 4  input goal_y -> 5
+        input choice -> 11
+        input active -> 1
+    }
+    link = script
+    route_n = script.out[3]
+}

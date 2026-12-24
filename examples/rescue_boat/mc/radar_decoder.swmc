@@ -1,0 +1,20 @@
+// Radar Decoder: reads radar_advanced composite data, outputs closest forward target.
+// Composite format: bool ch1-8 = target N found; number ch(4N-3) = distance,
+// ch(4N-2) = azimuth, ch(4N-1) = elevation, ch(4N) = age (N=1..8).
+// Active on bool 32 preserves all radar target-found booleans.
+
+microcontroller "Radar Decoder" (3 x 2) {
+    in composite radar at (0, 0)
+    in bool   active   at (1, 0)
+
+    out number closest_dist at (0, 1)
+    out bool   target_found at (1, 1)
+
+    script = lua file "../lua/radar_decoder.lua" {
+        input radar
+        input active -> 32
+    }
+
+    closest_dist = script.out[1]
+    target_found = script.bool[1]
+}

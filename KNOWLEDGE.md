@@ -165,3 +165,136 @@ Append only, in English, one entry per finding:
 - Source: rescue_boat test 14 on the game engine, compass trace.
 - Confidence: verified in game (game engine).
 - Use: check a rudder's sign for its mounting; keep the sign a chip property.
+
+## 2026-12-21 · rescue_boat · camera view axis is local +y; `up` aims the view, `facing` sets image up
+- Fact: `camera_med` and `camera_small` look along their part's local +y axis, not local +z
+  (a camera mounted `facing +z` looked at the sky). In SBML, `up` maps the part's local +y and
+  `facing` maps local +z (Rot::from_up_forward). With `up +z facing +y` the camera looks along
+  the boat's forward +z with the image upright; `up -z facing +y` looks astern. The bow camera
+  also had to move from x = 2 to x = 1 to clear the right laser sensor.
+- Source: rescue_boat bow_cam and stern_cam in `src/rescue_boat.swbl`; compiled XML checked.
+- Confidence: verified by part definition/mapping and compiled orientation; no test renders a
+  camera picture.
+- Use: mount cameras with their `up` along the desired view direction and `facing` up.
+
+## 2026-12-21 · rescue_boat · a Laser Distance Sensor's Pivot composite is yaw channel 1, pitch channel 2
+- Fact: on a `laser_distance_sensor`, composite channel 1 is yaw and saturates at +/-1 = +/-45
+  degrees, channel 2 is pitch (+1 pitches the beam down 45 degrees, -1 up). Positive yaw turns
+  the beam left relative to the boat: beam heading = boat heading - p*45 degrees. The sensor has
+  an `active` input (wire key 1) and a `distance` output. On the boat, trim compensation
+  `trim*8 - heel*8*sin(p*pi/4)` kept the beams level; an extra constant pitch offset was not
+  needed.
+- Source: rescue_boat laser probes and test 17 on the game engine, site 15959,1,-4300.
+- Confidence: verified in game (game engine).
+- Use: fan a single beam by ramping channel 1; compensate pitch for trim and heel.
+
+## 2026-12-21 · rescue_boat · monitor power_switch is a bool wired from the key's `on`
+- Fact: monitor_3/monitor_2 accept a bool `power_switch`; wiring the Helm chip's `on` output
+  (key 1) to all four screens keeps their battery `electric` feed but keeps the displays dark
+  until the key turns the boat on.
+- Source: rescue_boat `src/rescue_boat.swbl`; `swb check` passes with the wiring.
+- Confidence: verified by compiler/check; displays cannot be observed in a game test.
+- Use: power screens from the switched key output, not straight from the battery.
+
+## 2026-12-21 · rescue_boat · site 15959,1,-4300 is the game-engine boat site with island 27 in range
+- Fact: corrects the earlier `--site 15959,1,-6000` entry. At -6000 the island is ~2.5 km north
+  and the boat freezes around ~2.1 km from the fixed site/focus. Site 15959,1,-4300 is open
+  water 1.55 km south of island 27, within physics range; the island's real collision is
+  observable (grounding/tilt near 15834,-2796 and 15639,-2990). Ocean-floor queries do not
+  reveal the collision reliably; the route planner uses laser scans on a 100 m grid.
+- Source: rescue_boat tests 05, 12, 17 on the game engine, 2026-12-21.
+- Confidence: verified in game (game engine).
+- Use: run rescue_boat game tests with `--site 15959,1,-4300`; test 17 exercises the island.
+
+## 2026-12-21 · rescue_boat · GPS Sensor has no terrain/water/land output; use the lasers for obstacles
+- Fact: the game's `gps_sensor` definition (`game-data/Stormworks/rom/data/definitions/gps_sensor.xml`)
+  outputs only X Coordinate, Y Coordinate and Electric. It cannot report whether a cell is water,
+  land or an object. The rescue boat detects obstacles with its three roof `laser_distance_sensor`
+  beams instead.
+- Source: `gps_sensor.xml` definitions and the rescue_boat game tests, 2026-12-21.
+- Confidence: verified from the game definition and in game.
+- Use: do not look for terrain output on a GPS sensor; sweep lasers and build an occupancy map.
+
+## 2026-12-21 · rescue_boat · three mounted lasers cover 270 degrees; hits must build a known-free map
+- Fact: mounting the lasers `up -x`, `up +z` and `up +x` (all `facing +y`) gives left/forward/right
+  beams; sweeping all three pivots yaw +/-45 degrees covers 270 degrees (a 90 degree blind sector
+  astern). A horizontal hit marks a blocked 100 m cell; clearing rays mark 3x3-cell swaths free.
+  Unknown cells must not be treated as traversable, or A* shortcuts through the interior of a
+  partly scanned island. Waypoint reaching must compare true distance (30 m), not a squared-distance
+  threshold with `sqrt`, or the boat drops waypoints hundreds of metres early.
+- Source: rescue_boat test 17 on the game engine, site 15959,1,-4300; route traces.
+- Confidence: verified in game (game engine).
+- Use: route only over known-free cells (with a partial route to the nearest frontier while
+  exploring), stop clear when the target cell is not free (e.g. on land), and replan on goal
+  changes, new map data and route exhaustion.
+
+## 2026-12-21 · rescue_boat · twin Small Engine cruise consumption
+- Fact: combined tank readings dropped from 1355.55 L to 1343.87 L between seconds
+  15 and 30 under full forward command, at about 13 m/s. This is roughly 60 L/km.
+- Source: game test 11_return_home at 15959,1,-4300, telemetry.diesel and vehicle.speed.
+- Confidence: verified in game (calm water, this hull and drivetrain).
+- Use: Voyage defaults to 65 L/km before turn allowances and fuel reserves.
+
+## 2026-12-21 · delegated rescue_boat · BUG-003: planner waypoint cap discards valid routes
+- Fact: `plan()` in `examples/rescue_boat/tools/planner.lua` line 84 uses `return n==0 and r or {}`.
+  When the waypoint simplification loop hits the `#r<6` cap, `n` is non-zero even though `r` has
+  6 valid waypoints. The function discards them.
+- Source: integration test `tools/test_chart.py` confirmed A* finds a 24-intermediate-point path
+  from origin (15959,-4300) to goal 1 (16959,-2660), simplifies to 6 waypoints, then discards
+  because `n=5`.
+- Confidence: verified in simulator (Lua mock with actual chart data).
+- Workaround: short routes (<6 simplification steps) work. Long routes requiring >1 intermediate
+  waypoint are rejected.
+- Fix idea: `return #r > 0 and r or {}` or check goal proximity on the last waypoint.
+
+## 2026-12-21 · rescue_boat · tile map geometry is the game's coastline
+- Fact: `rom/data/tiles/<tile>_map_geometry.bin` is a sequence of blocks, each `u16` vertex
+  count, that many `3 x f32` vertices (x, 0, z in tile metres, -500..500), `u16` index count and
+  `u16` triangle indices. The first 11 blocks are flat map layers: block 0 is land at sea level
+  (island_33_tile_22 is 100 % block 0), block 1 and up are higher ground, blocks 7-10 are the
+  shallow water bands growing outwards (7 the shallowest). Later blocks are 3-D and of another
+  layout. Tile x and z map straight to GPS x and y at the tile centre; no axis flip.
+- Source: all 196 sampled trees of `island_33_tile_22_instances.xml` lie inside blocks 0/1 as
+  read; a mirrored reading misses up to 60. All 80 nodes of `server.pathfindOcean` paths around
+  Isle of Donkk (seed 5103) fall in water of the 100 m chart made from blocks 0 and 7.
+- Confidence: verified in game (game data and the game's ocean pathfinding).
+- Use: a stored water chart for any area: `examples/rescue_boat/tools/build_chart.py extract`.
+
+## 2026-12-21 · rescue_boat · seed 5103 around Isle of Donkk, and the game's ocean graph
+- Fact: on seed 5103 every named tile from x -28 to -10 km and y -12 to +4 km sits on a 1000 m
+  centre without rotation (`server.getTileTransform`); Isle of Donkk is island_33 tiles 03-33,
+  "Isle Of Donkk" marker in tile 22 at (-20000, -4000). Ocean tiles answer `getTile` with an
+  empty name. In addon Lua `getTileTransform` returns a flat 16-number matrix (translation in
+  [13], [15]). `server.pathfindOcean` returns nodes on a 1 km grid (x.5 km) and stops at the last
+  reachable node when the goal is cut off; it does not cross railway trestles (track tiles draw
+  as thin land in map geometry): the water north-east of Donkk is cut off from the south basin.
+- Source: tile scan and pathfindOcean between five basins on a seed 5103 dedicated server.
+- Confidence: verified in game (game engine).
+- Use: treat trestles as walls in charts; `examples/rescue_boat/charts/tiles5103.json`.
+
+## 2026-12-21 · rescue_boat · railway trestle piers
+- Fact: `track_straight_phys.phys` and `track_bridge_straight_phys.phys` reach the sea floor
+  (y -55) only at piers about 6 m wide every 40 m; the deck is at about y 17.
+- Source: vertices of the two physics meshes (header `phys`, u16, u16, u16 count, 3 x f32).
+- Confidence: read from game data; passing under one is not tested.
+- Use: a small boat could pass between piers; the planner still treats trestles as walls.
+
+## 2026-12-21 · rescue_boat · addon to vehicle data exchange (v1.15.33)
+- Fact: addon Lua has no `pcall` and no `server.getVehicleIDs`; each addon runs in its own Lua
+  state (the swb harness cannot see another addon's globals). `server.getVehicleDial(vid, name)`
+  returns `{value=, value2=}` exactly as the dial's input. `server.setVehicleKeypad(vid, name, v)`
+  sets a keypad's output. Two keypads set in the same addon tick do not change on the same
+  vehicle tick: a microcontroller reading index and value from two keypads pairs them wrongly.
+  One keypad alternating a marker (-1e7 - index) and the number works.
+- Source: rescue_boat Link chip and Sea Chart addon, game test 18 and probes on a seed 5103
+  server (`server.getVehicleComponents` lists dials and keypads by name).
+- Confidence: verified in game (game engine).
+- Use: `examples/rescue_boat/tools/sea_chart_link.lua`, `lua/link.lua`.
+
+## 2026-12-21 · rescue_boat · loose parts are dropped when the vehicle spawns
+- Fact: two keypads and three dials placed under the floor where no block touched them were
+  missing from the spawned vehicle (`getVehicleComponents` did not list them; the voxel count
+  was 10 lower). On the console, against blocks, the same parts load. `swb check` passes both.
+- Source: rescue_boat, seed 5103 server, swb_test.xml spawned with spawnVehicleSavefile.
+- Confidence: verified in game (game engine); which contact a part needs is not pinned down.
+- Use: mount parts against a block; check them with `getVehicleComponents` after spawning.

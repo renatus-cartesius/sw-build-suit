@@ -11,6 +11,9 @@ microcontroller "Navigator" (5 x 5) {
     in number ad       at (1, 1)
     in bool   ap_key   at (2, 1)
     in bool   home_key at (3, 1)
+    in number wp_x     at (1, 4)
+    in number wp_y     at (2, 4)
+    in number phase at (3, 4)
 
     out number thr      at (0, 2)
     out number steer    at (1, 2)
@@ -39,6 +42,8 @@ microcontroller "Navigator" (5 x 5) {
     script = lua file "../lua/navigator.lua" {
         input gps_x -> 1   input gps_y -> 2   input compass -> 3
         input target_x -> 4   input target_y -> 5   input ws -> 6   input ad -> 7
+        input wp_x -> 8   input wp_y -> 9
+        input phase -> 10
         input ap_key -> 1   input home_key -> 2
     }
 

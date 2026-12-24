@@ -10,6 +10,7 @@ microcontroller "Helm" (4 x 4) {
     in number ap_steer at (3, 1)
     in bool   ap_on at (3, 2)
     in number roll at (0, 2)
+    in number hazard at (3, 3)
 
     out number d_l at (1, 1)
     out number d_r at (2, 1)
@@ -31,7 +32,7 @@ microcontroller "Helm" (4 x 4) {
 
     script = lua file "../lua/helm.lua" {
         input ws -> 1   input ad -> 2   input pitch -> 3   input ap_thr -> 4   input ap_steer -> 5
-        input roll -> 6
+        input roll -> 6   input hazard -> 7
         input key -> 1   input ap_on -> 2
     }
 

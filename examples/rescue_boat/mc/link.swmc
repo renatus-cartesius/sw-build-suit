@@ -1,0 +1,24 @@
+// Sea Chart link: takes the routes from the Sea Chart addon (examples/rescue_boat/addon) when
+// it is installed and answers, else passes the built-in planner's routes on to Voyage.
+// The addon reads the dials "SC goal x", "SC goal y", "SC request" and writes the keypads
+// "SC value".
+
+microcontroller "Link" (4 x 2) {
+    in composite routes at (0, 0)
+    in number value at (1, 0)
+    in number choice at (0, 1)
+    in bool active at (1, 1)
+    out composite link at (2, 1)
+    out number request at (3, 1)
+    out number source at (3, 0)
+
+    script = lua file "../lua/link.lua" {
+        input routes
+        input value -> 1
+        input choice -> 15
+        input active -> 1
+    }
+    link = script
+    request = script.out[1]
+    source = script.out[2]
+}

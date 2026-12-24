@@ -16,17 +16,42 @@ and cameras, chips hidden in the hull, and rescue tools.
   10°/s pulling away, and a tight circle at full ahead (test 15) without heeling over 15°.
 - Closed wheelhouse: windows, a sliding door aft, a chamfered roof. Inside: the captain's seat,
   a chart screen (`Chart` chip), a telemetry screen (`Telemetry` chip), and bow and stern camera
-  screens. Cameras, searchlight and beacon are on the roof.
+  screens. The screens switch on with key 1. Cameras, radar, searchlight and beacon are on the
+  roof; the sonar is under the forward hull.
 - All chips, the GPS, the tilt sensors and the battery are inside the hull, under the floor.
 - Rescue gear: 2 stretchers, 3 seats, 15 equipment slots, diving and scuba outfits, side
   ladders, and a swim platform with a ladder. See README.md.
-- Game engine (site 15959,1,-6000): all 12 tests pass (14 rerun alone after its threshold was
-  set to a direction check, see the test file).
-- Simulator: 01 and 16 pass. The rest fail because the simulator does not model the Small
-  Engine (docs/manual.md), and 05 also because of the compass.
+- Autopilot on a stored chart (third version, after the user's review: the laser survey could
+  not see behind islands, so the boat often had no route and did nothing). `Planner` routes over
+  `charts/donkk5103.txt`, a 100 m water chart of seed 5103 around Isle of Donkk made from the
+  game's own map geometry (`tools/build_chart.py`). Key 2 plans: up to two routes, one each side
+  of the land in the way, each with distance, time and diesel; key 6 switches, key 2 again goes.
+  Goals ashore, off the chart or in another basin get NO WATER PATH; Voyage drops a route the
+  fuel cannot cover. Radar and sonar (`Lookout`) stop the boat for anything close ahead.
+- `lua tools/test_chart_planner.lua`: named cases and 1000 random pairs, checked against the
+  chart's basins and the 50 m land raster (2511 checks pass).
+- Sea Chart addon (`addon/`): plans on the whole world's coastline, any seed, routes of any
+  length; the `Link` chip takes its routes and falls back to the built-in chart without it.
+  Game test 18 passes with the addon installed (`tools/game5103.py`, `sea_chart=True`).
+  `lua tools/test_sea_link.lua` checks addon and chip together on a mock of seed 5103.
+- Voyage gets each route as count, length and the next five waypoints, so long routes work;
+  the built-in planner no longer refuses routes of more than six legs.
+- Game engine on seed 5103 through `tools/game5103.py` (an isolated server; TODO.md):
+  05, 11, 12 at -17500,1,-7000; 17, 18 at -16900,1,-7000. All pass.
+- Simulator: 01 and 16 pass. The other scenarios fail. The simulator lacks the Small
+  Engine (docs/manual.md), and its spawn point is not on the chart. Use the game engine.
 - On the server as project `rescue_boat`.
 
 ## Known gaps
+
+- Scenario controls omit the seat trigger (TODO.md). Key 2 confirms the preview instead.
+- Without the addon the chart covers seed 5103 near Isle of Donkk only (x -25.5..-9.5 km,
+  y -10.5..+1.5 km).
+- The chart knows land and the shallowest water band, not depths; routes keep 50 m off them.
+- Game tests stay within about 1.7 km of the site: the game host does not follow the vehicle
+  (TODO.md). Long addon routes are checked on the host only (`tools/test_sea_link.lua`).
+- The addon must be enabled when a save is created.
+- The lookout is checked outside the game only; whether the radar sees piers or wrecks is open.
 
 - TODO.md "simulator: no Small Engine": the simulator does not model old fixed engines
   (docs/manual.md). Every driving test is for the game engine.
@@ -56,23 +81,23 @@ and cameras, chips hidden in the hull, and rescue tools.
 - **Ahead after astern**: with the clutch closing into a propeller the water still turned
   astern, both engines stalled (test 04). The clutch now backs off while the engine sags.
 
-## Open issues (from the user's in-game review, 2026-12-21)
+## Fixed from the second in-game review (2026-12-21)
 
-1. **Screens powered with the key.** The monitors' power should follow the key that switches
-   the boat on (key 1, the Helm chip's `on` output, as the beacon does), so the displays come on
-   only after the player turns the key. Today they are powered from the battery all the time.
-2. **Cameras look up.** `bow_cam` (camera_med, `facing +z`) and `stern_cam` (camera_small,
-   `facing -z`) on the roof show the sky, not ahead and astern. Find the camera's view axis in
-   its definition (or the starter boat) and fix the orientation; add a test or a hand check.
-3. **Left telemetry screen partly hidden.** The equipment blocks on the left wall of the
-   cockpit (the rack at x = -3, z 2..4) cover part of `telemetry_screen` at (-2, 3, 5). Move
-   the rack aft or the screen inboard.
-4. **Autopilot and return home should avoid obstacles.** Today both steer straight at the
-   goal and run onto any island or vessel in the way. Needs an obstacle sensor (radar, laser
-   distance sensors, or the map's land data) and avoidance in the navigator.
-5. **Route planning to typed coordinates.** The player enters the target coordinates, and the
-   autopilot builds the most efficient route there around obstacles (waypoints, shown on the
-   chart screen), then follows it. Builds on issue 4.
+1. **Screens powered with the key.** All four monitors now take their power from the Helm chip's
+   `on` output (key 1), like the beacon. Their video and battery feeds are unchanged.
+2. **Cameras looked up.** A camera's view axis is its local +y. `bow_cam` is mounted `up +z
+   facing +y` and `stern_cam` `up -z facing +y`, so the pictures look ahead and astern upright.
+   Also moved the bow camera to x = 1 to clear a laser sensor. Hand check only; no test reads a
+   camera picture.
+3. **Telemetry screen unobstructed.** The first aid kits, flare gun and flare moved from the
+   left wall to the right wall forward of the seats; the left rack keeps the other four items and
+   `swb check` reports no overlap at the telemetry screen.
+4. **Obstacle avoidance.** Four roof lasers scan a full circle in about nine seconds.
+   The planner excludes detected obstacles and rejects incomplete paths. It can repair
+   blocked legs while sailing. Laser coverage cannot establish water depth.
+5. **Route selection.** The chart shows one eligible route at a time with up to six
+   waypoints, distance, remaining time and fuel. Key 6 switches alternatives. Key 2
+   confirms the selection. Home prefers a previously completed stop when possible.
 
 ## Next
 

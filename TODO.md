@@ -106,3 +106,70 @@ Append only, in English, one entry per problem:
   them (throttle, starter, fuel/air/exhaust, temperature and coolant, RPS output), because the
   Small Engine is the natural engine for small boats.
 - Workaround: all driving tests are for the game engine; the simulator runs 01 and 16.
+
+## 2026-12-21 · rescue_boat · scenario expect has no OR, so either-side route checks are loose
+- Need: assert that a planned first waypoint goes around either the west or east side of an
+  island (e.g. `wp_x < 15450 || wp_x > 16250`) without choosing a side.
+- Seen: `crates/swb-sim/src/scenario.rs` parses only `signal op value` with `> < >= <= == !=`;
+  test 17 falls back to `planner.wp_y < -2900` and `planner.route_n > 1`, which allow a route
+  around either side but cannot assert the lateral offset directly.
+- Workaround: assert the waypoint is south/north of the island buffer and that the route has
+  more than one waypoint; arrival with no grounding proves the boat went around.
+
+## 2026-12-21 · rescue_boat · game scenario trigger control
+- Need: operate the captain seat trigger from a game test.
+- Seen: captain.trigger wires to a microcontroller and builds, but the game test runner
+  reports no such control. The listed seat controls are axes 1–4 and hotkeys 1–6.
+- Workaround: use a second tap of hotkey 2 to confirm the displayed route.
+
+## 2026-12-21 · delegated rescue_boat · BUG-001: pack_planner.py indent-based end detection
+- File: tools/pack_planner.py line 103
+- Need: laser block removal in --map mode must use exact indent matching, not startswith().
+  Inner 'end' at deeper indent is consumed first; outer 'end' leaks through.
+- Workaround: test_chart.py uses exact indent length comparison instead.
+
+## 2026-12-21 · delegated rescue_boat · BUG-002: build_map_lua double-floors cell coordinates
+- File: tools/pack_planner.py line 48
+- Need: chart .map stores cellX, cellY already floored to 100m. x//100 and y//100
+  floor AGAIN. Fix to x * B + y (no //100).
+- Severity: charted mode is unusable (all 55 cells collapse to 1 key 65535).
+
+## 2026-12-21 · delegated rescue_boat · BUG-003: plan() simplification discards valid routes
+- File: tools/planner.lua line 84 (examples/rescue_boat/tools/)
+- Need: return n==0 and r or {} discards 6 good waypoints when #r<6 cap exits with n>0.
+- Fix: return #r > 0 and r or {} or track goal proximity.
+- Severity: any route requiring >1 simplification step is rejected.
+
+## 2026-12-21 · rescue_boat · BUG-001 to BUG-003 above are obsolete
+- The laser planner and `tools/pack_planner.py` they concern are replaced by the chart planner
+  (`examples/rescue_boat/tools/build_chart.py`, `tools/chart_planner.lua`).
+
+## 2026-12-21 · rescue_boat · `swb test --site` with a negative x
+- Need: `swb test --engine game --site -17500,1,-7000` fails with "unexpected argument '-1'".
+- Workaround: `--site=-17500,1,-7000`.
+- Fix idea: `allow_hyphen_values` on `--site`.
+
+## 2026-12-21 · rescue_boat · game tests on another seed
+- Need: run game scenario tests on seed 5103 (the user's world). `swb test --engine game` starts
+  its server on the suite's own config and has no seed option.
+- Workaround: `examples/rescue_boat/tools/game5103.py` starts an isolated server with
+  `seed="5103"` on its own prefix and port 18821, then runs `swb test --port 18821`.
+- Fix idea: `--seed` (and keep a prefix per seed) in swb-gamehost.
+
+## 2026-12-21 · rescue_boat · water charts from map geometry
+- Need: autopilots need the coast. `examples/rescue_boat/tools/build_chart.py` reads tile
+  `*_map_geometry.bin` into a 100 m water grid for one area; the tile list must be read from a
+  running server for the seed (KNOWLEDGE.md 2026-12-21).
+- Fix idea: a suite command that makes a chart for a seed and a GPS box, and a catalog of tiles.
+
+## 2026-12-21 · rescue_boat · game tests lose the vehicle past about 2 km
+- Need: game scenario tests that travel further than about 2 km from the site.
+- Seen: `swb test --engine game` focuses the world on the site once (engine.rs). In test 17 the
+  boat ran at 14 m/s round island_14 and froze 2105 m from the site: position constant, speed 0,
+  throttle 0.99; the game stopped simulating it.
+- Workaround: keep game tests within about 1.7 km of the site.
+- Fix idea: re-focus on the vehicle's position every few seconds while a test runs.
+
+## 2026-12-21 · rescue_boat · `swb check` does not see parts the game drops
+- Need: a warning for parts that touch no block (the game drops them at spawn; KNOWLEDGE.md
+  2026-12-21 "loose parts are dropped").

@@ -1,0 +1,31 @@
+microcontroller "Voyage" (5 x 3) {
+    in composite routes at (0,0)
+    in number left_l at (1,0)
+    in number right_l at (2,0)
+    in bool cycle at (3,0)
+    in bool accept at (4,0)
+    in bool active at (0,1)
+    in bool home at (1,1)
+    out composite view at (2,1)
+    out number choice at (3,1)
+    out number wp_x at (4,1)
+    out number wp_y at (0,2)
+    out number status at (1,2)
+    out number eta at (2,2)
+    out number litres at (3,2)
+    out number metres at (4,2)
+    property number "Litres per km" = 65
+    script = lua file "../lua/voyage.lua" {
+        input routes
+        input left_l -> 1 input right_l -> 2
+        input cycle -> 1 input accept -> 2 input active -> 3 input home -> 4
+    }
+    view = script
+    choice = script.out[1]
+    wp_x = script.out[21]
+    wp_y = script.out[22]
+    status = script.out[2]
+    eta = script.out[29]
+    litres = script.out[30]
+    metres = script.out[31]
+}

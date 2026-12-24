@@ -1,0 +1,31 @@
+name = "Sea Chart addon: the routes come from the addon, one each side of island_14; there and home again"
+description = "Game engine on seed 5103 with the Sea Chart addon installed (tools/game5103.py --sea-chart), site -16900,1,-7000. The addon plans on its world chart and streams the routes into the keypads; Link hands them to Voyage. Without the addon this test fails at link.source (the built-in planner answers instead)."
+
+[[step]]
+note = "engines on; east of island_14"
+press = ["captain.hotkey_1"]
+set = { "target_x" = -15300, "target_y" = -7000 }
+run = 6
+[[step]]
+press = ["captain.hotkey_2"]
+run = 4
+expect = ["link.request > 0", "link.source == 1", "voyage.status == 4", "chart.route_n > 1", "voyage.metres > 1600", "voyage.metres < 1800", "voyage.litres > 0", "voyage.eta > 0", "navigator.thr == 0"]
+[[step]]
+note = "key 6: the other side"
+press = ["captain.hotkey_6"]
+run = 1
+expect = ["link.source == 1", "voyage.status == 4", "voyage.metres > 1600", "voyage.metres < 1800"]
+[[step]]
+press = ["captain.hotkey_2"]
+run = 150
+expect = ["navigator.active == 1", "navigator.arrived == 1", "navigator.distance < 30", "vehicle.speed < 3", "vehicle.x > 1550", "vehicle.x < 1650", "vehicle.z > -50", "vehicle.z < 50"]
+always = ["vehicle.tilt < 25", "vehicle.y > -3"]
+[[step]]
+note = "home, by the addon's route"
+press = ["captain.hotkey_3"]
+run = 4
+expect = ["navigator.homing == 1", "link.source == 1", "voyage.status == 5"]
+[[step]]
+run = 150
+expect = ["navigator.arrived == 1", "navigator.distance < 30", "vehicle.speed < 3", "vehicle.x > -50", "vehicle.x < 50", "vehicle.z > -50", "vehicle.z < 50"]
+always = ["vehicle.tilt < 25", "vehicle.y > -3"]

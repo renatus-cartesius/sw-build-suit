@@ -1,10 +1,19 @@
 name = "The autopilot takes it to the GPS position typed on the keypads and stops there"
-description = "Game engine, site 15959,1,-6000 only: the target is 200 m east and 150 m north of the spawn point in the game's GPS coordinates."
+description = "Game engine on seed 5103, site -17500,1,-7000 (open water south of Isle of Donkk, west of island_14): the target is 200 m east and 150 m north of the spawn point in the game's GPS coordinates."
 
 [[step]]
 press = ["captain.hotkey_1"]
-set = { "target_x" = 16159, "target_y" = -5850 }
+set = { "target_x" = -17300, "target_y" = -6850 }
 run = 6
+[[step]]
+press = ["captain.hotkey_2"]
+run = 10
+expect = ["voyage.status == 4", "voyage.litres > 0", "voyage.eta > 0", "voyage.metres > 240", "navigator.thr == 0"]
+[[step]]
+note = "open water all the way: one route only, key 6 keeps it"
+press = ["captain.hotkey_6"]
+run = 1
+expect = ["voyage.metres > 240", "voyage.metres < 260", "navigator.thr == 0"]
 [[step]]
 press = ["captain.hotkey_2"]
 run = 90

@@ -1,14 +1,18 @@
 name = "Key 2 engages the autopilot to the keypad target: it steers towards it; the helm hands it back"
-description = "Game engine, site 15959,1,-6000 only: the keypads hold the game's GPS coordinates, 300 m east and then west of the spawn point. The boat faces north at spawn: east must steer right, west left. (On the simulator its compass is a quarter turn off: TODO.md 2026-12-21.)"
+description = "Game engine on seed 5103, site -17500,1,-7000 (open water south of Isle of Donkk, west of island_14): the keypads hold the game's GPS coordinates, 300 m east and then west of the spawn point. The boat faces north at spawn: east must steer right, west left. (On the simulator its compass is a quarter turn off: TODO.md 2026-12-21.)"
 
 [[step]]
 note = "engines on, target 300 m east"
 press = ["captain.hotkey_1"]
-set = { "target_x" = 16259, "target_y" = -6000 }
+set = { "target_x" = -17200, "target_y" = -7000 }
 run = 6
 [[step]]
 press = ["captain.hotkey_2"]
-run = 0.5
+run = 10
+expect = ["voyage.status == 4", "navigator.thr == 0"]
+[[step]]
+press = ["captain.hotkey_2"]
+run = 2
 expect = ["navigator.active == 1", "navigator.steer > 0.5", "navigator.thr > 0.2", "navigator.distance > 250", "navigator.error > 0.2", "navigator.error < 0.3"]
 [[step]]
 note = "key 2 again: off"
@@ -17,9 +21,13 @@ run = 0.5
 expect = ["navigator.active == 0", "navigator.thr == 0", "navigator.steer == 0"]
 [[step]]
 note = "target 300 m west: steers left"
-set = { "target_x" = 15659, "target_y" = -6000 }
+set = { "target_x" = -17800, "target_y" = -7000 }
 press = ["captain.hotkey_2"]
-run = 0.5
+run = 10
+expect = ["voyage.status == 4", "navigator.thr == 0"]
+[[step]]
+press = ["captain.hotkey_2"]
+run = 2
 expect = ["navigator.active == 1", "navigator.steer < -0.5", "navigator.error < -0.2"]
 [[step]]
 note = "the captain steers (after the autopilot's first second): the autopilot lets go"

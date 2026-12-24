@@ -17,6 +17,7 @@ microcontroller "Telemetry" (5 x 4) {
     in bool   active  at (3, 2)
     in bool   light   at (4, 2)
     out video video   at (0, 3)
+    out number diesel at (1, 3)
 
     script = lua file "../lua/telemetry.lua" {
         input gps_x -> 1   input gps_y -> 2   input heading -> 3   input rps_l -> 4
@@ -25,4 +26,5 @@ microcontroller "Telemetry" (5 x 4) {
         input run_l -> 1   input run_r -> 2   input active -> 3   input light -> 4
     }
     video = script.video
+    diesel = fuel_l + fuel_r
 }

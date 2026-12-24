@@ -1,0 +1,32 @@
+// Lookout: reads radar and sonar distances, produces a hazard level for the helm:
+// 0 safe, 0.1-0.5 cautious, 0.6-1.0 stop.
+// Radar and sonar both provide Target Distance (m), Signal Strength and Target Found.
+// Logic in lua/lookout.lua.
+
+microcontroller "Lookout" (4 x 3) {
+    in number radar_dist at (0, 0)
+    in bool   radar_found at (1, 0)
+    in number sonar_dist at (2, 0)
+    in number sonar_strength at (3, 0)
+    in bool   sonar_found at (0, 1)
+    in bool   active   at (1, 1)
+
+    out number hazard    at (0, 2)
+    out bool   radar_lock at (1, 2)
+    out bool   sonar_lock at (2, 2)
+    out number diagnostic at (3, 2)
+
+    script = lua file "../lua/lookout.lua" {
+        input radar_dist -> 1
+        input sonar_dist -> 2
+        input sonar_strength -> 3
+        input radar_found -> 1
+        input sonar_found -> 2
+        input active -> 3
+    }
+
+    hazard = script.out[1]
+    radar_lock = script.bool[1]
+    sonar_lock = script.bool[2]
+    diagnostic = script.out[2]
+}

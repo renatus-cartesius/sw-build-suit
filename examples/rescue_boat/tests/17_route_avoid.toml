@@ -1,0 +1,41 @@
+name = "Chart routes: no route into another basin, two routes around island_14, there by the second and home again"
+description = "Game engine on seed 5103, site -16900,1,-7000 (open water south of Isle of Donkk, west of island_14). The planner routes over the stored chart (charts/donkk5103.txt). The water north-east of Donkk lies behind the railway and is refused. Island_14 lies on the straight line to -15300,-7000: route A passes it on one side, route B on the other, both about 1650 m. (The game host does not follow the vehicle: past about 2 km from the site the game stops simulating it; TODO.md.)"
+
+[[step]]
+note = "engines on; a goal behind the railway, north-east of Donkk"
+press = ["captain.hotkey_1"]
+set = { "target_x" = -16000, "target_y" = -500 }
+run = 6
+[[step]]
+press = ["captain.hotkey_2"]
+run = 3
+expect = ["navigator.active == 1", "voyage.status == 2", "chart.route_n == 0", "navigator.thr == 0", "vehicle.speed < 1"]
+[[step]]
+press = ["captain.hotkey_2"]
+run = 0.5
+expect = ["navigator.active == 0", "voyage.status == 0"]
+[[step]]
+note = "east of island_14: two routes, one each side, each a detour of more than one waypoint"
+set = { "target_x" = -15300, "target_y" = -7000 }
+press = ["captain.hotkey_2"]
+run = 3
+expect = ["voyage.status == 4", "chart.route_n > 1", "planner.route_n > 1", "voyage.metres > 1600", "voyage.metres < 1800", "voyage.litres > 0", "voyage.eta > 0", "navigator.thr == 0"]
+[[step]]
+note = "key 6: the other side"
+press = ["captain.hotkey_6"]
+run = 1
+expect = ["voyage.status == 4", "chart.route_n > 1", "voyage.metres > 1600", "voyage.metres < 1800", "navigator.thr == 0"]
+[[step]]
+press = ["captain.hotkey_2"]
+run = 300
+expect = ["navigator.active == 1", "navigator.arrived == 1", "navigator.distance < 30", "vehicle.speed < 3", "vehicle.x > 1550", "vehicle.x < 1650", "vehicle.z > -50", "vehicle.z < 50"]
+always = ["vehicle.tilt < 25", "vehicle.y > -3"]
+[[step]]
+note = "home: around island_14 again"
+press = ["captain.hotkey_3"]
+run = 3
+expect = ["navigator.active == 1", "navigator.homing == 1", "voyage.status == 5", "planner.route_n > 1"]
+[[step]]
+run = 300
+expect = ["navigator.active == 1", "navigator.arrived == 1", "navigator.distance < 30", "vehicle.speed < 3", "vehicle.x > -50", "vehicle.x < 50", "vehicle.z > -50", "vehicle.z < 50"]
+always = ["vehicle.tilt < 25", "vehicle.y > -3"]
